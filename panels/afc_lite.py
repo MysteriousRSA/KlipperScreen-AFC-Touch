@@ -30,10 +30,12 @@ from ks_includes.afc_lite.afc_data import (  # noqa: E402
     STATUS_ERROR,
     gcode_eject_lane,
     gcode_load_lane,
+    gcode_preheat,
     gcode_prep,
     gcode_reset,
     gcode_set_color,
     gcode_set_material,
+    gcode_set_runout,
     gcode_unload_tool,
     hex_to_rgb_float,
     is_dark_color,
@@ -576,6 +578,15 @@ class Panel(ScreenPanel):
         self._detail_notice.get_style_context().add_class("afc-notice-banner")
         page.pack_start(self._detail_notice, False, False, 0)
 
+        self._preheat_btn = Gtk.Button(label="Heat Nozzle to 200°C")
+        self._preheat_btn.set_can_focus(False)
+        self._preheat_btn.set_hexpand(True)
+        self._preheat_btn.get_style_context().add_class("afc-edit-btn")
+        self._preheat_btn.get_style_context().add_class("afc-btn-warn")
+        self._preheat_btn.get_style_context().add_class("color2")
+        self._preheat_btn.connect("clicked", self._on_preheat_clicked)
+        page.pack_start(self._preheat_btn, False, False, 0)
+
         self._action_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         self._action_box.set_homogeneous(True)
         self._action_box.set_hexpand(True)
@@ -678,6 +689,17 @@ class Panel(ScreenPanel):
         self._edit_color_grid.set_column_spacing(6)
         self._edit_color_grid.set_row_spacing(6)
         body.pack_start(self._edit_color_grid, False, False, 0)
+
+        runout_hdr = Gtk.Label(label="Runout Backup (Infinite Spool)")
+        runout_hdr.set_xalign(0.0)
+        runout_hdr.get_style_context().add_class("afc-section-title")
+        body.pack_start(runout_hdr, False, False, 0)
+
+        self._edit_runout_grid = Gtk.Grid()
+        self._edit_runout_grid.set_column_homogeneous(True)
+        self._edit_runout_grid.set_column_spacing(6)
+        self._edit_runout_grid.set_row_spacing(6)
+        body.pack_start(self._edit_runout_grid, False, False, 0)
 
         scroll.add(body)
         page.pack_start(scroll, True, True, 0)
@@ -856,7 +878,7 @@ class Panel(ScreenPanel):
         if action != "notify_status_update" or not isinstance(data, dict):
             return
         if not any(
-            key == "print_stats" or key == "AFC" or key.startswith("AFC_")
+            key in ("print_stats", "extruder", "AFC") or key.startswith("AFC_")
             for key in data.keys()
         ):
             return
@@ -1097,6 +1119,9 @@ class Panel(ScreenPanel):
             sub_parts.append(lane.weight_display)
         if lane.color_name and not dimmed:
             sub_parts.append(lane.color_name)
+        if lane.runout_lane:
+            backup = self._state.get_lane(lane.runout_lane)
+            sub_parts.append(f"Backup: {backup.display_name if backup else lane.runout_lane}")
         if lane.unit and len(self._state.units) > 1:
             sub_parts.append(lane.unit.replace("_", " "))
         self._detail_subtitle.set_text(" · ".join(sub_parts))
@@ -1180,14 +1205,34 @@ class Panel(ScreenPanel):
         )
         self._spool_trigger_btn.set_sensitive(not locked)
 
+        show_preheat = (
+            not locked
+            and self._state.is_nozzle_cold
+            and (lane.is_active or lane.status == "ready")
+        )
+        if show_preheat:
+            target_t = lane.extruder_temp if (lane.extruder_temp and lane.extruder_temp >= 170) else 200
+            self._preheat_btn.set_label(f"Heat Nozzle to {target_t}°C")
+            self._preheat_btn.set_no_show_all(False)
+            self._preheat_btn.show()
+        else:
+            self._preheat_btn.set_no_show_all(True)
+            self._preheat_btn.hide()
+
         if self._feedback_timer_id is None:
             if locked:
                 self._set_notice("Print in progress — manual filament actions locked", "warn")
             elif lane.status == STATUS_ERROR or self._state.error_state:
-                err_msg = self._state.message or "AFC fault detected. Clear jam and tap Reset."
-                self._set_notice(err_msg, "error")
+                base_msg = self._state.message or "AFC fault detected. Clear jam and tap Reset."
+                sensor_line = lane.path_summary(self._state.toolhead_sensor)
+                self._set_notice(f"{base_msg}\n{sensor_line}", "error")
             elif self._state.busy_stage:
                 self._set_notice(f"AFC working: {self._state.busy_stage}", "info")
+            elif show_preheat and self._state.extruder_temp_c is not None:
+                self._set_notice(
+                    f"Nozzle is cold ({int(round(self._state.extruder_temp_c))}°C) — heat before swapping.",
+                    "warn",
+                )
             elif lane.status == STATUS_EMPTY:
                 self._set_notice(
                     f"Insert filament into {lane.display_name} to auto-prep.",
@@ -1485,7 +1530,7 @@ class Panel(ScreenPanel):
     def _render_edit_view(self, lane: LaneInfo) -> None:
         self._edit_title.set_text(f"Edit · {lane.display_name}")
 
-        for grid in (self._edit_material_grid, self._edit_color_grid):
+        for grid in (self._edit_material_grid, self._edit_color_grid, self._edit_runout_grid):
             for child in grid.get_children():
                 grid.remove(child)
 
@@ -1528,6 +1573,44 @@ class Panel(ScreenPanel):
                 lambda w, c=chex, n=cname: self._on_pick_color(w, c, n),
             )
             self._edit_color_grid.attach(btn, idx % col_cols, idx // col_cols, 1, 1)
+
+        runout_choices: List[Tuple[str, Optional[str]]] = [("None", None)]
+        for other in self._state.lanes:
+            if other.name != lane.name:
+                runout_choices.append((other.display_name, other.name))
+        runout_cols = max(2, min(4, self._layout.edit_columns))
+        for idx, (label, target) in enumerate(runout_choices):
+            btn = Gtk.Button(label=label)
+            btn.set_can_focus(False)
+            btn.set_hexpand(True)
+            btn.get_style_context().add_class("afc-choice-btn")
+            is_cur = (target is None and lane.runout_lane is None) or (target == lane.runout_lane)
+            if is_cur:
+                btn.get_style_context().add_class("afc-choice-current")
+                btn.get_style_context().add_class("active")
+            btn.connect("clicked", lambda w, t=target, lbl=label: self._on_pick_runout(w, t, lbl))
+            self._edit_runout_grid.attach(btn, idx % runout_cols, idx // runout_cols, 1, 1)
+
+    def _on_preheat_clicked(self, widget: Gtk.Widget) -> None:
+        if self._state.is_printing or self._selected_lane is None:
+            return
+        lane = self._state.get_lane(self._selected_lane)
+        if lane is None:
+            return
+        temp = lane.extruder_temp if (lane.extruder_temp and lane.extruder_temp >= 170) else 200
+        self._send_gcode(widget, gcode_preheat(temp))
+        self._show_temporary_feedback(f"Heating nozzle to {temp}°C...")
+
+    def _on_pick_runout(self, widget: Gtk.Widget, target: Optional[str], label: str) -> None:
+        if self._state.is_printing or self._selected_lane is None:
+            return
+        lane = self._state.get_lane(self._selected_lane)
+        if lane is None:
+            return
+        self._send_gcode(widget, gcode_set_runout(lane.name, target))
+        msg = f"Cleared backup for {lane.display_name}" if target is None else f"Set {lane.display_name} backup to {label}"
+        self._show_temporary_feedback(msg)
+        self._on_subpage_back_to_detail(widget)
 
     def _on_pick_material(self, widget: Gtk.Widget, material: str) -> None:
         if self._state.is_printing or self._selected_lane is None:

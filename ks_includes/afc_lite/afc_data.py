@@ -161,6 +161,9 @@ class LaneInfo:
     is_active: bool = False
     raw_status: str = ""
     is_next: bool = False
+    extruder_temp: Optional[int] = None
+    loaded_to_hub: Optional[bool] = None
+    runout_lane: Optional[str] = None
 
     @property
     def status_label(self) -> str:
@@ -177,6 +180,15 @@ class LaneInfo:
     @property
     def color_name(self) -> str:
         return color_name(self.color_hex) if self.has_custom_color else ""
+
+    def path_summary(self, toolhead_sensor: Optional[bool] = None) -> str:
+        """Plain-language sensor path line for error diagnosis."""
+        parts = [f"Lane {'✓' if (self.prep_sensor or self.load_sensor) else '✗'}"]
+        if self.loaded_to_hub is not None:
+            parts.append(f"Hub {'✓' if self.loaded_to_hub else '✗'}")
+        if toolhead_sensor is not None:
+            parts.append(f"Toolhead {'✓' if toolhead_sensor else '✗'}")
+        return "Sensors: " + " · ".join(parts)
 
     @property
     def material_display(self) -> str:
@@ -210,6 +222,18 @@ class AFCState:
     lanes: Tuple[LaneInfo, ...] = field(default_factory=tuple)
     units: Tuple[str, ...] = field(default_factory=tuple)
     current_state: str = ""
+    extruder_temp_c: Optional[float] = None
+    extruder_target_c: Optional[float] = None
+    toolhead_sensor: Optional[bool] = None
+
+    @property
+    def is_nozzle_cold(self) -> bool:
+        """True if nozzle temperature is known and below safe filament-swap temp."""
+        if self.extruder_temp_c is None:
+            return False
+        if self.extruder_target_c is not None and self.extruder_target_c >= 170.0:
+            return False
+        return self.extruder_temp_c < 170.0
 
     @property
     def busy_stage(self) -> str:
@@ -370,13 +394,28 @@ def parse_afc_state(printer_data: Optional[Dict[str, Any]]) -> AFCState:
     current_state = _clean_optional_str(afc_obj.get("current_state"))
 
     bypass_active = _to_bool(afc_obj.get("bypass_state")) or _to_bool(afc_obj.get("bypass"))
-    if not bypass_active:
-        # Check AFC_extruder or AFC_hub bypass indicators if present
-        for obj_name, obj_val in printer_data.items():
-            if obj_name.startswith("AFC_extruder") and isinstance(obj_val, dict):
-                if _to_bool(obj_val.get("bypass_state")):
-                    bypass_active = True
-                    break
+    toolhead_sensor: Optional[bool] = None
+    for obj_name, obj_val in printer_data.items():
+        if obj_name.startswith("AFC_extruder") and isinstance(obj_val, dict):
+            if not bypass_active and _to_bool(obj_val.get("bypass_state")):
+                bypass_active = True
+            if toolhead_sensor is None:
+                if "tool_start_status" in obj_val:
+                    toolhead_sensor = _to_bool(obj_val.get("tool_start_status"))
+                elif "tool_end_status" in obj_val:
+                    toolhead_sensor = _to_bool(obj_val.get("tool_end_status"))
+
+    extruder_obj = printer_data.get("extruder")
+    extruder_temp_c: Optional[float] = None
+    extruder_target_c: Optional[float] = None
+    if isinstance(extruder_obj, dict):
+        try:
+            if extruder_obj.get("temperature") is not None:
+                extruder_temp_c = float(extruder_obj.get("temperature"))
+            if extruder_obj.get("target") is not None:
+                extruder_target_c = float(extruder_obj.get("target"))
+        except (ValueError, TypeError):
+            pass
 
     error_state = _to_bool(afc_obj.get("error_state")) or current_state.lower() == "error"
 
@@ -411,6 +450,11 @@ def parse_afc_state(printer_data: Optional[Dict[str, Any]]) -> AFCState:
         if is_active and current_load is None:
             current_load = lane_name
 
+        runout_raw = _clean_optional_str(data.get("runout_lane"))
+        runout_lane = None if runout_raw.upper() in ("", "NONE") else runout_raw
+        loaded_to_hub = _to_bool(data["loaded_to_hub"]) if "loaded_to_hub" in data and data["loaded_to_hub"] is not None else None
+        extruder_temp = _clean_optional_int(data.get("extruder_temp"))
+
         lanes.append(
             LaneInfo(
                 name=lane_name,
@@ -428,6 +472,9 @@ def parse_afc_state(printer_data: Optional[Dict[str, Any]]) -> AFCState:
                 is_active=is_active,
                 raw_status=_clean_optional_str(data.get("status")),
                 is_next=bool(next_lane and lane_name == next_lane and not is_active),
+                extruder_temp=extruder_temp,
+                loaded_to_hub=loaded_to_hub,
+                runout_lane=runout_lane,
             )
         )
 
@@ -443,6 +490,9 @@ def parse_afc_state(printer_data: Optional[Dict[str, Any]]) -> AFCState:
         lanes=tuple(lanes),
         units=tuple(unit_order),
         current_state=current_state,
+        extruder_temp_c=extruder_temp_c,
+        extruder_target_c=extruder_target_c,
+        toolhead_sensor=toolhead_sensor,
     )
 
 
@@ -548,3 +598,20 @@ def gcode_set_material(lane_name: str, material: str) -> str:
     if not _SAFE_MATERIAL_RE.match(cleaned):
         raise ValueError(f"Invalid material: {material!r}")
     return f"SET_MATERIAL LANE={safe_lane} MATERIAL={cleaned.upper()}"
+
+
+def gcode_preheat(temp_c: int) -> str:
+    """Build safe G-code to preheat the hotend for filament swap."""
+    safe_temp = max(170, min(320, int(temp_c)))
+    return f"M104 S{safe_temp}"
+
+
+def gcode_set_runout(lane_name: str, backup_lane: Optional[str]) -> str:
+    """Build AFC G-code to set or clear infinite-spool runout backup lane."""
+    safe_lane = _validate_lane_name(lane_name)
+    if not backup_lane or str(backup_lane).strip().upper() == "NONE":
+        return f"SET_RUNOUT LANE={safe_lane} RUNOUT=NONE"
+    safe_backup = _validate_lane_name(str(backup_lane))
+    if safe_backup == safe_lane:
+        raise ValueError("Backup lane cannot be the same as target lane")
+    return f"SET_RUNOUT LANE={safe_lane} RUNOUT={safe_backup}"

@@ -965,14 +965,14 @@ const SAMPLE_SPOOLS = [
 
 function makeSampleLanes(count) {
   const base = [
-    { name: "lane1", display: "Lane 1", tool: "T0", unit: "Turtle 1", color: "#1A1A1A", material: "PLA",  weight: 840, spoolId: 1,    status: "ready",  active: false },
-    { name: "lane2", display: "Lane 2", tool: "T1", unit: "Turtle 1", color: "#FB8C00", material: "PETG", weight: 620, spoolId: 2,    status: "loaded", active: true  },
-    { name: "lane3", display: "Lane 3", tool: "T2", unit: "Turtle 1", color: "#FFFFFF", material: "PLA",  weight: 950, spoolId: 3,    status: "ready",  active: false },
-    { name: "lane4", display: "Lane 4", tool: "T3", unit: "Turtle 1", color: "#78909C", material: "",     weight: null, spoolId: null, status: "empty", active: false },
-    { name: "lane5", display: "Lane 5", tool: "T4", unit: "Turtle 2", color: "#00ACC1", material: "ABS",  weight: 710, spoolId: 4,    status: "ready",  active: false },
-    { name: "lane6", display: "Lane 6", tool: "T5", unit: "Turtle 2", color: "#8E24AA", material: "PLA+", weight: 490, spoolId: 5,    status: "ready",  active: false },
-    { name: "lane7", display: "Lane 7", tool: "T6", unit: "Turtle 2", color: "#FDD835", material: "ASA",  weight: 880, spoolId: 6,    status: "ready",  active: false },
-    { name: "lane8", display: "Lane 8", tool: "T7", unit: "Turtle 2", color: "#78909C", material: "",     weight: null, spoolId: null, status: "empty", active: false },
+    { name: "lane1", display: "Lane 1", tool: "T0", unit: "Turtle 1", color: "#1A1A1A", material: "PLA",  weight: 840, spoolId: 1,    status: "ready",  active: false, temp: 210, prep: true,  hub: true,  runout: "lane3" },
+    { name: "lane2", display: "Lane 2", tool: "T1", unit: "Turtle 1", color: "#FB8C00", material: "PETG", weight: 620, spoolId: 2,    status: "loaded", active: true,  temp: 245, prep: true,  hub: true,  runout: null    },
+    { name: "lane3", display: "Lane 3", tool: "T2", unit: "Turtle 1", color: "#FFFFFF", material: "PLA",  weight: 950, spoolId: 3,    status: "ready",  active: false, temp: 210, prep: true,  hub: false, runout: null    },
+    { name: "lane4", display: "Lane 4", tool: "T3", unit: "Turtle 1", color: "#78909C", material: "",     weight: null, spoolId: null, status: "empty", active: false, temp: 200, prep: false, hub: false, runout: null    },
+    { name: "lane5", display: "Lane 5", tool: "T4", unit: "Turtle 2", color: "#00ACC1", material: "ABS",  weight: 710, spoolId: 4,    status: "ready",  active: false, temp: 260, prep: true,  hub: false, runout: null    },
+    { name: "lane6", display: "Lane 6", tool: "T5", unit: "Turtle 2", color: "#8E24AA", material: "PLA+", weight: 490, spoolId: 5,    status: "ready",  active: false, temp: 215, prep: true,  hub: false, runout: null    },
+    { name: "lane7", display: "Lane 7", tool: "T6", unit: "Turtle 2", color: "#FDD835", material: "ASA",  weight: 880, spoolId: 6,    status: "ready",  active: false, temp: 260, prep: true,  hub: false, runout: null    },
+    { name: "lane8", display: "Lane 8", tool: "T7", unit: "Turtle 2", color: "#78909C", material: "",     weight: null, spoolId: null, status: "empty", active: false, temp: 200, prep: false, hub: false, runout: null    },
   ];
   return base.slice(0, count).map(l => ({ ...l }));
 }
@@ -989,6 +989,7 @@ const sim = {
   isPrinting: false,
   bypassActive: false,
   errorState: false,
+  nozzleCold: false,
   busyStage: "",
   nextLane: null,
   message: "",
@@ -1283,6 +1284,7 @@ function render() {
 
     const matCols = Math.max(2, Math.min(5, layout.editColumns));
     const colCols = Math.max(2, Math.min(4, layout.editColumns));
+    const runoutChoices = [{ label: "None", name: null }, ...sim.lanes.filter(l => l.name !== lane.name).map(l => ({ label: l.display, name: l.name }))];
 
     root.innerHTML = `
       <div class="afc-page" style="padding:${layout.outerMargin}px; gap:${layout.cardSpacing}px;">
@@ -1307,11 +1309,27 @@ function render() {
                 </button>
               `).join("")}
             </div>
+            <div class="afc-section-title">Runout Backup (Infinite Spool)</div>
+            <div class="afc-choice-grid" style="grid-template-columns:repeat(${colCols}, minmax(0, 1fr));">
+              ${runoutChoices.map(r => `
+                <button class="afc-choice-btn ${lane.runout === r.name ? "afc-choice-current" : ""}" data-pick-runout="${r.name || "NONE"}" data-runout-label="${r.label}">${r.label}</button>
+              `).join("")}
+            </div>
           </div>
         </div>
       </div>`;
 
     document.getElementById("editBackBtn").onclick = () => { sim.subpage = "detail"; render(); };
+    root.querySelectorAll("[data-pick-runout]").forEach(btn => {
+      btn.onclick = () => {
+        const val = btn.dataset.pickRunout;
+        lane.runout = val === "NONE" ? null : val;
+        logGcode(`SET_RUNOUT LANE=${lane.name} RUNOUT=${val}`, "Infinite spool backup");
+        showFeedback(lane.runout ? `Set ${lane.display} backup to ${btn.dataset.runoutLabel}` : `Cleared backup for ${lane.display}`);
+        sim.subpage = "detail";
+        render();
+      };
+    });
     root.querySelectorAll("[data-pick-mat]").forEach(btn => {
       btn.onclick = () => {
         const mat = btn.dataset.pickMat;
@@ -1431,7 +1449,14 @@ function render() {
     const subParts = [lane.material || (dimmed ? "No Filament" : "Unknown")];
     if (lane.weight && !dimmed) subParts.push(`${lane.weight}g`);
     if (!dimmed) subParts.push(colorNameFor(lane.color));
+    if (lane.runout) {
+      const b = sim.lanes.find(l => l.name === lane.runout);
+      subParts.push(`Backup: ${b ? b.display : lane.runout}`);
+    }
     if (showUnit) subParts.push(lane.unit);
+
+    const showPreheat = !sim.isPrinting && sim.nozzleCold && (lane.active || lane.status === "ready");
+    const preheatTemp = lane.temp || 200;
 
     let noticeHtml = "";
     if (sim.feedbackText) {
@@ -1439,9 +1464,12 @@ function render() {
     } else if (sim.isPrinting) {
       noticeHtml = `<div class="afc-notice-banner afc-notice-warn">Print in progress — manual filament actions locked</div>`;
     } else if (lane.status === "error" || sim.errorState) {
-      noticeHtml = `<div class="afc-notice-banner afc-notice-error">${sim.message || "AFC fault detected. Clear jam and tap Reset."}</div>`;
+      const sLine = `Sensors: Lane ${lane.prep ? "✓" : "✗"} · Hub ${lane.hub ? "✓" : "✗"} · Toolhead ${lane.active ? "✓" : "✗"}`;
+      noticeHtml = `<div class="afc-notice-banner afc-notice-error">${sim.message || "AFC fault detected. Clear jam and tap Reset."}<br/>${sLine}</div>`;
     } else if (sim.busyStage) {
       noticeHtml = `<div class="afc-notice-banner afc-notice-info">AFC working: ${sim.busyStage}</div>`;
+    } else if (showPreheat) {
+      noticeHtml = `<div class="afc-notice-banner afc-notice-warn">Nozzle is cold (24°C) — heat before swapping.</div>`;
     } else if (lane.status === "empty") {
       noticeHtml = `<div class="afc-notice-banner afc-notice-info">Insert filament into ${lane.display} to auto-prep.</div>`;
     } else if (sim.ejectArmed) {
@@ -1485,6 +1513,7 @@ function render() {
           </div>
         </div>
         ${noticeHtml}
+        ${showPreheat ? `<button class="afc-edit-btn afc-btn-warn" id="preheatBtn">Heat Nozzle to ${preheatTemp}°C</button>` : ""}
         <div class="afc-action-box ${layout.stackDetailActions ? "vertical" : ""}" style="gap:${layout.cardSpacing}px;">
           <button class="afc-action-btn ${pCls}" id="primaryBtn" ${pDis ? "disabled" : ""}>${pLabel}</button>
           <button class="afc-action-btn ${sCls}" id="secondaryBtn" ${sDis ? "disabled" : ""}>${sLabel}</button>
@@ -1497,6 +1526,14 @@ function render() {
         </div>
       </div>`;
 
+    if (showPreheat) {
+      document.getElementById("preheatBtn").onclick = () => {
+        logGcode(`M104 S${preheatTemp}`, "Preheat nozzle");
+        sim.nozzleCold = false;
+        showFeedback(`Heating nozzle to ${preheatTemp}°C...`);
+        render();
+      };
+    }
     document.getElementById("detailBackBtn").onclick = () => {
       clearEjectArm(); clearFeedback(); sim.selectedLane = null; sim.subpage = "overview"; render();
     };

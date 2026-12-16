@@ -10,8 +10,10 @@ import unittest
 
 from ks_includes.afc_lite.afc_data import (
     color_name,
+    gcode_preheat,
     gcode_set_color,
     gcode_set_material,
+    gcode_set_runout,
     parse_afc_state,
 )
 from ks_includes.afc_lite.css_builder import (
@@ -108,6 +110,34 @@ class TestAccessibilityAndData(unittest.TestCase):
             gcode_set_color("lane1", "bad")
         with self.assertRaises(ValueError):
             gcode_set_material("lane1", "PLA\nM112")
+
+    def test_preheat_path_summary_and_runout(self) -> None:
+        state = parse_afc_state(
+            {
+                "AFC": {"current_load": "lane1", "error_state": True, "lanes": ["lane1", "lane2"]},
+                "AFC_extruder extruder": {"tool_start_status": False},
+                "extruder": {"temperature": 26.5, "target": 0},
+                "AFC_stepper lane1": {
+                    "prep": True,
+                    "load": True,
+                    "loaded_to_hub": True,
+                    "extruder_temp": 260,
+                    "runout_lane": "lane2",
+                    "status": "Error",
+                },
+                "AFC_stepper lane2": {"prep": True, "status": "Ready"},
+            }
+        )
+        self.assertTrue(state.is_nozzle_cold)
+        l1 = state.lanes[0]
+        self.assertEqual(l1.extruder_temp, 260)
+        self.assertEqual(l1.runout_lane, "lane2")
+        self.assertEqual(l1.path_summary(state.toolhead_sensor), "Sensors: Lane ✓ · Hub ✓ · Toolhead ✗")
+        self.assertEqual(gcode_preheat(260), "M104 S260")
+        self.assertEqual(gcode_set_runout("lane1", "lane2"), "SET_RUNOUT LANE=lane1 RUNOUT=lane2")
+        self.assertEqual(gcode_set_runout("lane1", None), "SET_RUNOUT LANE=lane1 RUNOUT=NONE")
+        with self.assertRaises(ValueError):
+            gcode_set_runout("lane1", "lane1")
 
     def test_layout_scaling_reduces_density(self) -> None:
         base = compute_layout(800, 480, 8, text_scale=100)
@@ -316,8 +346,10 @@ class TestPanelWithGtkStub(unittest.TestCase):
         self.assertEqual(self.panel._stack.get_visible_child_name(), "edit")
         self.panel._on_pick_material(self.panel._edit_trigger_btn, "PETG")
         self.panel._on_pick_color(self.panel._edit_trigger_btn, "#E53935", "Red")
+        self.panel._on_pick_runout(self.panel._edit_trigger_btn, "lane2", "Lane 2")
         self.assertIn("SET_MATERIAL LANE=lane1 MATERIAL=PETG", self.sent_gcodes)
         self.assertIn("SET_COLOR LANE=lane1 COLOR=E53935", self.sent_gcodes)
+        self.assertIn("SET_RUNOUT LANE=lane1 RUNOUT=lane2", self.sent_gcodes)
 
         # Toggle accessibility settings and verify persistence
         self.panel._on_set_text_scale(150)
