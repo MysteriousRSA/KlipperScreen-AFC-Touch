@@ -1156,10 +1156,19 @@ class Panel(ScreenPanel):
         status = response.get("result", {}).get("status")
         if not isinstance(status, dict) or not status:
             return
+        prev_cold = self._state.is_nozzle_cold
         changed = False
         for key, val in status.items():
+            if key == "extruder":
+                self._afc_live_data[key] = val
+                continue
             if self._afc_live_data.get(key) != val:
                 self._afc_live_data[key] = val
+                changed = True
+        if not changed:
+            # Only re-sync for extruder if cold/hot threshold crossed
+            temp_state = parse_afc_state(self._merged_printer_data())
+            if temp_state.is_nozzle_cold != prev_cold:
                 changed = True
         if changed:
             self._sync_from_printer()
@@ -1298,13 +1307,9 @@ class Panel(ScreenPanel):
             lane = self._state.get_lane(self._selected_lane)
             if lane is not None:
                 self._render_detail(lane)
-                if active_page == "spoolman":
-                    self._render_spoolman_view(lane)
-                elif active_page == "new_spool":
-                    self._render_new_spool_view(lane)
-                elif active_page == "edit":
-                    self._render_edit_view(lane)
-                else:
+                # Keep active sub-pages (spoolman/new_spool/edit) intact on background updates
+                # so GTK3/Wayland widgets are never destroyed mid-touch.
+                if active_page not in ("spoolman", "new_spool", "edit"):
                     self._stack.set_visible_child_name("detail")
             else:
                 self._selected_lane = None
@@ -1920,6 +1925,7 @@ class Panel(ScreenPanel):
         for grid in (self._edit_material_grid, self._edit_color_grid, self._edit_runout_grid):
             for child in grid.get_children():
                 grid.remove(child)
+                child.destroy()
 
         mat_cols = max(2, min(5, self._layout.edit_columns))
         for idx, mat in enumerate(MATERIAL_PRESETS):
@@ -2080,6 +2086,7 @@ class Panel(ScreenPanel):
         for grid in (self._new_brand_grid, self._new_mat_grid, self._new_color_grid, self._new_weight_grid):
             for child in grid.get_children():
                 grid.remove(child)
+                child.destroy()
 
         cols = max(2, min(4, self._layout.edit_columns))
         for idx, brand in enumerate(BRAND_PRESETS):
@@ -2448,6 +2455,7 @@ class Panel(ScreenPanel):
 
         for child in self._filter_box.get_children():
             self._filter_box.remove(child)
+            child.destroy()
 
         chips: List[str] = ["ALL"]
         if self._settings.recent_spools:
@@ -2475,6 +2483,7 @@ class Panel(ScreenPanel):
 
         for child in self._spool_list_grid.get_children():
             self._spool_list_grid.remove(child)
+            child.destroy()
 
         if self._spools_loading:
             lbl = Gtk.Label(label="Loading Spoolman inventory...")

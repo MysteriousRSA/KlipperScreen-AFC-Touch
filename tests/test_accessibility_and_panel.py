@@ -275,6 +275,7 @@ def _install_gtk_stubs():
         def remove(self, child):
             if child in self._children:
                 self._children.remove(child)
+        def destroy(self): pass
         def connect(self, sig, cb): self._signals[sig] = cb
         def click(self):
             if "clicked" in self._signals:
