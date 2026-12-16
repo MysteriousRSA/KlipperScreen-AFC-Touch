@@ -156,7 +156,7 @@ class TestAfcData(unittest.TestCase):
         self.assertEqual(gcode_load_lane("lane1"), "CHANGE_TOOL LANE=lane1")
         self.assertEqual(gcode_unload_tool(), "TOOL_UNLOAD")
         self.assertEqual(gcode_eject_lane("lane3"), "LANE_UNLOAD LANE=lane3")
-        self.assertEqual(gcode_prep(), "AFC_PREP")
+        self.assertEqual(gcode_prep(), "PREP")
         self.assertEqual(gcode_reset(), "AFC_RESET")
 
         with self.assertRaises(ValueError):

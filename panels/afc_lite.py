@@ -1242,13 +1242,24 @@ class Panel(ScreenPanel):
 
         if self._state.error_state:
             self._header_dot.set_color("#E53935")
-            msg = self._state.message or "AFC Error — Tap Reset"
-            self._header_label.set_text(msg)
-            self._quick_action_btn.set_label(
-                "Tap Again" if self._header_armed else "Reset"
+            msg = self._state.message or (
+                f"AFC Error — Unload {active.display_name} first"
+                if active is not None
+                else "AFC Error — Tap Reset"
             )
-            btn_ctx.add_class("afc-quick-danger")
-            btn_ctx.add_class("color4")
+            self._header_label.set_text(msg)
+            if active is not None:
+                self._quick_action_btn.set_label(
+                    "Tap Again" if self._header_armed else "Unload"
+                )
+                btn_ctx.add_class("afc-quick-warn")
+                btn_ctx.add_class("color2")
+            else:
+                self._quick_action_btn.set_label(
+                    "Tap Again" if self._header_armed else "Reset"
+                )
+                btn_ctx.add_class("afc-quick-danger")
+                btn_ctx.add_class("color4")
             if self._header_armed:
                 btn_ctx.add_class("afc-armed")
             self._quick_action_btn.set_sensitive(not self._state.is_printing)
@@ -1367,22 +1378,27 @@ class Panel(ScreenPanel):
 
         locked = self._state.is_printing
 
-        if lane.status == STATUS_ERROR or self._state.error_state:
-            self._primary_action_btn.set_label("Reset AFC")
-            p_ctx.add_class("afc-btn-danger")
-            p_ctx.add_class("color4")
-            self._primary_action_btn.set_sensitive(not locked)
-
-            self._secondary_action_btn.set_label(
-                "Tap Again to Eject" if self._eject_armed else "Eject Spool"
-            )
-            s_ctx.add_class("afc-btn-danger" if self._eject_armed else "afc-btn-secondary")
-            s_ctx.add_class("color4" if self._eject_armed else "color1")
-            self._secondary_action_btn.set_sensitive(not locked)
-        elif lane.is_active:
+        if lane.is_active:
             self._primary_action_btn.set_label("Unload Toolhead")
             p_ctx.add_class("afc-btn-warn")
             p_ctx.add_class("color2")
+            self._primary_action_btn.set_sensitive(not locked)
+
+            if lane.status == STATUS_ERROR or self._state.error_state:
+                self._secondary_action_btn.set_label("Reset AFC")
+                s_ctx.add_class("afc-btn-danger")
+                s_ctx.add_class("color4")
+            else:
+                self._secondary_action_btn.set_label(
+                    "Tap Again to Eject" if self._eject_armed else "Eject Spool"
+                )
+                s_ctx.add_class("afc-btn-danger" if self._eject_armed else "afc-btn-secondary")
+                s_ctx.add_class("color4" if self._eject_armed else "color1")
+            self._secondary_action_btn.set_sensitive(not locked)
+        elif lane.status == STATUS_ERROR or self._state.error_state:
+            self._primary_action_btn.set_label("Reset AFC")
+            p_ctx.add_class("afc-btn-danger")
+            p_ctx.add_class("color4")
             self._primary_action_btn.set_sensitive(not locked)
 
             self._secondary_action_btn.set_label(
@@ -1591,10 +1607,10 @@ class Panel(ScreenPanel):
                 self._arm_header_action()
                 return
             self._reset_header_arm()
-            if self._state.error_state:
-                self._send_gcode(widget, gcode_reset())
-            else:
+            if self._state.active_lane is not None:
                 self._send_gcode(widget, gcode_unload_tool())
+            elif self._state.error_state:
+                self._send_gcode(widget, gcode_reset())
             self._render_header()
             return
 
@@ -1627,15 +1643,15 @@ class Panel(ScreenPanel):
 
         self._reset_eject_arm()
 
-        if lane.status == STATUS_ERROR or self._state.error_state:
-            self._send_gcode(widget, gcode_reset())
-            self._show_temporary_feedback("Sent AFC_RESET")
-        elif lane.is_active:
+        if lane.is_active:
             self._send_gcode(widget, gcode_unload_tool())
             self._show_temporary_feedback(f"Unloading {lane.display_name}...")
+        elif lane.status == STATUS_ERROR or self._state.error_state:
+            self._send_gcode(widget, gcode_reset())
+            self._show_temporary_feedback("Sent AFC_RESET")
         elif lane.status == STATUS_EMPTY:
             self._send_gcode(widget, gcode_prep())
-            self._show_temporary_feedback("Running AFC_PREP...")
+            self._show_temporary_feedback("Running PREP...")
         else:
             self._send_gcode(widget, gcode_load_lane(lane.name))
             self._show_temporary_feedback(f"Loading {lane.display_name}...")
@@ -1645,6 +1661,11 @@ class Panel(ScreenPanel):
             return
         lane = self._state.get_lane(self._selected_lane)
         if lane is None:
+            return
+
+        if lane.is_active and (lane.status == STATUS_ERROR or self._state.error_state):
+            self._send_gcode(widget, gcode_reset())
+            self._show_temporary_feedback("Sent AFC_RESET")
             return
 
         if lane.status == STATUS_EMPTY and not self._state.error_state:

@@ -522,7 +522,7 @@ def gcode_eject_lane(lane_name: str) -> str:
 
 def gcode_prep() -> str:
     """Build AFC G-code to run lane preparation check."""
-    return "AFC_PREP"
+    return "PREP"
 
 
 def gcode_reset() -> str:

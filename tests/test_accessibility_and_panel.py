@@ -435,6 +435,25 @@ class TestPanelWithGtkStub(unittest.TestCase):
         self.assertIn("SET_WEIGHT LANE=lane2 WEIGHT=750", self.sent_gcodes)
         self.assertEqual(self.panel._stack.get_visible_child_name(), "detail")
 
+    def test_error_state_with_active_lane_keeps_unload_available(self) -> None:
+        self.sent_gcodes.clear()
+        self.panel._printer.data["AFC"]["error_state"] = True
+        self.panel._printer.data["AFC"]["current_load"] = "lane2"
+        self.panel._printer.data["AFC_stepper lane2"]["tool_loaded"] = True
+        self.panel._printer.data["AFC_stepper lane2"]["status"] = "Error"
+        self.panel.process_update("notify_status_update", {"AFC": {"error_state": True}})
+
+        # Header quick button must offer Unload (not Reset) while toolhead is loaded
+        self.assertEqual(self.panel._quick_action_btn.get_text(), "Unload")
+        self.panel._quick_action_btn.click()
+        self.panel._quick_action_btn.click()
+        self.assertEqual(self.sent_gcodes[-1], "TOOL_UNLOAD")
+
+        # Detail view must keep Unload Toolhead primary and Reset AFC secondary
+        self.panel._on_lane_selected("lane2")
+        self.assertEqual(self.panel._primary_action_btn.get_text(), "Unload Toolhead")
+        self.assertEqual(self.panel._secondary_action_btn.get_text(), "Reset AFC")
+
 
 if __name__ == "__main__":
     unittest.main()

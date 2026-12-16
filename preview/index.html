@@ -1136,8 +1136,8 @@ function simulateEject(lane) {
 }
 
 function simulatePrep(lane) {
-  logGcode("AFC_PREP", "Run prep check");
-  showFeedback("Running AFC_PREP...");
+  logGcode("PREP", "Run prep check");
+  showFeedback("Running PREP...");
   if (lane && lane.status === "empty") {
     setTimeout(() => {
       lane.status = "ready";
@@ -1570,12 +1570,16 @@ function render() {
 
     let pLabel, pCls, pDis, sLabel, sCls, sDis;
     const locked = sim.isPrinting;
-    if (lane.status === "error" || sim.errorState) {
-      pLabel = "Reset AFC"; pCls = "afc-btn-danger"; pDis = locked;
-      sLabel = sim.ejectArmed ? "Tap Again to Eject" : "Eject Spool";
-      sCls = sim.ejectArmed ? "afc-btn-danger" : "afc-btn-secondary"; sDis = locked;
-    } else if (lane.active) {
+    if (lane.active) {
       pLabel = "Unload Toolhead"; pCls = "afc-btn-warn"; pDis = locked;
+      if (lane.status === "error" || sim.errorState) {
+        sLabel = "Reset AFC"; sCls = "afc-btn-danger"; sDis = locked;
+      } else {
+        sLabel = sim.ejectArmed ? "Tap Again to Eject" : "Eject Spool";
+        sCls = sim.ejectArmed ? "afc-btn-danger" : "afc-btn-secondary"; sDis = locked;
+      }
+    } else if (lane.status === "error" || sim.errorState) {
+      pLabel = "Reset AFC"; pCls = "afc-btn-danger"; pDis = locked;
       sLabel = sim.ejectArmed ? "Tap Again to Eject" : "Eject Spool";
       sCls = sim.ejectArmed ? "afc-btn-danger" : "afc-btn-secondary"; sDis = locked;
     } else if (lane.status === "empty") {
@@ -1632,13 +1636,17 @@ function render() {
     document.getElementById("primaryBtn").onclick = () => {
       if (locked) return;
       clearEjectArm();
-      if (lane.status === "error" || sim.errorState) simulateReset();
-      else if (lane.active) simulateUnload();
+      if (lane.active) simulateUnload();
+      else if (lane.status === "error" || sim.errorState) simulateReset();
       else if (lane.status === "empty") simulatePrep(lane);
       else simulateLoad(lane);
     };
     document.getElementById("secondaryBtn").onclick = () => {
       if (locked) return;
+      if (lane.active && (lane.status === "error" || sim.errorState)) {
+        simulateReset();
+        return;
+      }
       if (lane.status === "empty" && !sim.errorState) {
         simulateLoad(lane);
         return;
