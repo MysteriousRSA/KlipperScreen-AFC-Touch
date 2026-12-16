@@ -108,7 +108,7 @@ type: git_repo
 path: ~/KlipperScreen-AFC-Touch
 origin: https://github.com/MysteriousRSA/KlipperScreen-AFC-Touch.git
 primary_branch: main
-managed_services: KlipperScreen
+is_system_service: False
 info_tags:
   desc=KlipperScreen AFC Touch UI addon
 ```
