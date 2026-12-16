@@ -24,6 +24,10 @@ Built specifically for **small touchscreens** (4.3"–5", from `480×272` and `4
 
 ![8 lanes](docs/screenshots/overview-800x480-zbolt.png)
 
+**Portrait mode (480×800):**
+
+<img src="docs/screenshots/overview-480x800-portrait.png" alt="Portrait mode 480x800" width="320" />
+
 ---
 
 ## Features
