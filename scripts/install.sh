@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# AFC Lite — KlipperScreen Addon Installer
+# Safely links the simplified AFC panel, helper package, icons, and menu config.
+
+if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
+    echo "Error: Please run this script as your normal printer user (not root / sudo)."
+    exit 1
+fi
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+
+KS_DIR="${KLIPPERSCREEN_DIR:-${HOME}/KlipperScreen}"
+CONFIG_DIR="${PRINTER_CONFIG_DIR:-${HOME}/printer_data/config}"
+KS_CONF="${CONFIG_DIR}/KlipperScreen.conf"
+MENU_CONF_NAME="afc_lite_menu.conf"
+INCLUDE_LINE="[include ${MENU_CONF_NAME}]"
+
+echo "=== AFC Lite for KlipperScreen — Installer ==="
+echo "Repository:    ${REPO_DIR}"
+echo "KlipperScreen: ${KS_DIR}"
+echo "Config Dir:    ${CONFIG_DIR}"
+echo ""
+
+if [[ ! -d "${KS_DIR}/panels" || ! -d "${KS_DIR}/ks_includes" ]]; then
+    echo "Error: KlipperScreen directory not found at '${KS_DIR}'."
+    echo "Set KLIPPERSCREEN_DIR=/path/to/KlipperScreen and try again."
+    exit 1
+fi
+
+# 1. Symlink Python panel and helper package
+echo "[1/4] Linking panel and helper modules into KlipperScreen..."
+ln -sfn "${REPO_DIR}/panels/afc_lite.py" "${KS_DIR}/panels/afc_lite.py"
+ln -sfn "${REPO_DIR}/ks_includes/afc_lite" "${KS_DIR}/ks_includes/afc_lite"
+
+# 2. Link menu icon into available KlipperScreen theme icon folders
+echo "[2/4] Installing AFC Lite icon into KlipperScreen themes..."
+ICON_SRC="${REPO_DIR}/assets/icons/afc-lite.svg"
+if [[ -d "${KS_DIR}/styles" ]]; then
+    for img_dir in "${KS_DIR}"/styles/*/images; do
+        if [[ -d "${img_dir}" ]]; then
+            ln -sfn "${ICON_SRC}" "${img_dir}/afc-lite.svg"
+        fi
+    done
+fi
+
+# 3. Install menu config and add include to KlipperScreen.conf
+echo "[3/4] Configuring KlipperScreen menu..."
+mkdir -p "${CONFIG_DIR}"
+ln -sfn "${REPO_DIR}/config/${MENU_CONF_NAME}" "${CONFIG_DIR}/${MENU_CONF_NAME}"
+
+if [[ ! -f "${KS_CONF}" ]]; then
+    printf "%s\n" "${INCLUDE_LINE}" > "${KS_CONF}"
+    echo "Created ${KS_CONF} with AFC Lite include."
+elif ! grep -Fq "${INCLUDE_LINE}" "${KS_CONF}"; then
+    cp "${KS_CONF}" "${KS_CONF}.bak.$(date +%Y%m%d%H%M%S)"
+    # Prepend include so KlipperScreen registers the menu cleanly before any overrides
+    TMP_FILE="$(mktemp)"
+    printf "%s\n\n" "${INCLUDE_LINE}" > "${TMP_FILE}"
+    cat "${KS_CONF}" >> "${TMP_FILE}"
+    mv "${TMP_FILE}" "${KS_CONF}"
+    echo "Added '${INCLUDE_LINE}' to ${KS_CONF} (backup created)."
+else
+    echo "KlipperScreen.conf already includes ${MENU_CONF_NAME}."
+fi
+
+# 4. Restart KlipperScreen service if systemd is available
+echo "[4/4] Restarting KlipperScreen..."
+if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files | grep -q "^KlipperScreen.service"; then
+    sudo systemctl restart KlipperScreen.service
+    echo "KlipperScreen restarted."
+else
+    echo "Note: KlipperScreen.service not detected via systemd. Please restart KlipperScreen manually."
+fi
+
+echo ""
+echo "Done! Tap 'AFC' on your KlipperScreen main menu to open AFC Lite."

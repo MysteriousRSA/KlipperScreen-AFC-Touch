@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# AFC Lite — KlipperScreen Addon Uninstaller
+
+if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
+    echo "Error: Please run this script as your normal printer user (not root / sudo)."
+    exit 1
+fi
+
+KS_DIR="${KLIPPERSCREEN_DIR:-${HOME}/KlipperScreen}"
+CONFIG_DIR="${PRINTER_CONFIG_DIR:-${HOME}/printer_data/config}"
+KS_CONF="${CONFIG_DIR}/KlipperScreen.conf"
+MENU_CONF_NAME="afc_lite_menu.conf"
+INCLUDE_LINE="[include ${MENU_CONF_NAME}]"
+
+echo "=== AFC Lite for KlipperScreen — Uninstaller ==="
+
+rm -f "${KS_DIR}/panels/afc_lite.py"
+rm -rf "${KS_DIR}/ks_includes/afc_lite"
+
+if [[ -d "${KS_DIR}/styles" ]]; then
+    for img_dir in "${KS_DIR}"/styles/*/images; do
+        rm -f "${img_dir}/afc-lite.svg"
+    done
+fi
+
+rm -f "${CONFIG_DIR}/${MENU_CONF_NAME}"
+
+if [[ -f "${KS_CONF}" ]] && grep -Fq "${INCLUDE_LINE}" "${KS_CONF}"; then
+    cp "${KS_CONF}" "${KS_CONF}.bak.$(date +%Y%m%d%H%M%S)"
+    grep -Fv "${INCLUDE_LINE}" "${KS_CONF}" > "${KS_CONF}.tmp"
+    mv "${KS_CONF}.tmp" "${KS_CONF}"
+    echo "Removed include from ${KS_CONF}."
+fi
+
+if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files | grep -q "^KlipperScreen.service"; then
+    sudo systemctl restart KlipperScreen.service
+    echo "KlipperScreen restarted."
+fi
+
+echo "AFC Lite uninstalled cleanly."

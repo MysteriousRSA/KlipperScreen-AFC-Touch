@@ -1,0 +1,1754 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AFC Lite — KlipperScreen Interactive Preview</title>
+<style>
+  :root {
+    --bg-app: #0A0A0C;
+    --bg-panel: #161618;
+    --border-panel: #2A2A2E;
+    --text-main: #EDEDED;
+    --text-muted: #9E9E9E;
+  }
+
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: radial-gradient(circle at top, #1A1A1E 0%, #0A0A0C 70%);
+    color: var(--text-main);
+    font-family: "Roboto", "DejaVu Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 18px 16px 28px;
+    gap: 14px;
+  }
+
+  .studio-header {
+    width: 100%;
+    max-width: 1140px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .brand h1 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+
+  .brand span {
+    font-size: 12px;
+    color: var(--text-muted);
+    background: #1F1F23;
+    border: 1px solid #323238;
+    padding: 2px 8px;
+    border-radius: 6px;
+    font-weight: 600;
+  }
+
+  .toolbar {
+    width: 100%;
+    max-width: 1140px;
+    background: rgba(22, 22, 24, 0.94);
+    border: 1px solid var(--border-panel);
+    border-radius: 10px;
+    padding: 11px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 18px;
+    align-items: center;
+  }
+
+  .control-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .control-label {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    margin-right: 4px;
+  }
+
+  .chip-btn {
+    appearance: none;
+    background: #222226;
+    color: #D4D4D8;
+    border: 1px solid #35353C;
+    border-radius: 6px;
+    padding: 5px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.12s ease, border-color 0.12s ease;
+  }
+
+  .chip-btn:hover {
+    background: #2C2C32;
+    color: #FFFFFF;
+  }
+
+  .chip-btn.active {
+    background: #1E88E5;
+    border-color: #42A5F5;
+    color: #FFFFFF;
+  }
+
+  .workspace-stage {
+    width: 100%;
+    max-width: 1140px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    align-items: flex-start;
+    justify-content: center;
+  }
+
+  .bezel-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .device-bezel {
+    background: linear-gradient(155deg, #242426 0%, #111113 100%);
+    padding: 15px;
+    border-radius: 18px;
+    border: 1px solid #333338;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+
+  /* =====================================================================
+     AUTHENTIC KLIPPERSCREEN THEMES
+     ===================================================================== */
+  .ks-screen {
+    --ks-bg: #121212;
+    --ks-bar-bg: #1B1B1B;
+    --ks-bar-border: #2C2C2C;
+    --ks-btn-bg: #1E1E1E;
+    --ks-btn-active: #2E2E2E;
+    --ks-btn-border: #333333;
+    --ks-text: #F5F5F5;
+    --ks-text-muted: #A8A8A8;
+    --ks-radius: 6px;
+    --ks-c1: #2196F3; /* Blue / secondary */
+    --ks-c2: #FF9800; /* Orange / warn */
+    --ks-c3: #4CAF50; /* Green / confirm */
+    --ks-c4: #E53935; /* Red / stop / danger */
+    --ks-estop-bg: #B71C1C;
+    --ks-hub-bg: #1E1E1E;
+    --ks-header-strip-bg: rgba(127, 127, 127, 0.12);
+    --ks-header-strip-border: rgba(127, 127, 127, 0.24);
+
+    position: relative;
+    background: var(--ks-bg);
+    color: var(--ks-text);
+    border-radius: 4px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: row; /* Left Action Bar + Main Panel in landscape */
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+  }
+
+  .ks-screen.portrait-shell {
+    flex-direction: column-reverse; /* Bottom Action Bar in portrait */
+  }
+
+  .ks-screen.theme-material-darker {
+    --ks-bg: #000000;
+    --ks-bar-bg: #0C0C0C;
+    --ks-bar-border: #222222;
+    --ks-btn-bg: #141414;
+    --ks-btn-active: #262626;
+    --ks-btn-border: #2B2B2B;
+    --ks-text: #FFFFFF;
+    --ks-text-muted: #9E9E9E;
+    --ks-radius: 6px;
+    --ks-c1: #03A9F4;
+    --ks-c2: #FB8C00;
+    --ks-c3: #43A047;
+    --ks-c4: #E53935;
+    --ks-hub-bg: #141414;
+  }
+
+  .ks-screen.theme-z-bolt {
+    --ks-bg: #000000;
+    --ks-bar-bg: #141414;
+    --ks-bar-border: #303030;
+    --ks-btn-bg: #262626;
+    --ks-btn-active: #3A3A3A;
+    --ks-btn-border: #444444;
+    --ks-text: #FFFFFF;
+    --ks-text-muted: #BDBDBD;
+    --ks-radius: 3px;
+    --ks-c1: #00ACC1;
+    --ks-c2: #F57C00;
+    --ks-c3: #4CAF50;
+    --ks-c4: #D32F2F;
+    --ks-hub-bg: #262626;
+    --ks-header-strip-bg: #1A1A1A;
+    --ks-header-strip-border: #383838;
+  }
+
+  .ks-screen.theme-material-light {
+    --ks-bg: #EFEFEF;
+    --ks-bar-bg: #E2E2E2;
+    --ks-bar-border: #CCCCCC;
+    --ks-btn-bg: #FFFFFF;
+    --ks-btn-active: #E0E0E0;
+    --ks-btn-border: #C8C8C8;
+    --ks-text: #1F1F1F;
+    --ks-text-muted: #616161;
+    --ks-radius: 6px;
+    --ks-c1: #1976D2;
+    --ks-c2: #EF6C00;
+    --ks-c3: #2E7D32;
+    --ks-c4: #C62828;
+    --ks-hub-bg: #FFFFFF;
+    --ks-header-strip-bg: rgba(0, 0, 0, 0.05);
+    --ks-header-strip-border: rgba(0, 0, 0, 0.14);
+  }
+
+  /* Native KlipperScreen Left/Bottom Action Bar */
+  .ks-actionbar {
+    flex: 0 0 54px;
+    background: var(--ks-bar-bg);
+    border-right: 1px solid var(--ks-bar-border);
+    display: flex;
+    flex-direction: column;
+    padding: 5px;
+    gap: 5px;
+  }
+
+  .ks-actionbar.compact {
+    flex-basis: 44px;
+    padding: 4px;
+    gap: 4px;
+  }
+
+  .ks-screen.portrait-shell .ks-actionbar {
+    flex: 0 0 54px;
+    flex-direction: row;
+    border-right: none;
+    border-top: 1px solid var(--ks-bar-border);
+  }
+
+  .ks-ab-btn {
+    flex: 1 1 0;
+    appearance: none;
+    background: var(--ks-btn-bg);
+    color: var(--ks-text);
+    border: 1px solid var(--ks-btn-border);
+    border-radius: var(--ks-radius);
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .ks-ab-btn:active { background: var(--ks-btn-active); }
+
+  .ks-ab-btn.estop {
+    background: var(--ks-estop-bg);
+    border-color: var(--ks-c4);
+    color: #FFFFFF;
+  }
+
+  .ks-main-col {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Native KlipperScreen Top Titlebar */
+  .ks-titlebar {
+    flex: 0 0 34px;
+    background: var(--ks-bar-bg);
+    border-bottom: 1px solid var(--ks-bar-border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 10px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ks-text);
+  }
+
+  .ks-titlebar.compact {
+    flex-basis: 28px;
+    font-size: 12px;
+    padding: 0 8px;
+  }
+
+  .ks-tb-temps {
+    font-size: 11px;
+    color: var(--ks-text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .meta-caption {
+    font-size: 12px;
+    color: var(--text-muted);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+  }
+
+  .meta-caption strong { color: #FFFFFF; }
+
+  /* =====================================================================
+     AFC LITE PANEL STYLES (1:1 parity with theme-native style.css)
+     ===================================================================== */
+  .afc-lite-root {
+    flex: 1 1 auto;
+    min-height: 0;
+    background: transparent;
+    color: var(--ks-text);
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .afc-page {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .afc-header-bar {
+    flex: 0 0 auto;
+    background: var(--ks-header-strip-bg);
+    border: 1px solid var(--ks-header-strip-border);
+    border-radius: var(--ks-radius);
+    padding: 5px 10px;
+    min-height: 38px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .afc-status-group {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .afc-status-dot {
+    flex: 0 0 auto;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 1px solid rgba(127, 127, 127, 0.55);
+  }
+
+  .afc-header-text {
+    font-weight: 700;
+    font-size: 15px;
+    color: var(--ks-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .afc-pager-box {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 0 auto;
+  }
+
+  .afc-pager-btn,
+  .afc-quick-btn {
+    appearance: none;
+    background: var(--ks-btn-bg);
+    color: var(--ks-text);
+    border: 1px solid var(--ks-btn-border);
+    border-radius: var(--ks-radius);
+    font-weight: 700;
+    font-size: 13px;
+    padding: 5px 12px;
+    min-height: 30px;
+    min-width: 62px;
+    cursor: pointer;
+    transition: transform 0.08s ease, background 0.12s ease;
+  }
+
+  .afc-pager-btn {
+    min-width: 32px;
+    padding: 4px 8px;
+  }
+
+  .afc-pager-label {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ks-text-muted);
+    padding: 0 3px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .afc-quick-btn:active,
+  .afc-pager-btn:active {
+    transform: scale(0.97);
+    background: var(--ks-btn-active);
+  }
+
+  .afc-quick-btn.afc-quick-warn {
+    border-bottom: 3px solid var(--ks-c2);
+  }
+
+  .afc-quick-btn.afc-quick-danger {
+    border-bottom: 3px solid var(--ks-c4);
+  }
+
+  .afc-lite-root button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  /* Lane Grid */
+  .afc-grid {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+  }
+
+  .afc-lane-card {
+    appearance: none;
+    text-align: left;
+    background: var(--ks-btn-bg);
+    color: var(--ks-text);
+    border: 1px solid var(--ks-btn-border);
+    border-bottom-width: 3px;
+    border-radius: var(--ks-radius);
+    padding: 8px 10px 8px 8px;
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+    cursor: pointer;
+    min-width: 0;
+    min-height: 0;
+    transition: transform 0.08s ease, background 0.12s ease;
+  }
+
+  .afc-lane-card:active {
+    transform: scale(0.985);
+    background: var(--ks-btn-active);
+  }
+
+  .afc-lane-card.afc-card-loaded {
+    border-color: #2E7D32;
+    border-bottom-color: var(--ks-c3);
+    background: linear-gradient(0deg, rgba(76, 175, 80, 0.15), rgba(76, 175, 80, 0.15)), var(--ks-btn-bg);
+  }
+
+  .afc-lane-card.afc-card-ready {
+    border-bottom-color: rgba(127, 127, 127, 0.5);
+  }
+
+  .afc-lane-card.afc-card-empty {
+    opacity: 0.68;
+    border-bottom-color: rgba(127, 127, 127, 0.25);
+  }
+
+  .afc-lane-card.afc-card-error {
+    border-color: #C62828;
+    border-bottom-color: var(--ks-c4);
+    background: linear-gradient(0deg, rgba(229, 57, 53, 0.15), rgba(229, 57, 53, 0.15)), var(--ks-btn-bg);
+  }
+
+  .afc-lane-card.afc-card-busy {
+    border-color: #0277BD;
+    border-bottom-color: var(--ks-c1);
+    background: linear-gradient(0deg, rgba(33, 150, 243, 0.14), rgba(33, 150, 243, 0.14)), var(--ks-btn-bg);
+  }
+
+  .afc-accent-bar {
+    flex: 0 0 6px;
+    border-radius: 3px;
+  }
+
+  .afc-card-body {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 5px;
+  }
+
+  .afc-card-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .afc-spool-swatch {
+    flex: 0 0 auto;
+    border-radius: 50%;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .afc-spool-swatch .spool-hub {
+    width: 30%;
+    height: 30%;
+    border-radius: 50%;
+    background: var(--ks-hub-bg);
+    border: 1px solid rgba(127, 127, 127, 0.45);
+  }
+
+  .afc-card-meta {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .afc-title-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .afc-lane-title {
+    color: var(--ks-text);
+    font-weight: 700;
+    font-size: 16px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .afc-tool-pill {
+    flex: 0 0 auto;
+    background: rgba(127, 127, 127, 0.22);
+    color: var(--ks-text);
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-weight: 700;
+    font-size: 11px;
+  }
+
+  .afc-material-line {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .afc-lane-material {
+    color: var(--ks-text);
+    opacity: 0.88;
+    font-weight: 600;
+    font-size: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .afc-lane-weight {
+    color: var(--ks-text-muted);
+    font-weight: 500;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .afc-card-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .afc-status-badge {
+    display: inline-block;
+    border-radius: 4px;
+    padding: 2px 8px;
+    font-weight: 700;
+    font-size: 11px;
+    letter-spacing: 0.03em;
+  }
+
+  .afc-badge-loaded { background: #2E7D32; color: #FFFFFF; }
+  .afc-badge-ready  { background: rgba(33, 150, 243, 0.20); border: 1px solid rgba(33, 150, 243, 0.45); color: var(--ks-text); }
+  .afc-badge-empty  { background: rgba(127, 127, 127, 0.18); color: var(--ks-text-muted); }
+  .afc-badge-error  { background: #C62828; color: #FFFFFF; }
+  .afc-badge-busy   { background: #0277BD; color: #FFFFFF; }
+
+  .afc-lane-unit {
+    color: var(--ks-text-muted);
+    font-weight: 600;
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Detail Sub-view */
+  .afc-detail-header {
+    flex: 0 0 auto;
+    background: var(--ks-header-strip-bg);
+    border: 1px solid var(--ks-header-strip-border);
+    border-radius: var(--ks-radius);
+    padding: 7px 10px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .afc-back-btn {
+    appearance: none;
+    background: var(--ks-btn-bg);
+    color: var(--ks-text);
+    border: 1px solid var(--ks-btn-border);
+    border-radius: var(--ks-radius);
+    font-weight: 700;
+    font-size: 15px;
+    padding: 8px 14px;
+    min-height: 42px;
+    min-width: 78px;
+    cursor: pointer;
+    flex: 0 0 auto;
+  }
+
+  .afc-back-btn:active { background: var(--ks-btn-active); }
+
+  .afc-detail-identity {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .afc-detail-text { flex: 1 1 auto; min-width: 0; }
+
+  .afc-detail-title {
+    color: var(--ks-text);
+    font-weight: 700;
+    font-size: 18px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .afc-detail-subtitle {
+    color: var(--ks-text-muted);
+    font-weight: 600;
+    font-size: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .afc-notice-banner {
+    flex: 0 0 auto;
+    border-radius: var(--ks-radius);
+    padding: 6px 10px;
+    font-weight: 600;
+    font-size: 13px;
+    text-align: center;
+    border: 1px solid transparent;
+    border-left-width: 4px;
+    color: var(--ks-text);
+  }
+
+  .afc-notice-info  { background: rgba(33, 150, 243, 0.15); border-color: var(--ks-c1); }
+  .afc-notice-warn  { background: rgba(255, 152, 0, 0.16); border-color: var(--ks-c2); }
+  .afc-notice-error { background: rgba(229, 57, 53, 0.18); border-color: var(--ks-c4); }
+  .afc-notice-ok    { background: rgba(76, 175, 80, 0.16); border-color: var(--ks-c3); }
+
+  .afc-action-box {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    gap: 10px;
+  }
+
+  .afc-action-box.vertical { flex-direction: column; }
+
+  .afc-action-btn {
+    flex: 1 1 0;
+    appearance: none;
+    background: var(--ks-btn-bg);
+    color: var(--ks-text);
+    border: 1px solid var(--ks-btn-border);
+    border-bottom-width: 4px;
+    border-radius: var(--ks-radius);
+    font-weight: 700;
+    font-size: 18px;
+    padding: 14px 16px;
+    cursor: pointer;
+    transition: transform 0.08s ease, background 0.12s ease;
+  }
+
+  .afc-action-btn:active { transform: scale(0.985); background: var(--ks-btn-active); }
+  .afc-btn-primary   { border-bottom-color: var(--ks-c3); }
+  .afc-btn-warn      { border-bottom-color: var(--ks-c2); }
+  .afc-btn-secondary { border-bottom-color: var(--ks-c1); }
+  .afc-btn-danger    { background: #C62828; border-color: #E53935; border-bottom-color: #FF8A80; color: #FFFFFF; }
+
+  /* Spoolman Integration Styles */
+  .afc-spool-trigger-btn {
+    flex: 0 0 auto;
+    appearance: none;
+    background: var(--ks-btn-bg);
+    color: var(--ks-text);
+    border: 1px solid var(--ks-btn-border);
+    border-bottom: 3px solid var(--ks-c1);
+    border-radius: var(--ks-radius);
+    font-weight: 700;
+    font-size: 14px;
+    padding: 8px 12px;
+    min-height: 42px;
+    cursor: pointer;
+    transition: transform 0.08s ease, background 0.12s ease;
+  }
+
+  .afc-spool-trigger-btn:active { transform: scale(0.99); background: var(--ks-btn-active); }
+
+  .afc-filter-bar {
+    flex: 0 0 auto;
+    display: flex;
+    gap: 5px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+  .afc-filter-bar::-webkit-scrollbar { display: none; }
+
+  .afc-filter-chip {
+    flex: 0 0 auto;
+    appearance: none;
+    background: var(--ks-btn-bg);
+    color: var(--ks-text);
+    border: 1px solid var(--ks-btn-border);
+    border-radius: 5px;
+    font-weight: 700;
+    font-size: 12px;
+    padding: 4px 10px;
+    min-height: 28px;
+    cursor: pointer;
+  }
+
+  .afc-filter-chip.afc-filter-active {
+    background: #1976D2;
+    border-color: #42A5F5;
+    color: #FFFFFF;
+  }
+
+  .afc-spool-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+
+  .afc-spool-grid {
+    display: grid;
+    gap: 6px;
+  }
+
+  .afc-spool-item {
+    appearance: none;
+    text-align: left;
+    background: var(--ks-btn-bg);
+    color: var(--ks-text);
+    border: 1px solid var(--ks-btn-border);
+    border-bottom-width: 2px;
+    border-radius: var(--ks-radius);
+    padding: 7px 10px;
+    min-height: 50px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    min-width: 0;
+  }
+
+  .afc-spool-item:active { background: var(--ks-btn-active); }
+
+  .afc-spool-item.afc-spool-current {
+    border-color: #2E7D32;
+    border-bottom-color: var(--ks-c3);
+    background: linear-gradient(0deg, rgba(76, 175, 80, 0.14), rgba(76, 175, 80, 0.14)), var(--ks-btn-bg);
+  }
+
+  .afc-spool-text {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .afc-spool-name {
+    font-weight: 700;
+    font-size: 14px;
+    color: var(--ks-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .afc-spool-meta {
+    font-weight: 500;
+    font-size: 12px;
+    color: var(--ks-text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .afc-spool-tag {
+    flex: 0 0 auto;
+    border-radius: 4px;
+    padding: 2px 7px;
+    font-weight: 700;
+    font-size: 10px;
+  }
+
+  .afc-spool-tag-current { background: #2E7D32; color: #FFFFFF; }
+  .afc-spool-tag-other   { background: rgba(127, 127, 127, 0.24); color: var(--ks-text); }
+
+  .afc-unavailable {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 20px;
+    gap: 8px;
+  }
+
+  .afc-unavailable h2 { margin: 0; font-size: 20px; }
+  .afc-unavailable p  { margin: 0; font-size: 14px; color: var(--ks-text-muted); }
+
+  /* Responsive Size Tiers */
+  .afc-tier-xs .afc-header-bar { padding: 4px 8px; min-height: 30px; }
+  .afc-tier-xs .afc-header-text { font-size: 13px; }
+  .afc-tier-xs .afc-quick-btn,
+  .afc-tier-xs .afc-pager-btn { font-size: 12px; padding: 3px 9px; min-height: 25px; min-width: 50px; }
+  .afc-tier-xs .afc-pager-btn { min-width: 26px; padding: 3px 5px; }
+  .afc-tier-xs .afc-lane-card { padding: 5px 7px 5px 6px; gap: 6px; }
+  .afc-tier-xs .afc-accent-bar { flex-basis: 5px; }
+  .afc-tier-xs .afc-card-body { gap: 3px; }
+  .afc-tier-xs .afc-lane-title { font-size: 13.5px; }
+  .afc-tier-xs .afc-lane-material { font-size: 12px; }
+  .afc-tier-xs .afc-status-badge { font-size: 10px; padding: 1px 6px; }
+  .afc-tier-xs .afc-tool-pill { font-size: 10px; padding: 1px 4px; }
+  .afc-tier-xs .afc-detail-header { padding: 5px 8px; }
+  .afc-tier-xs .afc-back-btn { font-size: 13px; padding: 5px 10px; min-height: 34px; min-width: 66px; }
+  .afc-tier-xs .afc-detail-title { font-size: 15px; }
+  .afc-tier-xs .afc-detail-subtitle { font-size: 12px; }
+  .afc-tier-xs .afc-notice-banner { font-size: 11px; padding: 4px 8px; }
+  .afc-tier-xs .afc-action-btn { font-size: 15px; padding: 8px 10px; }
+  .afc-tier-xs .afc-spool-trigger-btn { font-size: 12px; min-height: 32px; padding: 4px 10px; }
+  .afc-tier-xs .afc-filter-chip { font-size: 11px; min-height: 24px; padding: 2px 8px; }
+  .afc-tier-xs .afc-spool-item { min-height: 42px; padding: 5px 8px; }
+  .afc-tier-xs .afc-spool-name { font-size: 13px; }
+  .afc-tier-xs .afc-spool-meta { font-size: 11px; }
+
+  .afc-tier-sm .afc-header-text { font-size: 14px; }
+  .afc-tier-sm .afc-lane-title { font-size: 15px; }
+  .afc-tier-sm .afc-action-btn { font-size: 16px; }
+
+  .afc-tier-md .afc-lane-title,
+  .afc-tier-portrait .afc-lane-title { font-size: 18px; }
+  .afc-tier-md .afc-lane-material,
+  .afc-tier-portrait .afc-lane-material { font-size: 15px; }
+  .afc-tier-md .afc-status-badge,
+  .afc-tier-portrait .afc-status-badge { font-size: 12px; padding: 2px 10px; }
+  .afc-tier-md .afc-action-btn,
+  .afc-tier-portrait .afc-action-btn { font-size: 20px; }
+
+  .afc-tier-lg .afc-header-text { font-size: 18px; }
+  .afc-tier-lg .afc-lane-title { font-size: 20px; }
+  .afc-tier-lg .afc-lane-material { font-size: 16px; }
+  .afc-tier-lg .afc-action-btn { font-size: 22px; }
+
+  /* Side Inspector */
+  .inspector {
+    width: 300px;
+    background: rgba(22, 22, 24, 0.94);
+    border: 1px solid var(--border-panel);
+    border-radius: 10px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .inspector h3 {
+    margin: 0;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+  }
+
+  .metrics-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .metric-box {
+    background: #101012;
+    border: 1px solid #26262B;
+    border-radius: 6px;
+    padding: 8px;
+  }
+
+  .metric-box .k {
+    font-size: 10px;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    font-weight: 700;
+  }
+
+  .metric-box .v {
+    font-size: 14px;
+    font-weight: 700;
+    color: #FFFFFF;
+    margin-top: 2px;
+  }
+
+  .console-log {
+    background: #0B0B0D;
+    border: 1px solid #26262B;
+    border-radius: 6px;
+    padding: 10px;
+    height: 185px;
+    overflow-y: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: #90CAF9;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  .console-entry { margin-bottom: 4px; }
+  .console-entry .ts { color: #757575; margin-right: 6px; }
+  .console-entry .cmd { color: #66BB6A; font-weight: 700; }
+
+  .hint-box {
+    font-size: 12px;
+    color: var(--text-muted);
+    line-height: 1.45;
+    background: #121214;
+    border: 1px solid #26262B;
+    border-radius: 6px;
+    padding: 10px;
+  }
+</style>
+</head>
+<body>
+
+<div class="studio-header">
+  <div class="brand">
+    <svg width="26" height="26" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+      <rect x="6" y="8" width="10" height="22" rx="4" fill="#2196F3"/>
+      <rect x="20" y="8" width="10" height="22" rx="4" fill="#4CAF50"/>
+      <rect x="34" y="8" width="10" height="22" rx="4" fill="#FF9800"/>
+      <rect x="48" y="8" width="10" height="22" rx="4" fill="#E0E0E0"/>
+      <path d="M11 30 C11 40, 29 38, 32 45" fill="none" stroke="#9E9E9E" stroke-width="3" stroke-linecap="round"/>
+      <path d="M25 30 C25 38, 30 39, 32 45" fill="none" stroke="#4CAF50" stroke-width="3.5" stroke-linecap="round"/>
+      <path d="M39 30 C39 38, 34 39, 32 45" fill="none" stroke="#9E9E9E" stroke-width="3" stroke-linecap="round"/>
+      <path d="M53 30 C53 40, 35 38, 32 45" fill="none" stroke="#9E9E9E" stroke-width="3" stroke-linecap="round"/>
+      <path d="M24 44 H40 L35 55 H29 Z" fill="#F5F5F5"/>
+      <rect x="30" y="55" width="4" height="4" rx="1.5" fill="#4CAF50"/>
+    </svg>
+    <h1>AFC Lite — KlipperScreen UI Preview</h1>
+    <span>Native Theme Simulator</span>
+  </div>
+</div>
+
+<div class="toolbar">
+  <div class="control-group" id="themeControls">
+    <span class="control-label">KS Theme</span>
+    <button class="chip-btn active" data-theme="material-dark">Material Dark</button>
+    <button class="chip-btn" data-theme="material-darker">Material Darker</button>
+    <button class="chip-btn" data-theme="z-bolt">Z-Bolt</button>
+    <button class="chip-btn" data-theme="material-light">Material Light</button>
+  </div>
+
+  <div class="control-group" id="resControls">
+    <span class="control-label">Screen</span>
+    <button class="chip-btn active" data-w="480" data-h="272">480×272</button>
+    <button class="chip-btn" data-w="480" data-h="400">480×400</button>
+    <button class="chip-btn" data-w="800" data-h="480">800×480</button>
+    <button class="chip-btn" data-w="480" data-h="800">480×800</button>
+    <button class="chip-btn" data-w="1024" data-h="600">1024×600</button>
+  </div>
+
+  <div class="control-group" id="laneCountControls">
+    <span class="control-label">Lanes</span>
+    <button class="chip-btn active" data-lanes="4">4</button>
+    <button class="chip-btn" data-lanes="8">8</button>
+  </div>
+
+  <div class="control-group" id="scenarioControls">
+    <span class="control-label">State</span>
+    <button class="chip-btn active" data-scenario="normal">Normal</button>
+    <button class="chip-btn" data-scenario="unloaded">Unloaded</button>
+    <button class="chip-btn" data-scenario="printing">Printing</button>
+    <button class="chip-btn" data-scenario="error">Error</button>
+    <button class="chip-btn" data-scenario="bypass">Bypass</button>
+    <button class="chip-btn" data-scenario="offline">Offline</button>
+  </div>
+</div>
+
+<div class="workspace-stage">
+  <div class="bezel-wrap">
+    <div class="device-bezel">
+      <div class="ks-screen theme-material-dark" id="ksScreen">
+        <div class="ks-actionbar" id="ksActionBar">
+          <button class="ks-ab-btn" id="ksBackBtn" title="Back">←</button>
+          <button class="ks-ab-btn" id="ksHomeBtn" title="Main Menu">⌂</button>
+          <button class="ks-ab-btn estop" id="ksEstopBtn" title="Emergency Stop">⏻</button>
+        </div>
+        <div class="ks-main-col">
+          <div class="ks-titlebar" id="ksTitlebar">
+            <span>AFC</span>
+            <div class="ks-tb-temps">E 215°/215° &nbsp; B 60°/60°</div>
+          </div>
+          <div class="afc-lite-root" id="afcRoot"></div>
+        </div>
+      </div>
+    </div>
+    <div class="meta-caption" id="metaCaption"></div>
+  </div>
+
+  <aside class="inspector">
+    <h3>Layout Telemetry</h3>
+    <div class="metrics-grid" id="metricsGrid"></div>
+
+    <h3>Moonraker G-Code Log</h3>
+    <div class="console-log" id="consoleLog"></div>
+
+    <div class="hint-box">
+      <strong>Try Spoolman + Themes:</strong><br/>
+      • Tap any lane → tap <strong>Spoolman</strong> to pick or clear a spool using 1-tap material filters.<br/>
+      • Switch <strong>KS Theme</strong> to test native Material Dark, Darker, Z-Bolt, and Light styling.
+    </div>
+  </aside>
+</div>
+
+<script>
+// Exact JS mirror of ks_includes/afc_lite/layout_math.py
+function computeLayout(width, height, laneCount) {
+  const w = Math.max(320, width);
+  const h = Math.max(240, height);
+  const count = Math.max(1, laneCount);
+  const isPortrait = h > w;
+
+  let tier, cssClass, columns, lanesPerPage, swatchSize, cardSpacing, outerMargin,
+      showWeight, showUnitLabel, compactHeader, stackDetailActions;
+
+  if (isPortrait) {
+    tier = "portrait"; cssClass = "afc-tier-portrait";
+    columns = count > 2 ? 2 : 1; lanesPerPage = 8;
+    swatchSize = 36; cardSpacing = 10; outerMargin = 10;
+    showWeight = true; showUnitLabel = true; compactHeader = false; stackDetailActions = true;
+  } else if (w <= 520 && h <= 320) {
+    tier = "ultra_compact"; cssClass = "afc-tier-xs";
+    columns = count >= 2 ? 2 : 1; lanesPerPage = 4;
+    swatchSize = 26; cardSpacing = 6; outerMargin = 6;
+    showWeight = false; showUnitLabel = false; compactHeader = true; stackDetailActions = false;
+  } else if (w <= 560 && h <= 440) {
+    tier = "compact"; cssClass = "afc-tier-sm";
+    columns = count >= 2 ? 2 : 1; lanesPerPage = 4;
+    swatchSize = 32; cardSpacing = 8; outerMargin = 8;
+    showWeight = true; showUnitLabel = false; compactHeader = false; stackDetailActions = false;
+  } else if (w <= 860) {
+    tier = "standard"; cssClass = "afc-tier-md";
+    columns = count > 4 ? 4 : (count >= 2 ? 2 : 1); lanesPerPage = 8;
+    swatchSize = count <= 4 ? 38 : 30; cardSpacing = count <= 4 ? 12 : 8; outerMargin = 12;
+    showWeight = true; showUnitLabel = true; compactHeader = false; stackDetailActions = false;
+  } else {
+    tier = "large"; cssClass = "afc-tier-lg";
+    columns = count >= 4 ? 4 : count; lanesPerPage = 8;
+    swatchSize = 44; cardSpacing = 14; outerMargin = 16;
+    showWeight = true; showUnitLabel = true; compactHeader = false; stackDetailActions = false;
+  }
+
+  const totalPages = Math.max(1, Math.ceil(count / lanesPerPage));
+  const visibleOnPage = Math.min(count, lanesPerPage);
+  const rows = Math.max(1, Math.ceil(visibleOnPage / columns));
+
+  return {
+    tier, cssClass, columns, rows, lanesPerPage, totalPages,
+    swatchSize, cardSpacing, outerMargin, showWeight, showUnitLabel,
+    compactHeader, stackDetailActions
+  };
+}
+
+function hexLuminance(hex) {
+  const c = hex.replace("#", "");
+  const rgb = [0, 2, 4].map(i => {
+    const v = parseInt(c.slice(i, i + 2), 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+}
+
+function swatchBorderStyle(hex, dimmed, active) {
+  const lum = hexLuminance(hex);
+  const borderColor = lum < 0.14
+    ? `rgba(210, 210, 210, ${dimmed ? 0.35 : 0.7})`
+    : lum > 0.78
+      ? `rgba(40, 40, 40, ${dimmed ? 0.3 : 0.55})`
+      : `rgba(127, 127, 127, ${dimmed ? 0.2 : 0.38})`;
+  const ring = active ? `, 0 0 0 2px #4CAF50` : "";
+  return `border: 2px solid ${borderColor}; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.12)${ring};`;
+}
+
+const SAMPLE_SPOOLS = [
+  { id: 1,  name: "Matte Charcoal",   vendor: "Bambu",     material: "PLA",  color: "#141414", weight: 840 },
+  { id: 2,  name: "Prusa Orange",     vendor: "Prusament", material: "PETG", color: "#F97316", weight: 620 },
+  { id: 3,  name: "Jade White",       vendor: "Bambu",     material: "PLA",  color: "#FAFAFA", weight: 950 },
+  { id: 4,  name: "PolyLite Sky",     vendor: "Polymaker", material: "ABS",  color: "#29B6F6", weight: 710 },
+  { id: 5,  name: "Galaxy Purple",    vendor: "Prusament", material: "PLA+", color: "#AB47BC", weight: 490 },
+  { id: 6,  name: "Signal Yellow",    vendor: "Polymaker", material: "ASA",  color: "#FDD835", weight: 880 },
+  { id: 7,  name: "Forest Green",     vendor: "eSUN",      material: "PLA",  color: "#2E7D32", weight: 910 },
+  { id: 8,  name: "Crimson Red",      vendor: "Overture",  material: "PETG", color: "#D32F2F", weight: 540 },
+  { id: 9,  name: "Stealth Gray",     vendor: "Polymaker", material: "ASA",  color: "#546E7A", weight: 780 },
+  { id: 10, name: "Flex 95A Cyan",    vendor: "Overture",  material: "TPU",  color: "#00ACC1", weight: 420 },
+];
+
+function makeSampleLanes(count) {
+  const base = [
+    { name: "lane1", display: "Lane 1", tool: "T0", unit: "Turtle 1", color: "#141414", material: "PLA",  weight: 840, spoolId: 1,    status: "ready",  active: false },
+    { name: "lane2", display: "Lane 2", tool: "T1", unit: "Turtle 1", color: "#F97316", material: "PETG", weight: 620, spoolId: 2,    status: "loaded", active: true  },
+    { name: "lane3", display: "Lane 3", tool: "T2", unit: "Turtle 1", color: "#FAFAFA", material: "PLA",  weight: 950, spoolId: 3,    status: "ready",  active: false },
+    { name: "lane4", display: "Lane 4", tool: "T3", unit: "Turtle 1", color: "#78909C", material: "",     weight: null, spoolId: null, status: "empty", active: false },
+    { name: "lane5", display: "Lane 5", tool: "T4", unit: "Turtle 2", color: "#29B6F6", material: "ABS",  weight: 710, spoolId: 4,    status: "ready",  active: false },
+    { name: "lane6", display: "Lane 6", tool: "T5", unit: "Turtle 2", color: "#AB47BC", material: "PLA+", weight: 490, spoolId: 5,    status: "ready",  active: false },
+    { name: "lane7", display: "Lane 7", tool: "T6", unit: "Turtle 2", color: "#FDD835", material: "ASA",  weight: 880, spoolId: 6,    status: "ready",  active: false },
+    { name: "lane8", display: "Lane 8", tool: "T7", unit: "Turtle 2", color: "#78909C", material: "",     weight: null, spoolId: null, status: "empty", active: false },
+  ];
+  return base.slice(0, count).map(l => ({ ...l }));
+}
+
+const sim = {
+  theme: "material-dark",
+  width: 480,
+  height: 272,
+  laneCount: 4,
+  scenario: "normal",
+  available: true,
+  isPrinting: false,
+  bypassActive: false,
+  errorState: false,
+  message: "",
+  lanes: makeSampleLanes(4),
+  currentPage: 0,
+  selectedLane: null,
+  spoolmanOpen: false,
+  spoolFilter: "ALL",
+  ejectArmed: false,
+  ejectTimer: null,
+  feedbackText: "",
+  feedbackTimer: null,
+};
+
+function logGcode(cmd, note = "") {
+  const el = document.getElementById("consoleLog");
+  const now = new Date().toTimeString().slice(0, 8);
+  const line = document.createElement("div");
+  line.className = "console-entry";
+  line.innerHTML = `<span class="ts">${now}</span><span class="cmd">${cmd}</span>${note ? ` <span style="color:#9E9E9E">(${note})</span>` : ""}`;
+  el.prepend(line);
+}
+
+function applyScenario(scenario) {
+  sim.scenario = scenario;
+  sim.lanes = makeSampleLanes(sim.laneCount);
+  sim.available = true;
+  sim.isPrinting = false;
+  sim.bypassActive = false;
+  sim.errorState = false;
+  sim.message = "";
+  sim.selectedLane = null;
+  sim.spoolmanOpen = false;
+  sim.spoolFilter = "ALL";
+  clearEjectArm();
+  clearFeedback();
+
+  if (scenario === "unloaded") {
+    sim.lanes.forEach(l => {
+      if (l.active) { l.active = false; l.status = "ready"; }
+    });
+  } else if (scenario === "printing") {
+    sim.isPrinting = true;
+  } else if (scenario === "error") {
+    sim.errorState = true;
+    sim.message = "Lane 2 jam — check hub sensor";
+    sim.lanes[1].status = "error";
+  } else if (scenario === "bypass") {
+    sim.bypassActive = true;
+    sim.lanes.forEach(l => {
+      if (l.active) { l.active = false; l.status = "ready"; }
+    });
+  } else if (scenario === "offline") {
+    sim.available = false;
+  }
+  render();
+}
+
+function clearEjectArm() {
+  sim.ejectArmed = false;
+  if (sim.ejectTimer) { clearTimeout(sim.ejectTimer); sim.ejectTimer = null; }
+}
+
+function clearFeedback() {
+  sim.feedbackText = "";
+  if (sim.feedbackTimer) { clearTimeout(sim.feedbackTimer); sim.feedbackTimer = null; }
+}
+
+function showFeedback(text) {
+  clearFeedback();
+  sim.feedbackText = text;
+  sim.feedbackTimer = setTimeout(() => {
+    sim.feedbackText = "";
+    sim.feedbackTimer = null;
+    render();
+  }, 2600);
+}
+
+function simulateLoad(lane) {
+  logGcode(`CHANGE_TOOL LANE=${lane.name}`, "Load to toolhead");
+  showFeedback(`Loading ${lane.display}...`);
+  sim.lanes.forEach(l => {
+    if (l.active) { l.active = false; l.status = "ready"; }
+  });
+  lane.status = "busy";
+  if (!lane.material) lane.material = "PLA";
+  render();
+  setTimeout(() => {
+    lane.status = "loaded";
+    lane.active = true;
+    sim.bypassActive = false;
+    render();
+  }, 750);
+}
+
+function simulateUnload() {
+  const active = sim.lanes.find(l => l.active);
+  logGcode("TOOL_UNLOAD", active ? `Unload ${active.display}` : "Unload toolhead");
+  if (active) {
+    showFeedback(`Unloading ${active.display}...`);
+    active.status = "busy";
+    render();
+    setTimeout(() => {
+      active.active = false;
+      active.status = "ready";
+      render();
+    }, 650);
+  }
+}
+
+function simulateEject(lane) {
+  logGcode(`LANE_UNLOAD LANE=${lane.name}`, "Eject spool");
+  showFeedback(`Ejecting ${lane.display}...`);
+  lane.status = "busy";
+  render();
+  setTimeout(() => {
+    lane.active = false;
+    lane.status = "empty";
+    lane.material = "";
+    lane.weight = null;
+    lane.spoolId = null;
+    lane.color = "#78909C";
+    render();
+  }, 650);
+}
+
+function simulatePrep(lane) {
+  logGcode("AFC_PREP", "Run prep check");
+  showFeedback("Running AFC_PREP...");
+  if (lane && lane.status === "empty") {
+    setTimeout(() => {
+      lane.status = "ready";
+      lane.material = "PLA";
+      lane.color = "#4CAF50";
+      lane.weight = 1000;
+      render();
+    }, 650);
+  }
+  render();
+}
+
+function simulateReset() {
+  logGcode("AFC_RESET", "Clear error state");
+  showFeedback("Sent AFC_RESET");
+  sim.errorState = false;
+  sim.message = "";
+  sim.lanes.forEach(l => {
+    if (l.status === "error") l.status = l.active ? "loaded" : "ready";
+  });
+  render();
+}
+
+function simulateAssignSpool(lane, spool) {
+  logGcode(`SET_SPOOL_ID LANE=${lane.name} SPOOL_ID=${spool.id}`, `${spool.vendor} ${spool.name}`);
+  // Unlink if another lane held this physical spool
+  sim.lanes.forEach(l => {
+    if (l !== lane && l.spoolId === spool.id) l.spoolId = null;
+  });
+  lane.spoolId = spool.id;
+  lane.color = spool.color;
+  lane.material = spool.material;
+  lane.weight = spool.weight;
+  if (lane.status === "empty") lane.status = "ready";
+  sim.spoolmanOpen = false;
+  showFeedback(`Assigned #${spool.id} (${spool.name}) to ${lane.display}`);
+  render();
+}
+
+function simulateClearSpool(lane) {
+  logGcode(`SET_SPOOL_ID LANE=${lane.name} SPOOL_ID=0`, "Unlink Spoolman spool");
+  lane.spoolId = null;
+  sim.spoolmanOpen = false;
+  showFeedback(`Cleared Spoolman spool from ${lane.display}`);
+  render();
+}
+
+function statusLabel(status) {
+  return ({ loaded: "LOADED", ready: "READY", empty: "EMPTY", error: "ERROR", busy: "BUSY" })[status] || "READY";
+}
+
+function render() {
+  const screen = document.getElementById("ksScreen");
+  const actionbar = document.getElementById("ksActionBar");
+  const titlebar = document.getElementById("ksTitlebar");
+  const root = document.getElementById("afcRoot");
+
+  screen.style.width = `${sim.width}px`;
+  screen.style.height = `${sim.height}px`;
+
+  const layout = computeLayout(sim.width, sim.height, sim.lanes.length);
+  const isPortrait = sim.height > sim.width;
+
+  screen.className = `ks-screen theme-${sim.theme}${isPortrait ? " portrait-shell" : ""}`;
+  actionbar.className = `ks-actionbar${layout.compactHeader ? " compact" : ""}`;
+  titlebar.className = `ks-titlebar${layout.compactHeader ? " compact" : ""}`;
+  root.className = `afc-lite-root ${layout.cssClass}`;
+
+  if (sim.currentPage >= layout.totalPages) {
+    sim.currentPage = Math.max(0, layout.totalPages - 1);
+  }
+
+  // Account for authentic KlipperScreen actionbar + titlebar in telemetry
+  const abW = isPortrait ? 0 : (layout.compactHeader ? 44 : 54);
+  const abH = isPortrait ? 54 : 0;
+  const titleH = layout.compactHeader ? 28 : 34;
+  const panelW = sim.width - abW;
+  const panelH = sim.height - titleH - abH;
+  const approxCardW = Math.floor((panelW - layout.outerMargin * 2 - layout.cardSpacing * (layout.columns - 1)) / layout.columns);
+  const headerEst = layout.compactHeader ? 32 : 40;
+  const approxCardH = Math.floor((panelH - headerEst - layout.outerMargin * 2 - layout.cardSpacing * layout.rows) / layout.rows);
+
+  document.getElementById("metaCaption").innerHTML =
+    `<span>Screen: <strong>${sim.width}×${sim.height}px</strong></span>` +
+    `<span>Theme: <strong>${sim.theme}</strong></span>` +
+    `<span>Card Area: <strong>~${approxCardW}×${approxCardH}px</strong></span>`;
+
+  document.getElementById("metricsGrid").innerHTML = `
+    <div class="metric-box"><div class="k">Grid</div><div class="v">${layout.columns} × ${layout.rows}</div></div>
+    <div class="metric-box"><div class="k">Pages</div><div class="v">${sim.currentPage + 1} / ${layout.totalPages}</div></div>
+    <div class="metric-box"><div class="k">Card Size</div><div class="v">${approxCardW}×${approxCardH}px</div></div>
+    <div class="metric-box"><div class="k">Touch Target</div><div class="v" style="color:${approxCardH >= 48 ? '#66BB6A' : '#FFA726'}">${approxCardH >= 48 ? '✓ ≥48px' : 'Compact'}</div></div>
+  `;
+
+  if (!sim.available) {
+    root.innerHTML = `
+      <div class="afc-unavailable">
+        <h2>AFC Not Detected</h2>
+        <p>Waiting for AFC Klipper plugin status from Moonraker.</p>
+        <button class="afc-quick-btn" id="retryOfflineBtn">Refresh</button>
+      </div>`;
+    document.getElementById("retryOfflineBtn").onclick = () => applyScenario("normal");
+    return;
+  }
+
+  const showUnit = sim.laneCount > 4;
+
+  // Render Spoolman Picker View
+  if (sim.selectedLane && sim.spoolmanOpen) {
+    const lane = sim.lanes.find(l => l.name === sim.selectedLane);
+    if (!lane) { sim.selectedLane = null; sim.spoolmanOpen = false; render(); return; }
+
+    const mats = ["ALL", ...Array.from(new Set(SAMPLE_SPOOLS.map(s => s.material))).sort()];
+    const filtered = sim.spoolFilter === "ALL"
+      ? SAMPLE_SPOOLS
+      : SAMPLE_SPOOLS.filter(s => s.material === sim.spoolFilter);
+
+    const cols = (layout.tier === "standard" || layout.tier === "large") ? 2 : 1;
+    const swatchSz = layout.compactHeader ? 24 : 30;
+
+    const filterHtml = mats.map(m => `
+      <button class="afc-filter-chip ${sim.spoolFilter === m ? "afc-filter-active" : ""}" data-mat="${m}">
+        ${m === "ALL" ? "All" : m}
+      </button>`).join("");
+
+    const spoolCardsHtml = filtered.map(sp => {
+      const assignedLane = sim.lanes.find(l => l.spoolId === sp.id);
+      const isCurrent = assignedLane && assignedLane.name === lane.name;
+      const tagHtml = assignedLane
+        ? `<span class="afc-spool-tag ${isCurrent ? "afc-spool-tag-current" : "afc-spool-tag-other"}">${isCurrent ? "CURRENT" : assignedLane.display.toUpperCase()}</span>`
+        : "";
+      return `
+        <button class="afc-spool-item ${isCurrent ? "afc-spool-current" : ""}" data-spool-id="${sp.id}">
+          <div class="afc-spool-swatch" style="width:${swatchSz}px;height:${swatchSz}px;background:${sp.color};${swatchBorderStyle(sp.color, false, isCurrent)}">
+            <div class="spool-hub"></div>
+          </div>
+          <div class="afc-spool-text">
+            <div class="afc-spool-name">${sp.name}</div>
+            <div class="afc-spool-meta">#${sp.id} · ${sp.material} · ${sp.vendor} · ${sp.weight}g</div>
+          </div>
+          ${tagHtml}
+        </button>`;
+    }).join("");
+
+    root.innerHTML = `
+      <div class="afc-page" style="padding:${layout.outerMargin}px; gap:${layout.cardSpacing}px;">
+        <div class="afc-header-bar">
+          <button class="afc-quick-btn" id="spoolBackBtn">← Back</button>
+          <div class="afc-header-text" style="flex:1 1 auto;">Spools · ${lane.display}</div>
+          <button class="afc-pager-btn" id="spoolRefreshBtn" title="Refresh Spoolman">↻</button>
+          <button class="afc-quick-btn afc-quick-warn" id="spoolClearBtn" ${(!lane.spoolId || sim.isPrinting) ? "disabled" : ""}>Clear</button>
+        </div>
+        <div class="afc-filter-bar">${filterHtml}</div>
+        <div class="afc-spool-scroll">
+          <div class="afc-spool-grid" style="grid-template-columns:repeat(${cols}, minmax(0, 1fr));">
+            ${spoolCardsHtml}
+          </div>
+        </div>
+      </div>`;
+
+    document.getElementById("spoolBackBtn").onclick = () => { sim.spoolmanOpen = false; render(); };
+    document.getElementById("spoolRefreshBtn").onclick = () => {
+      logGcode("POST /server/spoolman/proxy", "GET /v1/spool?archived=false");
+      render();
+    };
+    document.getElementById("spoolClearBtn").onclick = () => {
+      if (lane.spoolId && !sim.isPrinting) simulateClearSpool(lane);
+    };
+    root.querySelectorAll(".afc-filter-chip").forEach(btn => {
+      btn.onclick = () => { sim.spoolFilter = btn.dataset.mat; render(); };
+    });
+    root.querySelectorAll(".afc-spool-item").forEach(btn => {
+      btn.onclick = () => {
+        const sp = SAMPLE_SPOOLS.find(s => s.id === parseInt(btn.dataset.spoolId, 10));
+        if (sp && !sim.isPrinting) simulateAssignSpool(lane, sp);
+      };
+    });
+    return;
+  }
+
+  // Render Detail View
+  if (sim.selectedLane) {
+    const lane = sim.lanes.find(l => l.name === sim.selectedLane);
+    if (!lane) { sim.selectedLane = null; render(); return; }
+
+    const dimmed = lane.status === "empty";
+    const swatchDia = layout.compactHeader ? 30 : 40;
+    const subParts = [lane.material || (dimmed ? "No Filament" : "Unknown")];
+    if (lane.weight && !dimmed) subParts.push(`${lane.weight}g`);
+    if (lane.spoolId) subParts.push(`Spool #${lane.spoolId}`);
+    if (showUnit) subParts.push(lane.unit);
+
+    let noticeHtml = "";
+    if (sim.feedbackText) {
+      noticeHtml = `<div class="afc-notice-banner afc-notice-ok">${sim.feedbackText}</div>`;
+    } else if (sim.isPrinting) {
+      noticeHtml = `<div class="afc-notice-banner afc-notice-warn">Print in progress — manual filament actions locked</div>`;
+    } else if (lane.status === "error" || sim.errorState) {
+      noticeHtml = `<div class="afc-notice-banner afc-notice-error">${sim.message || "AFC fault detected. Clear jam and tap Reset."}</div>`;
+    } else if (lane.status === "empty") {
+      noticeHtml = `<div class="afc-notice-banner afc-notice-info">Insert filament into ${lane.display} to auto-prep.</div>`;
+    } else if (sim.ejectArmed) {
+      noticeHtml = `<div class="afc-notice-banner afc-notice-warn">Tap Eject again to pull filament out of ${lane.display}.</div>`;
+    }
+
+    let pLabel, pCls, pDis, sLabel, sCls, sDis;
+    const locked = sim.isPrinting;
+    if (lane.status === "error" || sim.errorState) {
+      pLabel = "Reset AFC"; pCls = "afc-btn-danger"; pDis = locked;
+      sLabel = sim.ejectArmed ? "Tap Again to Eject" : "Eject Spool";
+      sCls = sim.ejectArmed ? "afc-btn-danger" : "afc-btn-secondary"; sDis = locked;
+    } else if (lane.active) {
+      pLabel = "Unload Toolhead"; pCls = "afc-btn-warn"; pDis = locked;
+      sLabel = sim.ejectArmed ? "Tap Again to Eject" : "Eject Spool";
+      sCls = sim.ejectArmed ? "afc-btn-danger" : "afc-btn-secondary"; sDis = locked;
+    } else if (lane.status === "empty") {
+      pLabel = "Run Prep"; pCls = "afc-btn-primary"; pDis = locked;
+      sLabel = "Force Load"; sCls = "afc-btn-secondary"; sDis = locked;
+    } else {
+      pLabel = lane.status === "busy" ? "Loading..." : "Load to Toolhead";
+      pCls = "afc-btn-primary"; pDis = locked || lane.status === "busy";
+      sLabel = sim.ejectArmed ? "Tap Again to Eject" : "Eject Spool";
+      sCls = sim.ejectArmed ? "afc-btn-danger" : "afc-btn-secondary";
+      sDis = locked || lane.status === "busy";
+    }
+
+    root.innerHTML = `
+      <div class="afc-page" style="padding:${layout.outerMargin}px; gap:${layout.cardSpacing}px;">
+        <div class="afc-detail-header">
+          <button class="afc-back-btn" id="detailBackBtn">← Back</button>
+          <div class="afc-detail-identity">
+            <div class="afc-spool-swatch" style="width:${swatchDia}px;height:${swatchDia}px;background:${lane.color};opacity:${dimmed ? 0.35 : 1};${swatchBorderStyle(lane.color, dimmed, lane.active)}">
+              <div class="spool-hub"></div>
+            </div>
+            <div class="afc-detail-text">
+              <div class="afc-detail-title">${lane.display} · ${lane.tool}</div>
+              <div class="afc-detail-subtitle">${subParts.join(" · ")}</div>
+            </div>
+            <span class="afc-status-badge afc-badge-${lane.status}">${statusLabel(lane.status)}</span>
+          </div>
+        </div>
+        ${noticeHtml}
+        <div class="afc-action-box ${layout.stackDetailActions ? "vertical" : ""}" style="gap:${layout.cardSpacing}px;">
+          <button class="afc-action-btn ${pCls}" id="primaryBtn" ${pDis ? "disabled" : ""}>${pLabel}</button>
+          <button class="afc-action-btn ${sCls}" id="secondaryBtn" ${sDis ? "disabled" : ""}>${sLabel}</button>
+        </div>
+        <button class="afc-spool-trigger-btn" id="openSpoolmanBtn" ${locked ? "disabled" : ""}>
+          ${lane.spoolId ? `Spoolman: #${lane.spoolId} · Change Spool` : "Spoolman: Assign Spool"}
+        </button>
+      </div>`;
+
+    document.getElementById("openSpoolmanBtn").onclick = () => {
+      if (locked) return;
+      clearEjectArm();
+      sim.spoolFilter = "ALL";
+      sim.spoolmanOpen = true;
+      logGcode("POST /server/spoolman/proxy", "GET /v1/spool?archived=false");
+      render();
+    };
+
+    document.getElementById("detailBackBtn").onclick = () => {
+      clearEjectArm(); clearFeedback(); sim.selectedLane = null; render();
+    };
+    document.getElementById("primaryBtn").onclick = () => {
+      if (locked) return;
+      clearEjectArm();
+      if (lane.status === "error" || sim.errorState) simulateReset();
+      else if (lane.active) simulateUnload();
+      else if (lane.status === "empty") simulatePrep(lane);
+      else simulateLoad(lane);
+    };
+    document.getElementById("secondaryBtn").onclick = () => {
+      if (locked) return;
+      if (lane.status === "empty" && !sim.errorState) {
+        simulateLoad(lane);
+        return;
+      }
+      if (!sim.ejectArmed) {
+        sim.ejectArmed = true;
+        sim.ejectTimer = setTimeout(() => { sim.ejectArmed = false; render(); }, 4000);
+        render();
+      } else {
+        clearEjectArm();
+        simulateEject(lane);
+      }
+    };
+    return;
+  }
+
+  // Render Overview
+  const active = sim.lanes.find(l => l.active);
+  let dotColor = "#78909C", headerText = "No Filament Loaded", qLabel = "Prep", qCls = "";
+  if (sim.errorState) {
+    dotColor = "#E53935"; headerText = sim.message || "AFC Error — Tap Reset"; qLabel = "Reset"; qCls = "afc-quick-danger";
+  } else if (sim.bypassActive) {
+    dotColor = "#FF9800"; headerText = "Bypass Active"; qLabel = "Prep";
+  } else if (active) {
+    dotColor = active.color;
+    headerText = `${sim.isPrinting ? "Printing" : "Loaded"}: ${active.display}${active.material ? " · " + active.material : ""}`;
+    qLabel = "Unload"; qCls = "afc-quick-warn";
+  }
+
+  const start = sim.currentPage * layout.lanesPerPage;
+  const pageLanes = sim.lanes.slice(start, start + layout.lanesPerPage);
+
+  const pagerHtml = layout.totalPages > 1 ? `
+    <div class="afc-pager-box">
+      <button class="afc-pager-btn" id="prevPageBtn" ${sim.currentPage === 0 ? "disabled" : ""}>◀</button>
+      <span class="afc-pager-label">${sim.currentPage + 1}/${layout.totalPages}</span>
+      <button class="afc-pager-btn" id="nextPageBtn" ${sim.currentPage >= layout.totalPages - 1 ? "disabled" : ""}>▶</button>
+    </div>` : "";
+
+  const cardsHtml = pageLanes.map(lane => {
+    const dimmed = lane.status === "empty";
+    const extras = [];
+    if (layout.showWeight && !dimmed) {
+      if (lane.weight) extras.push(`${lane.weight}g`);
+      if (lane.spoolId) extras.push(`#${lane.spoolId}`);
+    }
+    const weightHtml = extras.length
+      ? `<span class="afc-lane-weight">· ${extras.join(" · ")}</span>` : "";
+    const unitHtml = (showUnit && layout.showUnitLabel)
+      ? `<span class="afc-lane-unit">${lane.unit}</span>` : "";
+    return `
+      <button class="afc-lane-card afc-card-${lane.status}" data-lane="${lane.name}">
+        <div class="afc-accent-bar" style="background:${lane.color};opacity:${dimmed ? 0.28 : 0.95};"></div>
+        <div class="afc-card-body">
+          <div class="afc-card-top">
+            <div class="afc-spool-swatch" style="width:${layout.swatchSize}px;height:${layout.swatchSize}px;background:${lane.color};opacity:${dimmed ? 0.35 : 1};${swatchBorderStyle(lane.color, dimmed, lane.active)}">
+              <div class="spool-hub"></div>
+            </div>
+            <div class="afc-card-meta">
+              <div class="afc-title-line">
+                <span class="afc-lane-title">${lane.display}</span>
+                <span class="afc-tool-pill">${lane.tool}</span>
+              </div>
+              <div class="afc-material-line">
+                <span class="afc-lane-material">${lane.material || (dimmed ? "No Filament" : "Unknown")}</span>
+                ${weightHtml}
+              </div>
+            </div>
+          </div>
+          <div class="afc-card-bottom">
+            <span class="afc-status-badge afc-badge-${lane.status}">${statusLabel(lane.status)}</span>
+            ${unitHtml}
+          </div>
+        </div>
+      </button>`;
+  }).join("");
+
+  root.innerHTML = `
+    <div class="afc-page" style="padding:${layout.outerMargin}px; gap:${layout.cardSpacing}px;">
+      <div class="afc-header-bar">
+        <div class="afc-status-group">
+          <div class="afc-status-dot" style="background:${dotColor};"></div>
+          <div class="afc-header-text">${headerText}</div>
+        </div>
+        ${pagerHtml}
+        <button class="afc-quick-btn ${qCls}" id="quickActionBtn" ${sim.isPrinting ? "disabled" : ""}>${qLabel}</button>
+      </div>
+      <div class="afc-grid" style="grid-template-columns:repeat(${layout.columns}, minmax(0, 1fr)); grid-template-rows:repeat(${layout.rows}, minmax(0, 1fr)); gap:${layout.cardSpacing}px;">
+        ${cardsHtml}
+      </div>
+    </div>`;
+
+  if (layout.totalPages > 1) {
+    document.getElementById("prevPageBtn").onclick = () => { if (sim.currentPage > 0) { sim.currentPage--; render(); } };
+    document.getElementById("nextPageBtn").onclick = () => { if (sim.currentPage < layout.totalPages - 1) { sim.currentPage++; render(); } };
+  }
+
+  document.getElementById("quickActionBtn").onclick = () => {
+    if (sim.isPrinting) return;
+    if (sim.errorState) simulateReset();
+    else if (active) simulateUnload();
+    else simulatePrep(null);
+  };
+
+  root.querySelectorAll(".afc-lane-card").forEach(btn => {
+    btn.onclick = () => {
+      sim.selectedLane = btn.dataset.lane;
+      clearEjectArm();
+      clearFeedback();
+      render();
+    };
+  });
+}
+
+// Wire toolbar controls
+document.querySelectorAll("#themeControls .chip-btn").forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll("#themeControls .chip-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    sim.theme = btn.dataset.theme;
+    render();
+  };
+});
+
+document.querySelectorAll("#resControls .chip-btn").forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll("#resControls .chip-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    sim.width = parseInt(btn.dataset.w, 10);
+    sim.height = parseInt(btn.dataset.h, 10);
+    render();
+  };
+});
+
+document.querySelectorAll("#laneCountControls .chip-btn").forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll("#laneCountControls .chip-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    sim.laneCount = parseInt(btn.dataset.lanes, 10);
+    sim.currentPage = 0;
+    applyScenario(sim.scenario);
+  };
+});
+
+document.querySelectorAll("#scenarioControls .chip-btn").forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll("#scenarioControls .chip-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    applyScenario(btn.dataset.scenario);
+  };
+});
+
+document.getElementById("ksBackBtn").onclick = () => {
+  if (sim.spoolmanOpen) {
+    sim.spoolmanOpen = false; render();
+  } else if (sim.selectedLane) {
+    sim.selectedLane = null; clearEjectArm(); clearFeedback(); render();
+  }
+};
+document.getElementById("ksHomeBtn").onclick = () => {
+  sim.spoolmanOpen = false; sim.selectedLane = null; clearEjectArm(); clearFeedback(); render();
+};
+document.getElementById("ksEstopBtn").onclick = () => {
+  logGcode("M112", "Simulated KlipperScreen Emergency Stop");
+};
+
+logGcode("# Ready", "KlipperScreen theme simulator initialized");
+render();
+</script>
+</body>
+</html>

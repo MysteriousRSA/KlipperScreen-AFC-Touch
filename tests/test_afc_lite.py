@@ -1,0 +1,268 @@
+"""Unit tests for AFC Lite data normalization, G-code builders, and layout math."""
+
+from __future__ import annotations
+
+import unittest
+
+from ks_includes.afc_lite.afc_data import (
+    DEFAULT_SPOOL_COLOR,
+    STATUS_BUSY,
+    STATUS_EMPTY,
+    STATUS_ERROR,
+    STATUS_LOADED,
+    STATUS_READY,
+    format_lane_display_name,
+    gcode_eject_lane,
+    gcode_load_lane,
+    gcode_prep,
+    gcode_reset,
+    gcode_unload_tool,
+    is_dark_color,
+    is_very_light_color,
+    normalize_hex_color,
+    parse_afc_state,
+)
+from ks_includes.afc_lite.layout_math import compute_layout
+from ks_includes.afc_lite.spoolman_data import (
+    extract_materials,
+    filter_spools,
+    gcode_clear_spool_id,
+    gcode_set_spool_id,
+    map_spools_to_lanes,
+    parse_spoolman_spools,
+)
+
+
+class TestAfcData(unittest.TestCase):
+    def test_hex_color_normalization(self) -> None:
+        self.assertEqual(normalize_hex_color("ff5500"), ("#FF5500", True))
+        self.assertEqual(normalize_hex_color("#00aaff"), ("#00AAFF", True))
+        self.assertEqual(normalize_hex_color("#00aaffcc"), ("#00AAFF", True))
+        self.assertEqual(normalize_hex_color(None), (DEFAULT_SPOOL_COLOR, False))
+        self.assertEqual(normalize_hex_color("None"), (DEFAULT_SPOOL_COLOR, False))
+        self.assertEqual(normalize_hex_color("invalid"), (DEFAULT_SPOOL_COLOR, False))
+
+    def test_color_luminance_helpers(self) -> None:
+        self.assertTrue(is_dark_color("#000000"))
+        self.assertTrue(is_dark_color("#111827"))
+        self.assertFalse(is_dark_color("#FFFFFF"))
+        self.assertTrue(is_very_light_color("#FFFFFF"))
+        self.assertTrue(is_very_light_color("#F8FAFC"))
+        self.assertFalse(is_very_light_color("#111827"))
+
+    def test_display_name_formatting(self) -> None:
+        self.assertEqual(format_lane_display_name("lane1"), "Lane 1")
+        self.assertEqual(format_lane_display_name("lane10"), "Lane 10")
+        self.assertEqual(format_lane_display_name("leg_2"), "Leg 2")
+
+    def test_parse_afc_stepper_objects_and_natural_order(self) -> None:
+        printer_data = {
+            "AFC": {
+                "current_load": "lane2",
+                "error_state": False,
+                "bypass_state": False,
+                "lanes": ["lane10", "lane1", "lane2"],
+            },
+            "AFC_stepper lane1": {
+                "prep": True,
+                "load": True,
+                "color": "111827",
+                "material": "pla",
+                "weight": 820.4,
+                "map": "T0",
+                "unit": "Turtle_1",
+                "status": "Loaded",
+            },
+            "AFC_stepper lane2": {
+                "prep": True,
+                "load": True,
+                "tool_loaded": True,
+                "color": "#F97316",
+                "material": "PETG",
+                "weight": 610,
+                "map": "T1",
+                "unit": "Turtle_1",
+                "status": "Tooled",
+            },
+            "AFC_stepper lane10": {
+                "prep": False,
+                "load": False,
+                "color": None,
+                "material": "",
+                "weight": 0,
+                "map": "T9",
+                "unit": "Turtle_2",
+                "status": "None",
+            },
+            "print_stats": {"state": "printing"},
+        }
+
+        state = parse_afc_state(printer_data)
+        self.assertTrue(state.available)
+        self.assertTrue(state.is_printing)
+        self.assertEqual(state.current_load, "lane2")
+        self.assertEqual([l.name for l in state.lanes], ["lane1", "lane2", "lane10"])
+        self.assertEqual(state.units, ("Turtle_1", "Turtle_2"))
+
+        l1, l2, l10 = state.lanes
+        self.assertEqual(l1.status, STATUS_READY)
+        self.assertFalse(l1.is_active)
+        self.assertEqual(l1.material, "PLA")
+        self.assertEqual(l1.weight_g, 820)
+
+        self.assertEqual(l2.status, STATUS_LOADED)
+        self.assertTrue(l2.is_active)
+        self.assertEqual(l2.color_hex, "#F97316")
+
+        self.assertEqual(l10.status, STATUS_EMPTY)
+        self.assertIsNone(l10.weight_g)
+        self.assertEqual(l10.material_display, "No Filament")
+
+    def test_parse_nested_unit_schema_and_error_state(self) -> None:
+        printer_data = {
+            "AFC": {
+                "current_load": "lane1",
+                "error_state": True,
+                "message": {"type": "error", "message": "Hub jam on lane1"},
+                "Turtle_1": {
+                    "lane1": {
+                        "prep": True,
+                        "load": True,
+                        "color": "#22C55E",
+                        "material": "ABS",
+                        "status": "Error",
+                    },
+                    "lane2": {
+                        "prep": True,
+                        "load": False,
+                        "status": "Loading",
+                    },
+                },
+            }
+        }
+        state = parse_afc_state(printer_data)
+        self.assertTrue(state.available)
+        self.assertTrue(state.error_state)
+        self.assertEqual(state.message, "Hub jam on lane1")
+        self.assertEqual(state.lanes[0].status, STATUS_ERROR)
+        self.assertEqual(state.lanes[1].status, STATUS_BUSY)
+
+    def test_parse_unavailable(self) -> None:
+        state = parse_afc_state({"toolhead": {"homed_axes": "xyz"}})
+        self.assertFalse(state.available)
+        self.assertEqual(state.lanes, ())
+
+    def test_gcode_builders_and_validation(self) -> None:
+        self.assertEqual(gcode_load_lane("lane1"), "CHANGE_TOOL LANE=lane1")
+        self.assertEqual(gcode_unload_tool(), "TOOL_UNLOAD")
+        self.assertEqual(gcode_eject_lane("lane3"), "LANE_UNLOAD LANE=lane3")
+        self.assertEqual(gcode_prep(), "AFC_PREP")
+        self.assertEqual(gcode_reset(), "AFC_RESET")
+
+        with self.assertRaises(ValueError):
+            gcode_load_lane("lane1\nM112")
+
+
+class TestLayoutMath(unittest.TestCase):
+    def test_ultra_compact_480x272(self) -> None:
+        spec4 = compute_layout(480, 272, 4)
+        self.assertEqual(spec4.tier, "ultra_compact")
+        self.assertEqual((spec4.columns, spec4.rows), (2, 2))
+        self.assertEqual(spec4.total_pages, 1)
+        self.assertFalse(spec4.show_weight)
+
+        spec8 = compute_layout(480, 272, 8)
+        self.assertEqual(spec8.total_pages, 2)
+        self.assertEqual(spec8.lanes_per_page, 4)
+
+    def test_compact_480x400(self) -> None:
+        spec = compute_layout(480, 400, 4)
+        self.assertEqual(spec.tier, "compact")
+        self.assertEqual((spec.columns, spec.rows), (2, 2))
+        self.assertTrue(spec.show_weight)
+
+    def test_standard_800x480(self) -> None:
+        spec4 = compute_layout(800, 480, 4)
+        self.assertEqual(spec4.tier, "standard")
+        self.assertEqual((spec4.columns, spec4.rows), (2, 2))
+
+        spec8 = compute_layout(800, 480, 8)
+        self.assertEqual((spec8.columns, spec8.rows), (4, 2))
+        self.assertEqual(spec8.total_pages, 1)
+
+    def test_portrait_480x800(self) -> None:
+        spec = compute_layout(480, 800, 4)
+        self.assertEqual(spec.tier, "portrait")
+        self.assertTrue(spec.stack_detail_actions)
+        self.assertEqual(spec.columns, 2)
+
+
+class TestSpoolmanData(unittest.TestCase):
+    def test_parse_spoolman_proxy_envelope_and_multi_color(self) -> None:
+        payload = {
+            "result": [
+                {
+                    "id": 12,
+                    "archived": False,
+                    "remaining_weight": 745.6,
+                    "initial_weight": 1000,
+                    "filament": {
+                        "name": "Matte Charcoal",
+                        "material": "pla",
+                        "color_hex": "141414",
+                        "vendor": {"name": "Bambu"},
+                    },
+                },
+                {
+                    "id": 5,
+                    "archived": False,
+                    "remaining_weight": 510,
+                    "filament": {
+                        "name": "Silk Dual",
+                        "material": "PETG",
+                        "color_hex": None,
+                        "multi_color_hexes": "FF5500,00AAFF",
+                        "vendor": {"name": "Polymaker"},
+                    },
+                },
+                {
+                    "id": 99,
+                    "archived": True,
+                    "remaining_weight": 10,
+                    "filament": {"name": "Old Empty", "material": "ABS"},
+                },
+            ]
+        }
+
+        spools = parse_spoolman_spools(payload)
+        self.assertEqual([s.spool_id for s in spools], [5, 12])
+        self.assertEqual(spools[0].color_hex, "#FF5500")
+        self.assertEqual(spools[0].material, "PETG")
+        self.assertEqual(spools[1].display_title, "Matte Charcoal")
+        self.assertEqual(spools[1].remaining_weight_g, 746)
+        self.assertEqual(spools[1].subtitle, "#12 · PLA · Bambu · 746g")
+
+        self.assertEqual(extract_materials(spools), ("PETG", "PLA"))
+        self.assertEqual([s.spool_id for s in filter_spools(spools, "PLA")], [12])
+        self.assertEqual([s.spool_id for s in filter_spools(spools, "ALL")], [5, 12])
+
+    def test_map_spools_to_lanes_and_gcode(self) -> None:
+        state = parse_afc_state(
+            {
+                "AFC": {"lanes": ["lane1", "lane2"]},
+                "AFC_stepper lane1": {"prep": True, "spool_id": 12, "material": "PLA"},
+                "AFC_stepper lane2": {"prep": False, "spool_id": None},
+            }
+        )
+        mapping = map_spools_to_lanes(state.lanes)
+        self.assertIn(12, mapping)
+        self.assertEqual(mapping[12].name, "lane1")
+
+        self.assertEqual(gcode_set_spool_id("lane2", 12), "SET_SPOOL_ID LANE=lane2 SPOOL_ID=12")
+        self.assertEqual(gcode_clear_spool_id("lane2"), "SET_SPOOL_ID LANE=lane2 SPOOL_ID=0")
+        with self.assertRaises(ValueError):
+            gcode_set_spool_id("lane2", 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

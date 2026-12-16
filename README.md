@@ -1,0 +1,115 @@
+# KlipperScreen AFC Lite
+
+A simplified, uncluttered, easy-to-read **KlipperScreen** UI addon for [AFC (Automated Filament Control)](https://github.com/ArmoredTurtle/AFC-Klipper-Add-On) systems (BoxTurtle, NightOwl, HTLF, etc.).
+
+Built specifically for **small touchscreens** (4.3"–5", from `480×272` and `480×400` up to `800×480` and `480×800` portrait) with large touch targets, native KlipperScreen theme support, and built-in **Spoolman** integration.
+
+---
+
+## Features
+
+- **Clean Lane Cards**: Big, glanceable cards showing filament color swatch (with automatic contrast borders for black/white spools), lane name, tool map (`T0`), material, weight, and a clear color + text status badge (`LOADED`, `READY`, `EMPTY`, `ERROR`, `BUSY`).
+- **Focused Single-Lane Controls**: Tap any lane to open a dedicated screen with oversized **Load to Toolhead** / **Unload Toolhead** and **Eject Spool** buttons.
+- **Built-in Spoolman Picker**: Assign or clear Spoolman spools directly from any lane using **1-tap material filters** (`All`, `PLA`, `PETG`, `ABS`, `ASA`, `TPU`, etc.) — no tiny on-screen keyboard needed.
+- **Native KlipperScreen Theming**: Automatically inherits your active KlipperScreen theme (`material-dark`, `material-darker`, `z-bolt`, `material-light`, etc.).
+- **Accidental-Tap Protection**:
+  - **Eject Spool** uses a two-tap confirmation (`Tap Again to Eject`, resets after 4s).
+  - Manual filament actions are locked while a print is actively running.
+- **Responsive Small-Screen Layout**: Automatically scales spacing, typography, and pagination for 4-lane or 8+ lane setups across `480×272`, `480×400`, `800×480`, `480×800`, and `1024×600+`.
+
+---
+
+## Requirements
+
+- [Klipper](https://www.klipper3d.org/) + [Moonraker](https://moonraker.readthedocs.io/)
+- [AFC-Klipper-Add-On](https://github.com/ArmoredTurtle/AFC-Klipper-Add-On)
+- [KlipperScreen](https://klipperscreen.readthedocs.io/) (GTK3)
+- *(Optional)* [Spoolman](https://github.com/Donkie/Spoolman) configured in `moonraker.conf` for spool picking
+
+> **Creality K1 / K1 Max Note:** This addon is for **KlipperScreen** (Python/GTK3), such as an external 4.3"–5" touchscreen running KlipperScreen or an X11/Wayland KlipperScreen setup. Stock rooted K1 firmware running Guppy Screen uses LVGL/C++ rather than KlipperScreen.
+
+---
+
+## Quick Installation
+
+SSH into your Klipper host as your normal user (**do not run with `sudo`**) and run:
+
+```bash
+cd ~
+git clone https://github.com/MysteriousRSA/KlipperScreen-AFC-Lite.git
+cd KlipperScreen-AFC-Lite
+chmod +x scripts/install.sh scripts/uninstall.sh
+./scripts/install.sh
+```
+
+The installer will automatically:
+1. Link the panel (`panels/afc_lite.py`) and helper package (`ks_includes/afc_lite`) into `~/KlipperScreen/`
+2. Install the `afc-lite.svg` menu icon into your KlipperScreen theme folders
+3. Link `afc_lite_menu.conf` into `~/printer_data/config/` and add `[include afc_lite_menu.conf]` to `KlipperScreen.conf` *(a timestamped backup is created first)*
+4. Restart `KlipperScreen.service`
+
+### Custom Install Paths
+If KlipperScreen or your printer config is in a non-default folder, pass environment variables:
+
+```bash
+KLIPPERSCREEN_DIR=/path/to/KlipperScreen PRINTER_CONFIG_DIR=/path/to/config ./scripts/install.sh
+```
+
+---
+
+## How to Use
+
+1. **Open AFC Lite**: Tap **AFC** from the KlipperScreen main menu (or from the print menu while printing to check active filament).
+2. **Overview Screen**:
+   - The top bar shows the currently loaded lane & material, a page switcher (`◀ 1/2 ▶`) if you have more than 4 lanes on a small screen, and one contextual quick button (**Unload**, **Prep**, or **Reset**).
+   - Tap any **Lane Card** to manage that lane.
+3. **Lane Action Screen**:
+   - **Load to Toolhead** (`CHANGE_TOOL LANE=<lane>`) — loads a ready lane into the toolhead.
+   - **Unload Toolhead** (`TOOL_UNLOAD`) — unloads the active lane from the toolhead.
+   - **Eject Spool** (`LANE_UNLOAD LANE=<lane>`) — tap once to arm, then tap again within 4 seconds to eject.
+   - **Run Prep / Reset AFC** (`AFC_PREP` / `AFC_RESET`) — shown automatically when a lane is empty or AFC reports an error.
+4. **Spoolman Picker** *(when Spoolman is enabled in Moonraker)*:
+   - Inside any lane's screen, tap **Spoolman: Assign Spool** (or **Change Spool**).
+   - Tap a material pill (`PLA`, `PETG`, `ABS`, etc.) to filter your inventory, then tap a spool to run `SET_SPOOL_ID LANE=<lane> SPOOL_ID=<id>`.
+   - Tap **Clear** in the top bar to unlink the spool (`SET_SPOOL_ID LANE=<lane> SPOOL_ID=0`).
+
+---
+
+## Updating & Uninstalling
+
+### Update
+```bash
+cd ~/KlipperScreen-AFC-Lite
+git pull
+sudo systemctl restart KlipperScreen.service
+```
+
+### Uninstall
+```bash
+cd ~/KlipperScreen-AFC-Lite
+./scripts/uninstall.sh
+```
+
+---
+
+## Desktop Interactive Preview
+
+Want to preview the UI at exact screen dimensions before installing on your printer?
+Open [`preview/index.html`](preview/index.html) in any desktop web browser to test:
+- Resolutions: `480×272`, `480×400`, `800×480`, `480×800`, and `1024×600`
+- KlipperScreen themes: **Material Dark**, **Material Darker**, **Z-Bolt**, and **Material Light**
+- 4-lane and 8-lane setups, printing safety lock, error states, and Spoolman spool picking
+
+---
+
+## Development & Tests
+
+Run the unit tests on any machine with Python 3.8+:
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+## License
+
+MIT — see [LICENSE](LICENSE).
