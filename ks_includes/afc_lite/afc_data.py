@@ -527,7 +527,7 @@ def gcode_prep() -> str:
 
 def gcode_reset() -> str:
     """Build AFC G-code to clear/reset an AFC error state."""
-    return "AFC_RESET"
+    return "RESET_FAILURE"
 
 
 def blend_hex(fg_hex: str, bg_hex: str, alpha: float) -> str:

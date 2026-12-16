@@ -1648,7 +1648,7 @@ class Panel(ScreenPanel):
             self._show_temporary_feedback(f"Unloading {lane.display_name}...")
         elif lane.status == STATUS_ERROR or self._state.error_state:
             self._send_gcode(widget, gcode_reset())
-            self._show_temporary_feedback("Sent AFC_RESET")
+            self._show_temporary_feedback("Cleared AFC error")
         elif lane.status == STATUS_EMPTY:
             self._send_gcode(widget, gcode_prep())
             self._show_temporary_feedback("Running PREP...")
@@ -1665,7 +1665,7 @@ class Panel(ScreenPanel):
 
         if lane.is_active and (lane.status == STATUS_ERROR or self._state.error_state):
             self._send_gcode(widget, gcode_reset())
-            self._show_temporary_feedback("Sent AFC_RESET")
+            self._show_temporary_feedback("Cleared AFC error")
             return
 
         if lane.status == STATUS_EMPTY and not self._state.error_state:

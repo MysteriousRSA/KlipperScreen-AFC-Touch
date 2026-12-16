@@ -1151,8 +1151,8 @@ function simulatePrep(lane) {
 }
 
 function simulateReset() {
-  logGcode("AFC_RESET", "Clear error state");
-  showFeedback("Sent AFC_RESET");
+  logGcode("RESET_FAILURE", "Clear error state");
+  showFeedback("Cleared AFC error");
   sim.errorState = false;
   sim.message = "";
   sim.lanes.forEach(l => { if (l.status === "error") l.status = l.active ? "loaded" : "ready"; });
