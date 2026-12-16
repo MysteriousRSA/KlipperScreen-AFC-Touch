@@ -192,10 +192,10 @@ class LaneInfo:
 
     @property
     def material_display(self) -> str:
-        if self.material:
-            return self.material
         if self.status == STATUS_EMPTY:
             return "No Filament"
+        if self.material:
+            return self.material
         return "Unknown"
 
     @property
@@ -353,6 +353,14 @@ def _determine_lane_status(
         if global_error and current_state.lower() == "error":
             return STATUS_ERROR, True
         return STATUS_LOADED, True
+
+    # If prep sensor explicitly reports empty (e.g. CFS slot emptied while load stays latched),
+    # or filament_status reports Not Ready, treat the lane as empty.
+    filament_status = _clean_optional_str(data.get("filament_status")).lower()
+    if "prep" in data and not prep:
+        return STATUS_EMPTY, False
+    if filament_status in ("not ready", "empty"):
+        return STATUS_EMPTY, False
 
     # Filament present and prepped in lane, not yet loaded into toolhead
     if prep or load or raw_lower in ("loaded", "ready", "prepped"):

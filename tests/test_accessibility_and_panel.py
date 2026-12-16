@@ -150,6 +150,24 @@ class TestAccessibilityAndData(unittest.TestCase):
         with self.assertRaises(ValueError):
             gcode_set_runout("lane1", "lane1")
 
+    def test_cfs_spool_removal_marks_lane_empty_even_if_load_latched(self) -> None:
+        state = parse_afc_state(
+            {
+                "AFC": {"lanes": ["lane3"]},
+                "AFC_lane lane3": {
+                    "prep": False,
+                    "load": True,
+                    "tool_loaded": False,
+                    "status": "None",
+                    "filament_status": "Not Ready",
+                    "material": "PLA",
+                    "color": "#FFFFFF",
+                },
+            }
+        )
+        self.assertEqual(state.lanes[0].status, "empty")
+        self.assertEqual(state.lanes[0].material_display, "No Filament")
+
     def test_spoolman_creation_payloads_and_matchers(self) -> None:
         vendors = {"result": [{"id": 4, "name": "Polymaker"}]}
         self.assertEqual(find_matching_vendor_id(vendors, "polymaker"), 4)
