@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Dict, Tuple
+from typing import Dict, Optional, Tuple
 
 BRAND_PRESETS: Tuple[str, ...] = (
     "Generic",
@@ -42,11 +42,19 @@ MORE_BRAND_PRESETS: Tuple[str, ...] = (
 def ordered_brands(
     recent_brands: Tuple[str, ...] = (),
     custom_brands: Tuple[str, ...] = (),
+    csv_brands: Tuple[str, ...] = (),
 ) -> Tuple[str, ...]:
     """Return deduplicated brands with recently used brands first."""
+    if csv_brands:
+        allowed = {str(b).strip().lower() for b in csv_brands if str(b).strip()}
+        recent_filtered = tuple(b for b in recent_brands if str(b).strip().lower() in allowed)
+        pools: Tuple[Tuple[str, ...], ...] = (recent_filtered, csv_brands)
+    else:
+        pools = (recent_brands, BRAND_PRESETS, custom_brands, MORE_BRAND_PRESETS)
+
     seen = set()
     result = []
-    for pool in (recent_brands, BRAND_PRESETS, custom_brands, MORE_BRAND_PRESETS):
+    for pool in pools:
         for raw in pool:
             name = str(raw).strip()
             if not name:
@@ -62,17 +70,28 @@ def top_brand_choices(
     recent_brands: Tuple[str, ...] = (),
     custom_brands: Tuple[str, ...] = (),
     slots: int = 8,
+    csv_brands: Tuple[str, ...] = (),
 ) -> Tuple[str, ...]:
     """Return brands for the 2-row initial grid, leaving 1 slot for 'More'."""
     keep = max(1, int(slots) - 1)
-    return ordered_brands(recent_brands, custom_brands)[:keep]
+    return ordered_brands(recent_brands, custom_brands, csv_brands=csv_brands)[:keep]
 
 
-def ordered_materials(recent_materials: Tuple[str, ...] = ()) -> Tuple[str, ...]:
+def ordered_materials(
+    recent_materials: Tuple[str, ...] = (),
+    csv_materials: Tuple[str, ...] = (),
+) -> Tuple[str, ...]:
     """Return deduplicated materials with recently used materials first."""
+    if csv_materials:
+        allowed = {str(m).strip().upper() for m in csv_materials if str(m).strip()}
+        recent_filtered = tuple(m for m in recent_materials if str(m).strip().upper() in allowed)
+        pools: Tuple[Tuple[str, ...], ...] = (recent_filtered, csv_materials)
+    else:
+        pools = (recent_materials, MATERIAL_PRESETS, MORE_MATERIAL_PRESETS)
+
     seen = set()
     result = []
-    for pool in (recent_materials, MATERIAL_PRESETS, MORE_MATERIAL_PRESETS):
+    for pool in pools:
         for raw in pool:
             name = str(raw).strip().upper()
             if not name or name in seen:
@@ -85,10 +104,11 @@ def ordered_materials(recent_materials: Tuple[str, ...] = ()) -> Tuple[str, ...]
 def top_material_choices(
     recent_materials: Tuple[str, ...] = (),
     slots: int = 8,
+    csv_materials: Tuple[str, ...] = (),
 ) -> Tuple[str, ...]:
     """Return materials for the 2-row initial grid, leaving 1 slot for 'More'."""
     keep = max(1, int(slots) - 1)
-    return ordered_materials(recent_materials)[:keep]
+    return ordered_materials(recent_materials, csv_materials=csv_materials)[:keep]
 
 MATERIAL_PRESETS: Tuple[str, ...] = (
     "PLA", "PLA+", "PETG", "PETG-CF", "ABS", "ASA", "TPU", "PA", "PC", "HIPS", "PVA",
@@ -187,9 +207,15 @@ MATERIAL_DEFAULT_TEMPS: Dict[str, Tuple[int, int]] = {
 }
 
 
-def default_temps_for_material(material: str) -> Tuple[int, int]:
+def default_temps_for_material(
+    material: str,
+    csv_temps: Optional[Dict[str, Tuple[int, int]]] = None,
+) -> Tuple[int, int]:
     """Return rough default (extruder_temp, bed_temp) in °C for a material."""
-    return MATERIAL_DEFAULT_TEMPS.get(str(material).strip().upper(), (210, 60))
+    key = str(material).strip().upper()
+    if csv_temps and key in csv_temps:
+        return csv_temps[key]
+    return MATERIAL_DEFAULT_TEMPS.get(key, (210, 60))
 
 WEIGHT_PRESETS: Tuple[int, ...] = (1000, 750, 500, 250)
 

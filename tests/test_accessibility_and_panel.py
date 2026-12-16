@@ -381,7 +381,9 @@ class TestPanelWithGtkStub(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self._prev_env = os.environ.get("AFC_LITE_SETTINGS")
+        self._prev_csv_env = os.environ.get("AFC_TOUCH_CONFIG_DIR")
         os.environ["AFC_LITE_SETTINGS"] = os.path.join(self._tmp.name, "settings.json")
+        os.environ["AFC_TOUCH_CONFIG_DIR"] = os.path.join(self._tmp.name, "AFC_Touch")
         _install_gtk_stubs()
         sys.modules.pop("panels.afc_lite", None)
         from panels.afc_lite import Panel
@@ -408,6 +410,10 @@ class TestPanelWithGtkStub(unittest.TestCase):
             os.environ.pop("AFC_LITE_SETTINGS", None)
         else:
             os.environ["AFC_LITE_SETTINGS"] = self._prev_env
+        if self._prev_csv_env is None:
+            os.environ.pop("AFC_TOUCH_CONFIG_DIR", None)
+        else:
+            os.environ["AFC_TOUCH_CONFIG_DIR"] = self._prev_csv_env
         self._tmp.cleanup()
 
     def test_two_tap_header_unload_and_manual_edit_and_settings(self) -> None:
@@ -630,6 +636,48 @@ class TestPanelWithGtkStub(unittest.TestCase):
         self.panel._step_edit_temp("extruder", 5)
         self.panel._on_apply_edit_temps(self.panel._edit_trigger_btn)
         self.assertIn("AFC_SET_SPOOL_TEMP LANE=lane1 BED_TEMP=50 EXTRUDER_TEMP=230", self.sent_gcodes)
+
+    def test_config_csv_brands_and_materials(self) -> None:
+        from ks_includes.afc_lite.config_csv import (
+            brands_csv_path,
+            load_brands_csv,
+            load_materials_csv,
+            materials_csv_path,
+        )
+
+        b_path = brands_csv_path()
+        m_path = materials_csv_path()
+        self.assertTrue(os.path.isfile(b_path))
+        self.assertTrue(os.path.isfile(m_path))
+        self.assertIn("Bambu", load_brands_csv())
+        mats, temps = load_materials_csv()
+        self.assertIn("PLA", mats)
+        self.assertEqual(temps["PLA"], (210, 60))
+
+        # + Add Brand appends to brands.csv
+        self.panel._on_open_new_spool_from_picker(self.panel._spool_new_btn)
+        self.panel._on_open_add_brand(self.panel._brands_page)
+        self.panel._brand_entry.set_text("MyCustomBrand")
+        self.panel._on_save_custom_brand()
+        self.assertIn("MyCustomBrand", load_brands_csv())
+
+        # User edits brands.csv and materials.csv (e.g., via Mainsail/Fluidd)
+        with open(b_path, "w", encoding="utf-8") as handle:
+            handle.write("brand\nCustomA\nCustomB\n")
+        with open(m_path, "w", encoding="utf-8") as handle:
+            handle.write("material,extruder_temp,bed_temp\nMY-CF,295,105\nPLA,205,55\n")
+
+        self.panel.activate()
+        self.assertEqual(
+            ordered_brands(self.panel._settings.recent_brands, self.panel._settings.custom_brands, csv_brands=self.panel._csv_brands),
+            ("CustomA", "CustomB"),
+        )
+        self.assertEqual(
+            ordered_materials(self.panel._settings.recent_materials, csv_materials=self.panel._csv_materials),
+            ("MY-CF", "PLA"),
+        )
+        self.assertEqual(default_temps_for_material("MY-CF", csv_temps=self.panel._csv_temps), (295, 105))
+        self.assertEqual(default_temps_for_material("PLA", csv_temps=self.panel._csv_temps), (205, 55))
 
 
 if __name__ == "__main__":

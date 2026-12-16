@@ -45,6 +45,12 @@ from ks_includes.afc_lite.afc_data import (  # noqa: E402
     is_very_light_color,
     parse_afc_state,
 )
+from ks_includes.afc_lite.config_csv import (  # noqa: E402
+    append_brand_csv,
+    ensure_config_csvs,
+    load_brands_csv,
+    load_materials_csv,
+)
 from ks_includes.afc_lite.css_builder import build_css  # noqa: E402
 from ks_includes.afc_lite.layout_math import LayoutSpec, compute_layout  # noqa: E402
 from ks_includes.afc_lite.presets import (  # noqa: E402
@@ -414,6 +420,11 @@ class Panel(ScreenPanel):
         _ensure_static_css_loaded()
 
         self._settings: UiSettings = load_settings()
+        ensure_config_csvs(extra_brands=self._settings.custom_brands)
+        self._csv_brands: Tuple[str, ...] = ()
+        self._csv_materials: Tuple[str, ...] = ()
+        self._csv_temps: Dict[str, Tuple[int, int]] = {}
+        self._reload_csv_presets()
         self._state: AFCState = AFCState(available=False)
         self._layout: LayoutSpec = compute_layout(
             getattr(self._screen, "width", 800),
@@ -1214,7 +1225,12 @@ class Panel(ScreenPanel):
     # KlipperScreen Lifecycle Hooks
     # ------------------------------------------------------------------
 
+    def _reload_csv_presets(self) -> None:
+        self._csv_brands = load_brands_csv()
+        self._csv_materials, self._csv_temps = load_materials_csv()
+
     def activate(self) -> None:
+        self._reload_csv_presets()
         self._reset_eject_arm()
         self._reset_header_arm()
         printer_data = self._merged_printer_data()
@@ -2093,9 +2109,12 @@ class Panel(ScreenPanel):
         self._root.show_all()
 
     def _render_edit_view(self, lane: LaneInfo) -> None:
+        self._reload_csv_presets()
         self._edit_title.set_text(f"Edit · {lane.display_name}")
 
-        default_ext, default_bed = default_temps_for_material(lane.material or "PLA")
+        default_ext, default_bed = default_temps_for_material(
+            lane.material or "PLA", csv_temps=self._csv_temps
+        )
         self._edit_extruder_temp = (
             lane.extruder_temp if (lane.extruder_temp and lane.extruder_temp > 0) else default_ext
         )
@@ -2110,7 +2129,11 @@ class Panel(ScreenPanel):
                 child.destroy()
 
         mat_cols = max(2, min(4, self._layout.edit_columns))
-        mat_choices = top_material_choices(self._settings.recent_materials, slots=mat_cols * 2)
+        mat_choices = top_material_choices(
+            self._settings.recent_materials,
+            slots=mat_cols * 2,
+            csv_materials=self._csv_materials,
+        )
         for idx, mat in enumerate(mat_choices):
             btn = self._make_choice_button(mat, active=(lane.material == mat))
             btn.connect("clicked", lambda w, m=mat: self._on_pick_material(w, m))
@@ -2205,7 +2228,9 @@ class Panel(ScreenPanel):
         save_settings(self._settings)
         self._send_gcode(widget, gcode_set_material(lane.name, material))
         self._highlight_edit_choice(self._edit_material_grid, widget)
-        self._edit_extruder_temp, self._edit_bed_temp = default_temps_for_material(material)
+        self._edit_extruder_temp, self._edit_bed_temp = default_temps_for_material(
+            material, csv_temps=self._csv_temps
+        )
         self._refresh_edit_temp_labels()
         self._show_edit_feedback(f"Set {lane.display_name} material to {material}")
 
@@ -2239,7 +2264,9 @@ class Panel(ScreenPanel):
             else:
                 self._new_color_name, self._new_color_hex = (lane.color_name or "Custom"), lane.color_hex
         self._new_weight = lane.weight_g if lane.weight_g in WEIGHT_PRESETS else 1000
-        default_ext, default_bed = default_temps_for_material(self._new_material)
+        default_ext, default_bed = default_temps_for_material(
+            self._new_material, csv_temps=self._csv_temps
+        )
         self._new_extruder_temp = (
             lane.extruder_temp if (lane.extruder_temp and lane.extruder_temp > 0) else default_ext
         )
@@ -2285,6 +2312,7 @@ class Panel(ScreenPanel):
         return btn
 
     def _render_new_spool_view(self, lane: LaneInfo) -> None:
+        self._reload_csv_presets()
         self._new_spool_title.set_text(f"New Spool · {lane.display_name}")
 
         for grid in (self._new_brand_grid, self._new_mat_grid, self._new_color_grid, self._new_weight_grid):
@@ -2297,6 +2325,7 @@ class Panel(ScreenPanel):
             self._settings.recent_brands,
             self._settings.custom_brands,
             slots=cols * 2,
+            csv_brands=self._csv_brands,
         )
         for idx, brand in enumerate(brand_choices):
             btn = self._make_choice_button(brand, active=(brand == self._new_brand))
@@ -2309,7 +2338,11 @@ class Panel(ScreenPanel):
         self._new_brand_grid.attach(more_btn, more_idx % cols, more_idx // cols, 1, 1)
 
         mat_cols = max(2, min(4, self._layout.edit_columns))
-        mat_choices = top_material_choices(self._settings.recent_materials, slots=mat_cols * 2)
+        mat_choices = top_material_choices(
+            self._settings.recent_materials,
+            slots=mat_cols * 2,
+            csv_materials=self._csv_materials,
+        )
         for idx, mat in enumerate(mat_choices):
             btn = self._make_choice_button(mat, active=(mat == self._new_material))
             btn.connect("clicked", lambda w, m=mat: self._on_new_select_material(w, m))
@@ -2375,12 +2408,17 @@ class Panel(ScreenPanel):
         self._root.show_all()
 
     def _render_brands_view(self) -> None:
+        self._reload_csv_presets()
         for child in self._all_brands_grid.get_children():
             self._all_brands_grid.remove(child)
             child.destroy()
 
         cols = max(2, min(3, self._layout.edit_columns))
-        brands = ordered_brands(self._settings.recent_brands, self._settings.custom_brands)
+        brands = ordered_brands(
+            self._settings.recent_brands,
+            self._settings.custom_brands,
+            csv_brands=self._csv_brands,
+        )
         for idx, brand in enumerate(brands):
             btn = self._make_choice_button(brand, active=(brand == self._new_brand))
             btn.connect("clicked", lambda _w, b=brand: self._on_pick_brand_from_more(b))
@@ -2438,6 +2476,8 @@ class Panel(ScreenPanel):
             self._new_brand = text
             self._settings = add_custom_brand(self._settings, text)
             save_settings(self._settings)
+            append_brand_csv(text)
+            self._reload_csv_presets()
             self._return_to_new_spool()
         else:
             self._render_brands_view()
@@ -2511,7 +2551,9 @@ class Panel(ScreenPanel):
 
     def _on_new_select_material(self, widget: Gtk.Widget, material: str) -> None:
         self._new_material = material
-        self._new_extruder_temp, self._new_bed_temp = default_temps_for_material(material)
+        self._new_extruder_temp, self._new_bed_temp = default_temps_for_material(
+            material, csv_temps=self._csv_temps
+        )
         self._refresh_new_temp_labels()
         self._settings = push_recent_material(self._settings, material)
         save_settings(self._settings)
@@ -2524,6 +2566,7 @@ class Panel(ScreenPanel):
         self._root.show_all()
 
     def _render_materials_view(self) -> None:
+        self._reload_csv_presets()
         for child in self._all_materials_grid.get_children():
             self._all_materials_grid.remove(child)
             child.destroy()
@@ -2535,7 +2578,9 @@ class Panel(ScreenPanel):
             if lane is not None:
                 current_mat = lane.material
 
-        for idx, mat in enumerate(ordered_materials(self._settings.recent_materials)):
+        for idx, mat in enumerate(
+            ordered_materials(self._settings.recent_materials, csv_materials=self._csv_materials)
+        ):
             btn = self._make_choice_button(mat, active=(mat == current_mat))
             btn.connect("clicked", lambda w, m=mat: self._on_pick_material_from_more(w, m))
             self._all_materials_grid.attach(btn, idx % cols, idx // cols, 1, 1)
@@ -2547,16 +2592,19 @@ class Panel(ScreenPanel):
             lane = self._state.get_lane(self._selected_lane)
             if lane is not None:
                 self._send_gcode(widget, gcode_set_material(lane.name, material))
-                self._edit_extruder_temp, self._edit_bed_temp = default_temps_for_material(material)
                 self._render_edit_view(lane)
-                self._edit_extruder_temp, self._edit_bed_temp = default_temps_for_material(material)
+                self._edit_extruder_temp, self._edit_bed_temp = default_temps_for_material(
+                    material, csv_temps=self._csv_temps
+                )
                 self._refresh_edit_temp_labels()
                 self._show_edit_feedback(f"Set {lane.display_name} material to {material}")
                 self._stack.set_visible_child_name("edit")
                 self._root.show_all()
                 return
         self._new_material = material
-        self._new_extruder_temp, self._new_bed_temp = default_temps_for_material(material)
+        self._new_extruder_temp, self._new_bed_temp = default_temps_for_material(
+            material, csv_temps=self._csv_temps
+        )
         self._refresh_new_temp_labels()
         self._return_to_new_spool()
 
