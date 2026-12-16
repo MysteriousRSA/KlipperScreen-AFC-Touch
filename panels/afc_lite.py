@@ -52,7 +52,9 @@ from ks_includes.afc_lite.presets import (  # noqa: E402
     MATERIAL_PRESETS,
     WEIGHT_PRESETS,
     ordered_brands,
+    ordered_materials,
     top_brand_choices,
+    top_material_choices,
 )
 from ks_includes.afc_lite.settings import (  # noqa: E402
     VALID_ANIMATIONS,
@@ -61,6 +63,7 @@ from ks_includes.afc_lite.settings import (  # noqa: E402
     add_custom_brand,
     load_settings,
     push_recent_brand,
+    push_recent_material,
     push_recent_spool,
     save_settings,
 )
@@ -449,6 +452,7 @@ class Panel(ScreenPanel):
         self._new_color_hex: str = "#FFFFFF"
         self._new_weight: int = 1000
         self._new_spool_syncing: bool = False
+        self._materials_return_page: str = "new_spool"
 
         # Root container
         self._root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
@@ -469,6 +473,7 @@ class Panel(ScreenPanel):
         self._new_spool_page = self._build_new_spool_page()
         self._brands_page = self._build_brands_page()
         self._add_brand_page = self._build_add_brand_page()
+        self._materials_page = self._build_materials_page()
         self._settings_page = self._build_settings_page()
         self._unavailable_page = self._build_unavailable_page()
 
@@ -479,6 +484,7 @@ class Panel(ScreenPanel):
         self._stack.add_named(self._new_spool_page, "new_spool")
         self._stack.add_named(self._brands_page, "brands")
         self._stack.add_named(self._add_brand_page, "add_brand")
+        self._stack.add_named(self._materials_page, "materials")
         self._stack.add_named(self._settings_page, "settings")
         self._stack.add_named(self._unavailable_page, "unavailable")
 
@@ -1006,6 +1012,45 @@ class Panel(ScreenPanel):
 
         return page
 
+    def _build_materials_page(self) -> Gtk.Box:
+        """Expanded material picker for filled and specialty engineering filaments."""
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        page.set_hexpand(True)
+        page.set_vexpand(True)
+        page.get_style_context().add_class("afc-page")
+
+        top_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        top_bar.get_style_context().add_class("afc-header-bar")
+
+        back_btn = Gtk.Button(label="← Back")
+        back_btn.set_can_focus(False)
+        back_btn.get_style_context().add_class("afc-quick-btn")
+        back_btn.connect("clicked", self._on_materials_back)
+        top_bar.pack_start(back_btn, False, False, 0)
+
+        title = Gtk.Label(label="Select Material")
+        title.set_xalign(0.0)
+        title.get_style_context().add_class("afc-header-text")
+        top_bar.pack_start(title, True, True, 0)
+        page.pack_start(top_bar, False, False, 0)
+
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_hexpand(True)
+        scroll.set_vexpand(True)
+        scroll.set_kinetic_scrolling(True)
+        scroll.set_capture_button_press(True)
+        self._constrain_scrolled_window(scroll, horizontal=False)
+
+        self._all_materials_grid = Gtk.Grid()
+        self._all_materials_grid.set_column_homogeneous(True)
+        self._all_materials_grid.set_column_spacing(6)
+        self._all_materials_grid.set_row_spacing(6)
+        scroll.add(self._all_materials_grid)
+
+        page.pack_start(scroll, True, True, 0)
+        return page
+
     def _build_settings_page(self) -> Gtk.Box:
         """Display accessibility settings: Text Size (100/125/150%) & High Contrast."""
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
@@ -1353,6 +1398,7 @@ class Panel(ScreenPanel):
             self._new_spool_page,
             self._brands_page,
             self._add_brand_page,
+            self._materials_page,
             self._settings_page,
         ):
             page.set_margin_top(margin)
@@ -1405,7 +1451,7 @@ class Panel(ScreenPanel):
                 self._render_detail(lane)
                 # Keep active sub-pages (spoolman/new_spool/edit) intact on background updates
                 # so GTK3/Wayland widgets are never destroyed mid-touch.
-                if active_page not in ("spoolman", "new_spool", "brands", "add_brand", "edit"):
+                if active_page not in ("spoolman", "new_spool", "brands", "add_brand", "materials", "edit"):
                     self._stack.set_visible_child_name("detail")
             else:
                 self._selected_lane = None
@@ -2024,10 +2070,15 @@ class Panel(ScreenPanel):
                 child.destroy()
 
         mat_cols = max(2, min(4, self._layout.edit_columns))
-        for idx, mat in enumerate(MATERIAL_PRESETS):
+        mat_choices = top_material_choices(self._settings.recent_materials, slots=mat_cols * 2)
+        for idx, mat in enumerate(mat_choices):
             btn = self._make_choice_button(mat, active=(lane.material == mat))
             btn.connect("clicked", lambda w, m=mat: self._on_pick_material(w, m))
             self._edit_material_grid.attach(btn, idx % mat_cols, idx // mat_cols, 1, 1)
+
+        more_mat_btn = self._make_choice_button("More...", active=False)
+        more_mat_btn.connect("clicked", lambda _w: self._on_open_more_materials("edit"))
+        self._edit_material_grid.attach(more_mat_btn, len(mat_choices) % mat_cols, len(mat_choices) // mat_cols, 1, 1)
 
         col_cols = max(2, min(3, self._layout.edit_columns))
         for idx, (cname, chex) in enumerate(COLOR_PRESETS):
@@ -2110,6 +2161,8 @@ class Panel(ScreenPanel):
         lane = self._state.get_lane(self._selected_lane)
         if lane is None:
             return
+        self._settings = push_recent_material(self._settings, material)
+        save_settings(self._settings)
         self._send_gcode(widget, gcode_set_material(lane.name, material))
         self._highlight_edit_choice(self._edit_material_grid, widget)
         self._show_edit_feedback(f"Set {lane.display_name} material to {material}")
@@ -2206,10 +2259,15 @@ class Panel(ScreenPanel):
         self._new_brand_grid.attach(more_btn, more_idx % cols, more_idx // cols, 1, 1)
 
         mat_cols = max(2, min(4, self._layout.edit_columns))
-        for idx, mat in enumerate(MATERIAL_PRESETS):
+        mat_choices = top_material_choices(self._settings.recent_materials, slots=mat_cols * 2)
+        for idx, mat in enumerate(mat_choices):
             btn = self._make_choice_button(mat, active=(mat == self._new_material))
             btn.connect("clicked", lambda w, m=mat: self._on_new_select_material(w, m))
             self._new_mat_grid.attach(btn, idx % mat_cols, idx // mat_cols, 1, 1)
+
+        more_mat_btn = self._make_choice_button("More...", active=False)
+        more_mat_btn.connect("clicked", lambda _w: self._on_open_more_materials("new_spool"))
+        self._new_mat_grid.attach(more_mat_btn, len(mat_choices) % mat_cols, len(mat_choices) // mat_cols, 1, 1)
 
         for idx, (cname, chex) in enumerate(COLOR_PRESETS):
             btn = Gtk.Button()
@@ -2338,7 +2396,57 @@ class Panel(ScreenPanel):
 
     def _on_new_select_material(self, widget: Gtk.Widget, material: str) -> None:
         self._new_material = material
+        self._settings = push_recent_material(self._settings, material)
+        save_settings(self._settings)
         self._highlight_edit_choice(self._new_mat_grid, widget)
+
+    def _on_open_more_materials(self, return_page: str) -> None:
+        self._materials_return_page = return_page
+        self._render_materials_view()
+        self._stack.set_visible_child_name("materials")
+        self._root.show_all()
+
+    def _render_materials_view(self) -> None:
+        for child in self._all_materials_grid.get_children():
+            self._all_materials_grid.remove(child)
+            child.destroy()
+
+        cols = max(2, min(4, self._layout.edit_columns))
+        current_mat = self._new_material
+        if self._materials_return_page == "edit" and self._selected_lane is not None:
+            lane = self._state.get_lane(self._selected_lane)
+            if lane is not None:
+                current_mat = lane.material
+
+        for idx, mat in enumerate(ordered_materials(self._settings.recent_materials)):
+            btn = self._make_choice_button(mat, active=(mat == current_mat))
+            btn.connect("clicked", lambda w, m=mat: self._on_pick_material_from_more(w, m))
+            self._all_materials_grid.attach(btn, idx % cols, idx // cols, 1, 1)
+
+    def _on_pick_material_from_more(self, widget: Gtk.Widget, material: str) -> None:
+        self._settings = push_recent_material(self._settings, material)
+        save_settings(self._settings)
+        if self._materials_return_page == "edit" and self._selected_lane is not None:
+            lane = self._state.get_lane(self._selected_lane)
+            if lane is not None:
+                self._send_gcode(widget, gcode_set_material(lane.name, material))
+                self._render_edit_view(lane)
+                self._show_edit_feedback(f"Set {lane.display_name} material to {material}")
+                self._stack.set_visible_child_name("edit")
+                self._root.show_all()
+                return
+        self._new_material = material
+        self._return_to_new_spool()
+
+    def _on_materials_back(self, _widget: Gtk.Widget) -> None:
+        if self._materials_return_page == "edit" and self._selected_lane is not None:
+            lane = self._state.get_lane(self._selected_lane)
+            if lane is not None:
+                self._render_edit_view(lane)
+                self._stack.set_visible_child_name("edit")
+                self._root.show_all()
+                return
+        self._return_to_new_spool()
 
     def _on_new_select_color(self, widget: Gtk.Widget, color_hex: str, color_name_val: str) -> None:
         self._new_color_hex = color_hex
@@ -2508,6 +2616,7 @@ class Panel(ScreenPanel):
 
         self._settings = push_recent_spool(self._settings, spool_id)
         self._settings = push_recent_brand(self._settings, self._new_brand)
+        self._settings = push_recent_material(self._settings, self._new_material)
         save_settings(self._settings)
         self._send_gcode(widget, gcode_set_spool_id(lane_name, spool_id))
         self._spools_loaded = False

@@ -67,20 +67,86 @@ def top_brand_choices(
     keep = max(1, int(slots) - 1)
     return ordered_brands(recent_brands, custom_brands)[:keep]
 
+
+def ordered_materials(recent_materials: Tuple[str, ...] = ()) -> Tuple[str, ...]:
+    """Return deduplicated materials with recently used materials first."""
+    seen = set()
+    result = []
+    for pool in (recent_materials, MATERIAL_PRESETS, MORE_MATERIAL_PRESETS):
+        for raw in pool:
+            name = str(raw).strip().upper()
+            if not name or name in seen:
+                continue
+            seen.add(name)
+            result.append(name)
+    return tuple(result)
+
+
+def top_material_choices(
+    recent_materials: Tuple[str, ...] = (),
+    slots: int = 8,
+) -> Tuple[str, ...]:
+    """Return materials for the 2-row initial grid, leaving 1 slot for 'More'."""
+    keep = max(1, int(slots) - 1)
+    return ordered_materials(recent_materials)[:keep]
+
 MATERIAL_PRESETS: Tuple[str, ...] = (
     "PLA", "PLA+", "PETG", "PETG-CF", "ABS", "ASA", "TPU", "PA", "PC", "HIPS", "PVA",
+)
+
+MORE_MATERIAL_PRESETS: Tuple[str, ...] = (
+    "PLA-CF",
+    "PLA-GF",
+    "PETG-GF",
+    "ABS-CF",
+    "ABS-GF",
+    "ASA-CF",
+    "ASA-GF",
+    "PA-CF",
+    "PA-GF",
+    "PA6-CF",
+    "PA12-CF",
+    "PAHT-CF",
+    "PC-CF",
+    "PC-ABS",
+    "PET-CF",
+    "PP",
+    "PPS-CF",
+    "PEEK",
+    "PEI",
+    "PVDF",
 )
 
 MATERIAL_DENSITIES: Dict[str, float] = {
     "PLA": 1.24,
     "PLA+": 1.24,
+    "PLA-CF": 1.29,
+    "PLA-GF": 1.32,
     "PETG": 1.27,
     "PETG-CF": 1.23,
+    "PETG-GF": 1.34,
     "ABS": 1.04,
+    "ABS-CF": 1.12,
+    "ABS-GF": 1.18,
     "ASA": 1.07,
+    "ASA-CF": 1.14,
+    "ASA-GF": 1.20,
     "TPU": 1.21,
     "PA": 1.14,
+    "PA-CF": 1.20,
+    "PA-GF": 1.28,
+    "PA6-CF": 1.20,
+    "PA12-CF": 1.15,
+    "PAHT-CF": 1.22,
     "PC": 1.20,
+    "PC-CF": 1.25,
+    "PC-ABS": 1.15,
+    "PET-CF": 1.34,
+    "PP": 0.90,
+    "PPS-CF": 1.40,
+    "PEEK": 1.30,
+    "PEI": 1.27,
+    "PVDF": 1.78,
     "HIPS": 1.04,
     "PVA": 1.19,
 }

@@ -827,7 +827,22 @@ const FONT_ROLES = {
 const BRAND_PRESETS = ["Generic", "Bambu", "Polymaker", "Prusament", "eSUN", "Overture", "Sunlu", "Creality", "Elegoo", "Hatchbox", "Eryone", "3DXTech"];
 const MORE_BRAND_PRESETS = ["Anycubic", "ColorFabb", "Duramic", "Fiberlogy", "Fillamentum", "Flashforge", "FormFutura", "Geeetech", "Jayo", "MatterHackers", "Proto-pasta", "Qidi", "Raise3D", "Sainsmart", "Siraya Tech", "Voxelab"];
 const MATERIAL_PRESETS = ["PLA", "PLA+", "PETG", "PETG-CF", "ABS", "ASA", "TPU", "PA", "PC", "HIPS", "PVA"];
+const MORE_MATERIAL_PRESETS = ["PLA-CF", "PLA-GF", "PETG-GF", "ABS-CF", "ABS-GF", "ASA-CF", "ASA-GF", "PA-CF", "PA-GF", "PA6-CF", "PA12-CF", "PAHT-CF", "PC-CF", "PC-ABS", "PET-CF", "PP", "PPS-CF", "PEEK", "PEI", "PVDF"];
 const WEIGHT_PRESETS = [1000, 750, 500, 250];
+
+function orderedMaterials(recent) {
+  const seen = new Set();
+  const out = [];
+  for (const pool of [recent, MATERIAL_PRESETS, MORE_MATERIAL_PRESETS]) {
+    for (const raw of pool) {
+      const name = String(raw || "").trim().toUpperCase();
+      if (!name || seen.has(name)) continue;
+      seen.add(name);
+      out.push(name);
+    }
+  }
+  return out;
+}
 
 function orderedBrands(recent, custom) {
   const seen = new Set();
@@ -1013,9 +1028,11 @@ const sim = {
   lanes: makeSampleLanes(4),
   currentPage: 0,
   selectedLane: null,
-  subpage: "overview", // overview | detail | edit | spoolman | new_spool | brands | settings
+  subpage: "overview", // overview | detail | edit | spoolman | new_spool | brands | materials | settings
   recentBrands: [],
   customBrands: [],
+  recentMaterials: [],
+  materialsReturnPage: "new_spool",
   newBrand: "Generic",
   newMaterial: "PLA",
   newColorName: "White",
@@ -1306,8 +1323,9 @@ function render() {
     const lane = sim.lanes.find(l => l.name === sim.selectedLane);
     if (!lane) { sim.selectedLane = null; sim.subpage = "overview"; render(); return; }
 
-    const matCols = Math.max(2, Math.min(5, layout.editColumns));
-    const colCols = Math.max(2, Math.min(4, layout.editColumns));
+    const matCols = Math.max(2, Math.min(4, layout.editColumns));
+    const colCols = Math.max(2, Math.min(3, layout.editColumns));
+    const topMatsEdit = orderedMaterials(sim.recentMaterials).slice(0, Math.max(1, matCols * 2 - 1));
     const runoutChoices = [{ label: "None", name: null }, ...sim.lanes.filter(l => l.name !== lane.name).map(l => ({ label: l.display, name: l.name }))];
 
     root.innerHTML = `
@@ -1321,9 +1339,10 @@ function render() {
           <div style="display:flex; flex-direction:column; gap:8px;">
             <div class="afc-section-title">Material</div>
             <div class="afc-choice-grid" style="grid-template-columns:repeat(${matCols}, minmax(0, 1fr));">
-              ${MATERIAL_PRESETS.map(m => `
+              ${topMatsEdit.map(m => `
                 <button class="afc-choice-btn ${lane.material === m ? "afc-choice-current" : ""}" data-pick-mat="${m}">${m}</button>
               `).join("")}
+              <button class="afc-choice-btn" id="moreMatsEditBtn">More...</button>
             </div>
             <div class="afc-section-title">Color</div>
             <div class="afc-choice-grid" style="grid-template-columns:repeat(${colCols}, minmax(0, 1fr));">
@@ -1354,9 +1373,11 @@ function render() {
         render();
       };
     });
+    document.getElementById("moreMatsEditBtn").onclick = () => { sim.materialsReturnPage = "edit"; sim.subpage = "materials"; render(); };
     root.querySelectorAll("[data-pick-mat]").forEach(btn => {
       btn.onclick = () => {
         const mat = btn.dataset.pickMat;
+        sim.recentMaterials = [mat, ...sim.recentMaterials.filter(x => x !== mat)];
         lane.material = mat;
         if (lane.status === "empty") lane.status = "ready";
         logGcode(`SET_MATERIAL LANE=${lane.name} MATERIAL=${mat}`, "Manual edit");
@@ -1420,15 +1441,56 @@ function render() {
     return;
   }
 
+  // More Materials View
+  if (sim.selectedLane && sim.subpage === "materials") {
+    const lane = sim.lanes.find(l => l.name === sim.selectedLane);
+    const cols = Math.max(2, Math.min(4, layout.editColumns));
+    const allMats = orderedMaterials(sim.recentMaterials);
+    const curMat = sim.materialsReturnPage === "edit" && lane ? lane.material : sim.newMaterial;
+    root.innerHTML = `
+      <div class="afc-page" style="padding:${layout.outerMargin}px; gap:${layout.cardSpacing}px;">
+        <div class="afc-header-bar">
+          <button class="afc-quick-btn" id="matsBackBtn">← Back</button>
+          <div class="afc-header-text" style="flex:1 1 auto;">Select Material</div>
+        </div>
+        <div class="afc-spool-scroll">
+          <div class="afc-choice-grid" style="grid-template-columns:repeat(${cols}, minmax(0, 1fr));">
+            ${allMats.map(m => `
+              <button class="afc-choice-btn ${curMat === m ? "afc-choice-current" : ""}" data-pick-more-mat="${m}">${m}</button>
+            `).join("")}
+          </div>
+        </div>
+      </div>`;
+    document.getElementById("matsBackBtn").onclick = () => { sim.subpage = sim.materialsReturnPage; render(); };
+    root.querySelectorAll("[data-pick-more-mat]").forEach(b => {
+      b.onclick = () => {
+        const mat = b.dataset.pickMoreMat;
+        sim.recentMaterials = [mat, ...sim.recentMaterials.filter(x => x !== mat)];
+        if (sim.materialsReturnPage === "edit" && lane) {
+          lane.material = mat;
+          if (lane.status === "empty") lane.status = "ready";
+          logGcode(`SET_MATERIAL LANE=${lane.name} MATERIAL=${mat}`, "Manual edit");
+          showFeedback(`Set ${lane.display} to ${mat}`);
+        } else {
+          sim.newMaterial = mat;
+        }
+        sim.subpage = sim.materialsReturnPage;
+        render();
+      };
+    });
+    return;
+  }
+
   // New Spool Creator View
   if (sim.selectedLane && sim.subpage === "new_spool") {
     const lane = sim.lanes.find(l => l.name === sim.selectedLane);
     if (!lane) { sim.selectedLane = null; sim.subpage = "overview"; render(); return; }
 
-    const cols = Math.max(2, Math.min(4, layout.editColumns));
-    const matCols = Math.max(2, Math.min(5, layout.editColumns));
+    const cols = Math.max(2, Math.min(3, layout.editColumns));
+    const matCols = Math.max(2, Math.min(4, layout.editColumns));
     const wCols = Math.max(2, Math.min(4, WEIGHT_PRESETS.length));
     const topBrands = orderedBrands(sim.recentBrands, sim.customBrands).slice(0, Math.max(1, cols * 2 - 1));
+    const topMats = orderedMaterials(sim.recentMaterials).slice(0, Math.max(1, matCols * 2 - 1));
 
     root.innerHTML = `
       <div class="afc-page" style="padding:${layout.outerMargin}px; gap:${layout.cardSpacing}px;">
@@ -1447,9 +1509,10 @@ function render() {
             </div>
             <div class="afc-section-title">Material</div>
             <div class="afc-choice-grid" style="grid-template-columns:repeat(${matCols}, minmax(0, 1fr));">
-              ${MATERIAL_PRESETS.map(m => `
+              ${topMats.map(m => `
                 <button class="afc-choice-btn ${sim.newMaterial === m ? "afc-choice-current" : ""}" data-new-mat="${m}">${m}</button>
               `).join("")}
+              <button class="afc-choice-btn" id="moreMatsNewBtn">More...</button>
             </div>
             <div class="afc-section-title">Color</div>
             <div class="afc-choice-grid" style="grid-template-columns:repeat(${cols}, minmax(0, 1fr));">
@@ -1483,7 +1546,14 @@ function render() {
         render();
       };
     });
-    root.querySelectorAll("[data-new-mat]").forEach(b => { b.onclick = () => { sim.newMaterial = b.dataset.newMat; render(); }; });
+    document.getElementById("moreMatsNewBtn").onclick = () => { sim.materialsReturnPage = "new_spool"; sim.subpage = "materials"; render(); };
+    root.querySelectorAll("[data-new-mat]").forEach(b => {
+      b.onclick = () => {
+        sim.newMaterial = b.dataset.newMat;
+        sim.recentMaterials = [sim.newMaterial, ...sim.recentMaterials.filter(x => x !== sim.newMaterial)];
+        render();
+      };
+    });
     root.querySelectorAll("[data-new-color]").forEach(b => { b.onclick = () => { sim.newColorHex = b.dataset.newColor; sim.newColorName = b.dataset.newCname; render(); }; });
     root.querySelectorAll("[data-new-weight]").forEach(b => { b.onclick = () => { sim.newWeight = parseInt(b.dataset.newWeight, 10); render(); }; });
 

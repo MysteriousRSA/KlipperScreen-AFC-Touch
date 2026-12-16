@@ -17,6 +17,7 @@ VALID_ANIMATIONS = ("off", "auto", "on")
 MAX_RECENT_SPOOLS = 6
 MAX_RECENT_BRANDS = 12
 MAX_CUSTOM_BRANDS = 32
+MAX_RECENT_MATERIALS = 12
 
 
 @dataclass(frozen=True)
@@ -30,6 +31,7 @@ class UiSettings:
     recent_spools: Tuple[int, ...] = ()
     recent_brands: Tuple[str, ...] = ()
     custom_brands: Tuple[str, ...] = ()
+    recent_materials: Tuple[str, ...] = ()
 
 
 def default_settings_path() -> str:
@@ -66,6 +68,9 @@ def sanitize_settings(raw: Any) -> UiSettings:
                 recent.append(item)
     recent_brands = _sanitize_brand_list(raw.get("recent_brands"), MAX_RECENT_BRANDS)
     custom_brands = _sanitize_brand_list(raw.get("custom_brands"), MAX_CUSTOM_BRANDS)
+    recent_materials = tuple(
+        m.upper() for m in _sanitize_brand_list(raw.get("recent_materials"), MAX_RECENT_MATERIALS)
+    )
 
     return UiSettings(
         text_scale=scale,
@@ -77,6 +82,7 @@ def sanitize_settings(raw: Any) -> UiSettings:
         recent_spools=tuple(recent[:MAX_RECENT_SPOOLS]),
         recent_brands=recent_brands,
         custom_brands=custom_brands,
+        recent_materials=recent_materials,
     )
 
 
@@ -121,6 +127,7 @@ def save_settings(settings: UiSettings, path: Optional[str] = None) -> bool:
         "recent_spools": list(settings.recent_spools),
         "recent_brands": list(settings.recent_brands),
         "custom_brands": list(settings.custom_brands),
+        "recent_materials": list(settings.recent_materials),
     }
     tmp_path = None
     try:
@@ -166,3 +173,12 @@ def add_custom_brand(settings: UiSettings, brand_name: str) -> UiSettings:
         custom.append(cleaned)
     updated = replace(settings, custom_brands=tuple(custom[:MAX_CUSTOM_BRANDS]))
     return push_recent_brand(updated, cleaned)
+
+
+def push_recent_material(settings: UiSettings, material: str) -> UiSettings:
+    """Move material to the front of the recently-used materials list."""
+    cleaned = material.strip().upper()[:16]
+    if not cleaned:
+        return settings
+    recent = [cleaned] + [m for m in settings.recent_materials if m.upper() != cleaned]
+    return replace(settings, recent_materials=tuple(recent[:MAX_RECENT_MATERIALS]))

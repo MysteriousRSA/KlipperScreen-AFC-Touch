@@ -33,12 +33,18 @@ from ks_includes.afc_lite.palettes import (
     audit_high_contrast,
     audit_palette,
 )
-from ks_includes.afc_lite.presets import ordered_brands, top_brand_choices
+from ks_includes.afc_lite.presets import (
+    ordered_brands,
+    ordered_materials,
+    top_brand_choices,
+    top_material_choices,
+)
 from ks_includes.afc_lite.settings import (
     UiSettings,
     add_custom_brand,
     load_settings,
     push_recent_brand,
+    push_recent_material,
     push_recent_spool,
     save_settings,
 )
@@ -201,6 +207,13 @@ class TestAccessibilityAndData(unittest.TestCase):
         all_b = ordered_brands(s.recent_brands, s.custom_brands)
         self.assertIn("Proto-pasta", all_b)
         self.assertIn("MyLocalBrand", all_b)
+
+        s = push_recent_material(s, "ASA-CF")
+        s = push_recent_material(s, "PETG-GF")
+        top_m = top_material_choices(s.recent_materials, slots=8)
+        self.assertEqual(len(top_m), 7)
+        self.assertEqual(top_m[:2], ("PETG-GF", "ASA-CF"))
+        self.assertIn("PAHT-CF", ordered_materials(s.recent_materials))
 
     def test_layout_scaling_reduces_density(self) -> None:
         base = compute_layout(800, 480, 8, text_scale=100)
@@ -489,6 +502,14 @@ class TestPanelWithGtkStub(unittest.TestCase):
         self.assertEqual(self.panel._new_brand, "VoxelPLA")
         self.assertIn("VoxelPLA", load_settings().custom_brands)
         self.assertEqual(load_settings().recent_brands[0], "VoxelPLA")
+
+        # Open More Materials -> pick ASA-CF -> returns to New Spool with ASA-CF first
+        self.panel._on_open_more_materials("new_spool")
+        self.assertEqual(self.panel._stack.get_visible_child_name(), "materials")
+        self.panel._on_pick_material_from_more(self.panel._all_materials_grid, "ASA-CF")
+        self.assertEqual(self.panel._stack.get_visible_child_name(), "new_spool")
+        self.assertEqual(self.panel._new_material, "ASA-CF")
+        self.assertEqual(load_settings().recent_materials[0], "ASA-CF")
 
     def test_error_state_with_active_lane_keeps_unload_available(self) -> None:
         self.sent_gcodes.clear()
