@@ -98,16 +98,9 @@ KLIPPERSCREEN_DIR=/path/to/KlipperScreen PRINTER_CONFIG_DIR=/path/to/config ./sc
 
 ---
 
-## Updating & Uninstalling
+## Moonraker Update Manager
 
-### Update
-```bash
-cd ~/KlipperScreen-AFC-Touch
-git pull
-sudo systemctl restart KlipperScreen.service
-```
-
-Or add this to `moonraker.conf` for one-click updates in Mainsail / Fluidd:
+`install.sh` automatically adds `[include moonraker_afc_touch.conf]` to `moonraker.conf` if present. If you prefer to add it manually, paste the following into `~/printer_data/config/moonraker.conf` and restart Moonraker:
 
 ```ini
 [update_manager afc_touch]
@@ -116,6 +109,20 @@ path: ~/KlipperScreen-AFC-Touch
 origin: https://github.com/MysteriousRSA/KlipperScreen-AFC-Touch.git
 primary_branch: main
 managed_services: KlipperScreen
+info_tags:
+  desc=KlipperScreen AFC Touch UI addon
+```
+
+---
+
+## Updating & Uninstalling
+
+### Update
+Use **Update Manager** in Mainsail / Fluidd, or run manually via SSH:
+```bash
+cd ~/KlipperScreen-AFC-Touch
+git pull
+sudo systemctl restart KlipperScreen.service
 ```
 
 ### Uninstall

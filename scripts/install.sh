@@ -47,7 +47,7 @@ if [[ -d "${KS_DIR}/styles" ]]; then
 fi
 
 # 3. Install menu config and add include to KlipperScreen.conf
-echo "[3/4] Configuring KlipperScreen menu..."
+echo "[3/5] Configuring KlipperScreen menu..."
 mkdir -p "${CONFIG_DIR}"
 ln -sfn "${REPO_DIR}/config/${MENU_CONF_NAME}" "${CONFIG_DIR}/${MENU_CONF_NAME}"
 
@@ -66,8 +66,31 @@ else
     echo "KlipperScreen.conf already includes ${MENU_CONF_NAME}."
 fi
 
-# 4. Restart KlipperScreen service if systemd is available
-echo "[4/4] Restarting KlipperScreen..."
+# 4. Install Moonraker update_manager config if moonraker.conf exists
+echo "[4/5] Configuring Moonraker update_manager..."
+MOONRAKER_CONF="${CONFIG_DIR}/moonraker.conf"
+MOONRAKER_INC_NAME="moonraker_afc_touch.conf"
+MOONRAKER_INC_LINE="[include ${MOONRAKER_INC_NAME}]"
+ln -sfn "${REPO_DIR}/config/${MOONRAKER_INC_NAME}" "${CONFIG_DIR}/${MOONRAKER_INC_NAME}"
+
+if [[ -f "${MOONRAKER_CONF}" ]]; then
+    if ! grep -Fq "${MOONRAKER_INC_LINE}" "${MOONRAKER_CONF}" && ! grep -Fq "[update_manager afc_touch]" "${MOONRAKER_CONF}"; then
+        cp "${MOONRAKER_CONF}" "${MOONRAKER_CONF}.bak.$(date +%Y%m%d%H%M%S)"
+        printf "\n%s\n" "${MOONRAKER_INC_LINE}" >> "${MOONRAKER_CONF}"
+        echo "Added '${MOONRAKER_INC_LINE}' to ${MOONRAKER_CONF} (backup created)."
+        if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files | grep -q "^moonraker.service"; then
+            sudo systemctl restart moonraker.service
+            echo "Moonraker restarted."
+        fi
+    else
+        echo "Moonraker update_manager already configured."
+    fi
+else
+    echo "Note: ${MOONRAKER_CONF} not found; skipping Moonraker update_manager setup."
+fi
+
+# 5. Restart KlipperScreen service if systemd is available
+echo "[5/5] Restarting KlipperScreen..."
 if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files | grep -q "^KlipperScreen.service"; then
     sudo systemctl restart KlipperScreen.service
     echo "KlipperScreen restarted."

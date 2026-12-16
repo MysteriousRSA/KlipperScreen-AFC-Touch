@@ -26,12 +26,22 @@ if [[ -d "${KS_DIR}/styles" ]]; then
 fi
 
 rm -f "${CONFIG_DIR}/${MENU_CONF_NAME}"
+rm -f "${CONFIG_DIR}/moonraker_afc_touch.conf"
 
 if [[ -f "${KS_CONF}" ]] && grep -Fq "${INCLUDE_LINE}" "${KS_CONF}"; then
     cp "${KS_CONF}" "${KS_CONF}.bak.$(date +%Y%m%d%H%M%S)"
     grep -Fv "${INCLUDE_LINE}" "${KS_CONF}" > "${KS_CONF}.tmp"
     mv "${KS_CONF}.tmp" "${KS_CONF}"
     echo "Removed include from ${KS_CONF}."
+fi
+
+MOONRAKER_CONF="${CONFIG_DIR}/moonraker.conf"
+MOONRAKER_INC_LINE="[include moonraker_afc_touch.conf]"
+if [[ -f "${MOONRAKER_CONF}" ]] && grep -Fq "${MOONRAKER_INC_LINE}" "${MOONRAKER_CONF}"; then
+    cp "${MOONRAKER_CONF}" "${MOONRAKER_CONF}.bak.$(date +%Y%m%d%H%M%S)"
+    grep -Fv "${MOONRAKER_INC_LINE}" "${MOONRAKER_CONF}" > "${MOONRAKER_CONF}.tmp"
+    mv "${MOONRAKER_CONF}.tmp" "${MOONRAKER_CONF}"
+    echo "Removed include from ${MOONRAKER_CONF}."
 fi
 
 if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files | grep -q "^KlipperScreen.service"; then
