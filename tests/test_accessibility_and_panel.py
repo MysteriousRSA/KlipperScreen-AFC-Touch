@@ -177,12 +177,16 @@ def _install_gtk_stubs():
         def set_policy(self, *_a): pass
         def set_kinetic_scrolling(self, _v): pass
         def set_capture_button_press(self, _v): pass
-        def set_no_show_all(self, _v): pass
+        def set_no_show_all(self, v): self._no_show_all = v
         def set_orientation(self, o): self._orientation = o
         def get_orientation(self): return self._orientation
         def show(self): self._visible = True
         def hide(self): self._visible = False
-        def show_all(self): self._visible = True
+        def show_all(self):
+            if not getattr(self, "_no_show_all", False):
+                self._visible = True
+                for c in self._children:
+                    c.show_all()
         def set_sensitive(self, v): self._sensitive = v
         def set_text(self, t): self._text = t
         def get_text(self): return self._text
@@ -291,6 +295,11 @@ class TestPanelWithGtkStub(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_two_tap_header_unload_and_manual_edit_and_settings(self) -> None:
+        # KlipperScreen calls content.show_all() after activate(); pager must stay hidden for <=4 lanes
+        self.panel.content.show_all()
+        self.assertFalse(self.panel._pager_box._no_show_all is False and self.panel._pager_box._visible)
+        self.assertTrue(getattr(self.panel._pager_box, "_no_show_all", False))
+
         # First tap arms header unload, does not send G-code yet
         self.panel._quick_action_btn.click()
         self.assertEqual(self.sent_gcodes, [])

@@ -1203,9 +1203,11 @@ class Panel(ScreenPanel):
 
     def _apply_conditional_visibility(self) -> None:
         if self._layout.total_pages <= 1:
+            self._pager_box.set_no_show_all(True)
             self._pager_box.hide()
         else:
-            self._pager_box.show()
+            self._pager_box.set_no_show_all(False)
+            self._pager_box.show_all()
 
         if not self._detail_notice.get_text():
             self._detail_notice.hide()
