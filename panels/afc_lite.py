@@ -37,6 +37,7 @@ from ks_includes.afc_lite.afc_data import (  # noqa: E402
     gcode_set_color,
     gcode_set_material,
     gcode_set_runout,
+    gcode_set_weight,
     gcode_unload_tool,
     hex_to_rgb_float,
     is_dark_color,
@@ -45,7 +46,13 @@ from ks_includes.afc_lite.afc_data import (  # noqa: E402
 )
 from ks_includes.afc_lite.css_builder import build_css  # noqa: E402
 from ks_includes.afc_lite.layout_math import LayoutSpec, compute_layout  # noqa: E402
-from ks_includes.afc_lite.presets import COLOR_PRESETS, MATERIAL_PRESETS  # noqa: E402
+from ks_includes.afc_lite.presets import (  # noqa: E402
+    BRAND_PRESETS,
+    COLOR_PRESETS,
+    MATERIAL_DENSITIES,
+    MATERIAL_PRESETS,
+    WEIGHT_PRESETS,
+)
 from ks_includes.afc_lite.settings import (  # noqa: E402
     VALID_ANIMATIONS,
     VALID_TEXT_SCALES,
@@ -56,7 +63,13 @@ from ks_includes.afc_lite.settings import (  # noqa: E402
 )
 from ks_includes.afc_lite.spoolman_data import (  # noqa: E402
     SpoolInfo,
+    build_filament_payload,
+    build_spool_payload,
+    build_vendor_payload,
+    extract_created_id,
     extract_materials,
+    find_matching_filament_id,
+    find_matching_vendor_id,
     gcode_clear_spool_id,
     gcode_set_spool_id,
     map_spools_to_lanes,
@@ -417,12 +430,19 @@ class Panel(ScreenPanel):
         self._dynamic_css_provider: Optional[Gtk.CssProvider] = None
         self._dynamic_css_key: Optional[Tuple[str, int]] = None
 
-        # Spoolman picker state
+        # Spoolman picker & New Spool state
         self._spools: Tuple[SpoolInfo, ...] = ()
         self._spools_loaded: bool = False
         self._spools_loading: bool = False
         self._spools_fetched_at: float = 0.0
         self._spools_error: str = ""
+        self._prev_lane_prep: Dict[str, bool] = {}
+        self._new_brand: str = "Generic"
+        self._new_material: str = "PLA"
+        self._new_color_name: str = "White"
+        self._new_color_hex: str = "#FFFFFF"
+        self._new_weight: int = 1000
+        self._new_spool_syncing: bool = False
 
         # Root container
         self._root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
@@ -439,6 +459,7 @@ class Panel(ScreenPanel):
         self._detail_page = self._build_detail_page()
         self._edit_page = self._build_edit_page()
         self._spoolman_page = self._build_spoolman_page()
+        self._new_spool_page = self._build_new_spool_page()
         self._settings_page = self._build_settings_page()
         self._unavailable_page = self._build_unavailable_page()
 
@@ -446,6 +467,7 @@ class Panel(ScreenPanel):
         self._stack.add_named(self._detail_page, "detail")
         self._stack.add_named(self._edit_page, "edit")
         self._stack.add_named(self._spoolman_page, "spoolman")
+        self._stack.add_named(self._new_spool_page, "new_spool")
         self._stack.add_named(self._settings_page, "settings")
         self._stack.add_named(self._unavailable_page, "unavailable")
 
@@ -750,6 +772,13 @@ class Panel(ScreenPanel):
         self._spool_refresh_btn.connect("clicked", lambda _w: self._fetch_spoolman_spools(force=True))
         top_bar.pack_end(self._spool_refresh_btn, False, False, 0)
 
+        self._spool_new_btn = Gtk.Button(label="+ New")
+        self._spool_new_btn.set_can_focus(False)
+        self._spool_new_btn.get_style_context().add_class("afc-quick-btn")
+        self._spool_new_btn.get_style_context().add_class("color3")
+        self._spool_new_btn.connect("clicked", self._on_open_new_spool_from_picker)
+        top_bar.pack_end(self._spool_new_btn, False, False, 0)
+
         page.pack_start(top_bar, False, False, 0)
 
         self._filter_scroll = Gtk.ScrolledWindow()
@@ -777,6 +806,89 @@ class Panel(ScreenPanel):
         self._spool_scroll.add(self._spool_list_grid)
 
         page.pack_start(self._spool_scroll, True, True, 0)
+        return page
+
+    def _build_new_spool_page(self) -> Gtk.Box:
+        """Keyboard-free new spool creator (Brand, Material, Color, Weight + Spoolman sync)."""
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        page.set_hexpand(True)
+        page.set_vexpand(True)
+        page.get_style_context().add_class("afc-page")
+
+        top_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        top_bar.get_style_context().add_class("afc-header-bar")
+
+        back_btn = Gtk.Button(label="← Back")
+        back_btn.set_can_focus(False)
+        back_btn.get_style_context().add_class("afc-quick-btn")
+        back_btn.connect("clicked", self._on_subpage_back_to_detail)
+        top_bar.pack_start(back_btn, False, False, 0)
+
+        self._new_spool_title = Gtk.Label(label="New Spool")
+        self._new_spool_title.set_xalign(0.0)
+        self._new_spool_title.set_ellipsize(Pango.EllipsizeMode.END)
+        self._new_spool_title.get_style_context().add_class("afc-header-text")
+        top_bar.pack_start(self._new_spool_title, True, True, 0)
+        page.pack_start(top_bar, False, False, 0)
+
+        self._new_spool_notice = Gtk.Label()
+        self._new_spool_notice.set_xalign(0.5)
+        self._new_spool_notice.set_line_wrap(True)
+        self._new_spool_notice.set_no_show_all(True)
+        self._new_spool_notice.get_style_context().add_class("afc-notice-banner")
+        page.pack_start(self._new_spool_notice, False, False, 0)
+
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_hexpand(True)
+        scroll.set_vexpand(True)
+        scroll.set_kinetic_scrolling(True)
+        scroll.set_capture_button_press(True)
+
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        body.set_hexpand(True)
+
+        for attr, title in (
+            ("_new_brand_grid", "Brand"),
+            ("_new_mat_grid", "Material"),
+            ("_new_color_grid", "Color"),
+            ("_new_weight_grid", "Weight"),
+        ):
+            hdr = Gtk.Label(label=title)
+            hdr.set_xalign(0.0)
+            hdr.get_style_context().add_class("afc-section-title")
+            body.pack_start(hdr, False, False, 0)
+
+            grid = Gtk.Grid()
+            grid.set_column_homogeneous(True)
+            grid.set_column_spacing(6)
+            grid.set_row_spacing(6)
+            setattr(self, attr, grid)
+            body.pack_start(grid, False, False, 0)
+
+        scroll.add(body)
+        page.pack_start(scroll, True, True, 0)
+
+        footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        footer.set_homogeneous(True)
+        footer.set_hexpand(True)
+
+        self._new_lane_only_btn = Gtk.Button(label="Save to Lane")
+        self._new_lane_only_btn.set_can_focus(False)
+        self._new_lane_only_btn.get_style_context().add_class("afc-edit-btn")
+        self._new_lane_only_btn.get_style_context().add_class("color1")
+        self._new_lane_only_btn.connect("clicked", self._on_save_new_spool_lane_only)
+        footer.pack_start(self._new_lane_only_btn, True, True, 0)
+
+        self._new_sync_spoolman_btn = Gtk.Button(label="Save & Sync Spoolman")
+        self._new_sync_spoolman_btn.set_can_focus(False)
+        self._new_sync_spoolman_btn.get_style_context().add_class("afc-spool-trigger-btn")
+        self._new_sync_spoolman_btn.get_style_context().add_class("afc-btn-primary")
+        self._new_sync_spoolman_btn.get_style_context().add_class("color3")
+        self._new_sync_spoolman_btn.connect("clicked", self._on_save_new_spool_sync_spoolman)
+        footer.pack_start(self._new_sync_spoolman_btn, True, True, 0)
+
+        page.pack_start(footer, False, False, 0)
         return page
 
     def _build_settings_page(self) -> Gtk.Box:
@@ -857,6 +969,26 @@ class Panel(ScreenPanel):
             self._anim_btns[mode] = btn
         page.pack_start(anim_row, False, False, 0)
 
+        prompt_hdr = Gtk.Label(label="Auto-Prompt on Filament Insert")
+        prompt_hdr.set_xalign(0.0)
+        prompt_hdr.get_style_context().add_class("afc-section-title")
+        page.pack_start(prompt_hdr, False, False, 0)
+
+        prompt_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        prompt_row.set_homogeneous(True)
+        self._prompt_on_btn = Gtk.Button(label="On")
+        self._prompt_on_btn.set_can_focus(False)
+        self._prompt_on_btn.get_style_context().add_class("afc-choice-btn")
+        self._prompt_on_btn.connect("clicked", lambda _w: self._on_set_auto_prompt(True))
+        prompt_row.pack_start(self._prompt_on_btn, True, True, 0)
+
+        self._prompt_off_btn = Gtk.Button(label="Off")
+        self._prompt_off_btn.set_can_focus(False)
+        self._prompt_off_btn.get_style_context().add_class("afc-choice-btn")
+        self._prompt_off_btn.connect("clicked", lambda _w: self._on_set_auto_prompt(False))
+        prompt_row.pack_start(self._prompt_off_btn, True, True, 0)
+        page.pack_start(prompt_row, False, False, 0)
+
         return page
 
     def _build_unavailable_page(self) -> Gtk.Box:
@@ -894,6 +1026,9 @@ class Panel(ScreenPanel):
     def activate(self) -> None:
         self._reset_eject_arm()
         self._reset_header_arm()
+        printer_data = getattr(self._printer, "data", None)
+        initial = parse_afc_state(printer_data)
+        self._prev_lane_prep = {lane.name: lane.prep_sensor for lane in initial.lanes}
         self._sync_from_printer()
 
     def deactivate(self) -> None:
@@ -922,6 +1057,14 @@ class Panel(ScreenPanel):
         was_printing = self._state.is_printing
         printer_data = getattr(self._printer, "data", None)
         self._state = parse_afc_state(printer_data)
+
+        newly_inserted: Optional[LaneInfo] = None
+        for lane in self._state.lanes:
+            prev = self._prev_lane_prep.get(lane.name)
+            if prev is False and lane.prep_sensor is True and newly_inserted is None:
+                newly_inserted = lane
+        self._prev_lane_prep = {lane.name: lane.prep_sensor for lane in self._state.lanes}
+
         if not was_printing and self._state.is_printing:
             self._reset_eject_arm()
             self._reset_header_arm()
@@ -929,6 +1072,20 @@ class Panel(ScreenPanel):
             self._selected_lane = None
             if self._stack.get_visible_child_name() != "overview":
                 self._stack.set_visible_child_name("overview")
+        elif (
+            newly_inserted is not None
+            and self._settings.auto_prompt_insert
+            and not self._state.is_printing
+            and self._stack.get_visible_child_name() in ("overview", "detail")
+        ):
+            self._selected_lane = newly_inserted.name
+            if self._is_spoolman_enabled():
+                self._render()
+                self._on_open_spoolman(self._spool_trigger_btn)
+                return
+            self._render()
+            self._open_new_spool(newly_inserted)
+            return
         self._render()
 
     def _apply_dynamic_css(self, layout: LayoutSpec) -> None:
@@ -979,6 +1136,7 @@ class Panel(ScreenPanel):
             self._detail_page,
             self._edit_page,
             self._spoolman_page,
+            self._new_spool_page,
             self._settings_page,
         ):
             page.set_margin_top(margin)
@@ -1031,6 +1189,8 @@ class Panel(ScreenPanel):
                 self._render_detail(lane)
                 if active_page == "spoolman":
                     self._render_spoolman_view(lane)
+                elif active_page == "new_spool":
+                    self._render_new_spool_view(lane)
                 elif active_page == "edit":
                     self._render_edit_view(lane)
                 else:
@@ -1588,6 +1748,23 @@ class Panel(ScreenPanel):
                 ctx.remove_class("afc-choice-current")
                 ctx.remove_class("active")
 
+        for btn, active in (
+            (self._prompt_on_btn, self._settings.auto_prompt_insert),
+            (self._prompt_off_btn, not self._settings.auto_prompt_insert),
+        ):
+            ctx = btn.get_style_context()
+            if active:
+                ctx.add_class("afc-choice-current")
+                ctx.add_class("active")
+            else:
+                ctx.remove_class("afc-choice-current")
+                ctx.remove_class("active")
+
+    def _on_set_auto_prompt(self, enabled: bool) -> None:
+        self._settings = replace(self._settings, auto_prompt_insert=enabled)
+        save_settings(self._settings)
+        self._render()
+
     # ------------------------------------------------------------------
     # Manual Color & Material Editor (No Spoolman Required)
     # ------------------------------------------------------------------
@@ -1726,6 +1903,259 @@ class Panel(ScreenPanel):
         self._show_edit_feedback(f"Set {lane.display_name} color to {color_label}")
 
     # ------------------------------------------------------------------
+    # New Spool Creator & Spoolman Sync
+    # ------------------------------------------------------------------
+
+    def _on_open_new_spool_from_picker(self, _widget: Gtk.Widget) -> None:
+        if self._state.is_printing or self._selected_lane is None:
+            return
+        lane = self._state.get_lane(self._selected_lane)
+        if lane is not None:
+            self._open_new_spool(lane)
+
+    def _open_new_spool(self, lane: LaneInfo) -> None:
+        self._new_material = lane.material if lane.material in MATERIAL_PRESETS else "PLA"
+        if lane.has_custom_color:
+            match = next(((n, h) for n, h in COLOR_PRESETS if h.upper() == lane.color_hex), None)
+            if match:
+                self._new_color_name, self._new_color_hex = match
+            else:
+                self._new_color_name, self._new_color_hex = (lane.color_name or "Custom"), lane.color_hex
+        self._new_weight = lane.weight_g if lane.weight_g in WEIGHT_PRESETS else 1000
+        self._new_spool_syncing = False
+        self._set_new_spool_notice("", None)
+        self._render_new_spool_view(lane)
+        self._stack.set_visible_child_name("new_spool")
+        self._root.show_all()
+
+    def _set_new_spool_notice(self, text: str, level: Optional[str]) -> None:
+        self._new_spool_notice.set_text(text)
+        ctx = self._new_spool_notice.get_style_context()
+        for cls in ("afc-notice-info", "afc-notice-warn", "afc-notice-error", "afc-notice-ok"):
+            ctx.remove_class(cls)
+        if level:
+            ctx.add_class(f"afc-notice-{level}")
+        if text:
+            self._new_spool_notice.set_no_show_all(False)
+            self._new_spool_notice.show()
+        else:
+            self._new_spool_notice.set_no_show_all(True)
+            self._new_spool_notice.hide()
+
+    def _render_new_spool_view(self, lane: LaneInfo) -> None:
+        self._new_spool_title.set_text(f"New Spool · {lane.display_name}")
+
+        for grid in (self._new_brand_grid, self._new_mat_grid, self._new_color_grid, self._new_weight_grid):
+            for child in grid.get_children():
+                grid.remove(child)
+
+        cols = max(2, min(4, self._layout.edit_columns))
+        for idx, brand in enumerate(BRAND_PRESETS):
+            btn = Gtk.Button(label=brand)
+            btn.set_can_focus(False)
+            btn.set_hexpand(True)
+            btn.get_style_context().add_class("afc-choice-btn")
+            if brand == self._new_brand:
+                btn.get_style_context().add_class("afc-choice-current")
+                btn.get_style_context().add_class("active")
+            btn.connect("clicked", lambda w, b=brand: self._on_new_select_brand(w, b))
+            self._new_brand_grid.attach(btn, idx % cols, idx // cols, 1, 1)
+
+        mat_cols = max(2, min(5, self._layout.edit_columns))
+        for idx, mat in enumerate(MATERIAL_PRESETS):
+            btn = Gtk.Button(label=mat)
+            btn.set_can_focus(False)
+            btn.set_hexpand(True)
+            btn.get_style_context().add_class("afc-choice-btn")
+            if mat == self._new_material:
+                btn.get_style_context().add_class("afc-choice-current")
+                btn.get_style_context().add_class("active")
+            btn.connect("clicked", lambda w, m=mat: self._on_new_select_material(w, m))
+            self._new_mat_grid.attach(btn, idx % mat_cols, idx // mat_cols, 1, 1)
+
+        for idx, (cname, chex) in enumerate(COLOR_PRESETS):
+            btn = Gtk.Button()
+            btn.set_can_focus(False)
+            btn.set_hexpand(True)
+            btn.get_style_context().add_class("afc-choice-btn")
+            if chex.upper() == self._new_color_hex.upper():
+                btn.get_style_context().add_class("afc-choice-current")
+                btn.get_style_context().add_class("active")
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            swatch = _SpoolSwatch(size=20)
+            swatch.set_swatch(chex, dimmed=False, active=False)
+            row.pack_start(swatch, False, False, 0)
+            lbl = Gtk.Label(label=cname)
+            lbl.set_xalign(0.0)
+            lbl.set_ellipsize(Pango.EllipsizeMode.END)
+            lbl.get_style_context().add_class("afc-swatch-name")
+            row.pack_start(lbl, True, True, 0)
+            btn.add(row)
+            btn.connect("clicked", lambda w, c=chex, n=cname: self._on_new_select_color(w, c, n))
+            self._new_color_grid.attach(btn, idx % cols, idx // cols, 1, 1)
+
+        w_cols = max(2, min(4, len(WEIGHT_PRESETS)))
+        for idx, wg in enumerate(WEIGHT_PRESETS):
+            lbl = "1 kg" if wg == 1000 else f"{wg} g"
+            btn = Gtk.Button(label=lbl)
+            btn.set_can_focus(False)
+            btn.set_hexpand(True)
+            btn.get_style_context().add_class("afc-choice-btn")
+            if wg == self._new_weight:
+                btn.get_style_context().add_class("afc-choice-current")
+                btn.get_style_context().add_class("active")
+            btn.connect("clicked", lambda w, val=wg: self._on_new_select_weight(w, val))
+            self._new_weight_grid.attach(btn, idx % w_cols, idx // w_cols, 1, 1)
+
+        spoolman_ok = self._is_spoolman_enabled()
+        self._new_lane_only_btn.set_sensitive(not self._state.is_printing and not self._new_spool_syncing)
+        self._new_sync_spoolman_btn.set_sensitive(not self._state.is_printing and not self._new_spool_syncing)
+        if spoolman_ok:
+            self._new_sync_spoolman_btn.set_no_show_all(False)
+            self._new_sync_spoolman_btn.show()
+        else:
+            self._new_sync_spoolman_btn.set_no_show_all(True)
+            self._new_sync_spoolman_btn.hide()
+
+    def _on_new_select_brand(self, widget: Gtk.Widget, brand: str) -> None:
+        self._new_brand = brand
+        self._highlight_edit_choice(self._new_brand_grid, widget)
+
+    def _on_new_select_material(self, widget: Gtk.Widget, material: str) -> None:
+        self._new_material = material
+        self._highlight_edit_choice(self._new_mat_grid, widget)
+
+    def _on_new_select_color(self, widget: Gtk.Widget, color_hex: str, color_name_val: str) -> None:
+        self._new_color_hex = color_hex
+        self._new_color_name = color_name_val
+        self._highlight_edit_choice(self._new_color_grid, widget)
+
+    def _on_new_select_weight(self, widget: Gtk.Widget, weight_g: int) -> None:
+        self._new_weight = weight_g
+        self._highlight_edit_choice(self._new_weight_grid, widget)
+
+    def _apply_new_spool_to_lane_gcodes(self, widget: Gtk.Widget, lane_name: str) -> None:
+        self._send_gcode(widget, gcode_set_material(lane_name, self._new_material))
+        self._send_gcode(widget, gcode_set_color(lane_name, self._new_color_hex))
+        self._send_gcode(widget, gcode_set_weight(lane_name, self._new_weight))
+
+    def _on_save_new_spool_lane_only(self, widget: Gtk.Widget) -> None:
+        if self._state.is_printing or self._selected_lane is None or self._new_spool_syncing:
+            return
+        lane = self._state.get_lane(self._selected_lane)
+        if lane is None:
+            return
+        self._apply_new_spool_to_lane_gcodes(widget, lane.name)
+        self._stack.set_visible_child_name("detail")
+        self._show_temporary_feedback(
+            f"Saved {self._new_material} ({self._new_color_name}) to {lane.display_name}"
+        )
+
+    def _on_save_new_spool_sync_spoolman(self, widget: Gtk.Widget) -> None:
+        if self._state.is_printing or self._selected_lane is None or self._new_spool_syncing:
+            return
+        lane = self._state.get_lane(self._selected_lane)
+        if lane is None:
+            return
+
+        self._new_spool_syncing = True
+        self._set_new_spool_notice("Creating & syncing spool to Spoolman...", "info")
+        self._new_lane_only_btn.set_sensitive(False)
+        self._new_sync_spoolman_btn.set_sensitive(False)
+
+        params = (
+            lane.name,
+            lane.display_name,
+            self._new_brand,
+            self._new_material,
+            self._new_color_name,
+            self._new_color_hex,
+            self._new_weight,
+        )
+        threading.Thread(
+            target=self._spoolman_create_worker,
+            args=(widget, params),
+            daemon=True,
+        ).start()
+
+    def _spoolman_proxy_call(self, method: str, path: str, body: Optional[Dict[str, Any]] = None) -> Any:
+        apiclient = getattr(self._screen, "apiclient", None)
+        if apiclient is None:
+            raise RuntimeError("Moonraker apiclient unavailable")
+        payload_body: Dict[str, Any] = {"request_method": method, "path": path}
+        if body is not None:
+            payload_body["body"] = body
+        if hasattr(apiclient, "post_request"):
+            res = apiclient.post_request("server/spoolman/proxy", json=payload_body)
+        elif hasattr(apiclient, "send_request"):
+            res = apiclient.send_request("server/spoolman/proxy", payload=payload_body)
+        else:
+            raise RuntimeError("Moonraker apiclient unavailable")
+        if res is False or res is None:
+            raise RuntimeError(f"Spoolman {method} {path} returned no data")
+        return res
+
+    def _spoolman_create_worker(self, widget: Gtk.Widget, params: Tuple[Any, ...]) -> None:
+        lane_name, lane_display, brand, material, cname, chex, weight_g = params
+        try:
+            vendors = self._spoolman_proxy_call("GET", "/v1/vendor")
+            vendor_id = find_matching_vendor_id(vendors, brand)
+            if vendor_id is None:
+                created_v = self._spoolman_proxy_call("POST", "/v1/vendor", build_vendor_payload(brand))
+                vendor_id = extract_created_id(created_v)
+
+            filaments = self._spoolman_proxy_call("GET", "/v1/filament")
+            filament_id = find_matching_filament_id(filaments, vendor_id, material, chex)
+            if filament_id is None:
+                density = MATERIAL_DENSITIES.get(material, 1.24)
+                f_payload = build_filament_payload(brand, vendor_id, material, cname, chex, weight_g, density)
+                created_f = self._spoolman_proxy_call("POST", "/v1/filament", f_payload)
+                filament_id = extract_created_id(created_f)
+            if filament_id is None:
+                raise RuntimeError("Failed to resolve Spoolman filament ID")
+
+            created_s = self._spoolman_proxy_call("POST", "/v1/spool", build_spool_payload(filament_id, weight_g))
+            spool_id = extract_created_id(created_s)
+            if spool_id is None:
+                raise RuntimeError("Failed to create Spoolman spool")
+
+            GLib.idle_add(self._on_spoolman_create_done, widget, lane_name, lane_display, spool_id, "")
+        except Exception as exc:
+            logging.warning("AFC Touch Spoolman create failed: %s", exc)
+            GLib.idle_add(
+                self._on_spoolman_create_done,
+                widget,
+                lane_name,
+                lane_display,
+                None,
+                "Could not sync to Spoolman. Saved to lane instead?",
+            )
+
+    def _on_spoolman_create_done(
+        self,
+        widget: Gtk.Widget,
+        lane_name: str,
+        lane_display: str,
+        spool_id: Optional[int],
+        error: str,
+    ) -> bool:
+        self._new_spool_syncing = False
+        self._new_lane_only_btn.set_sensitive(not self._state.is_printing)
+        self._new_sync_spoolman_btn.set_sensitive(not self._state.is_printing)
+
+        if error or spool_id is None:
+            self._set_new_spool_notice(error or "Spoolman sync failed.", "error")
+            return False
+
+        self._settings = push_recent_spool(self._settings, spool_id)
+        save_settings(self._settings)
+        self._send_gcode(widget, gcode_set_spool_id(lane_name, spool_id))
+        self._spools_loaded = False
+        self._stack.set_visible_child_name("detail")
+        self._show_temporary_feedback(f"Created & synced #{spool_id} to {lane_display}")
+        return False
+
+    # ------------------------------------------------------------------
     # Spoolman Integration
     # ------------------------------------------------------------------
 
@@ -1853,6 +2283,7 @@ class Panel(ScreenPanel):
             not self._state.is_printing and lane.spool_id is not None
         )
         self._spool_refresh_btn.set_sensitive(not self._spools_loading)
+        self._spool_new_btn.set_sensitive(not self._state.is_printing)
 
         for child in self._filter_box.get_children():
             self._filter_box.remove(child)

@@ -824,7 +824,9 @@ const FONT_ROLES = {
   empty_sub:    [".afc-empty-subtitle",              [14, 14, 15, 15, 16]],
 };
 
-const MATERIAL_PRESETS = ["PLA", "PLA+", "PETG", "ABS", "ASA", "TPU", "PA", "PC", "HIPS", "PVA"];
+const BRAND_PRESETS = ["Generic", "Bambu", "Polymaker", "Prusament", "eSUN", "Overture", "Sunlu", "Creality", "Elegoo", "Hatchbox", "Eryone", "3DXTech"];
+const MATERIAL_PRESETS = ["PLA", "PLA+", "PETG", "PETG-CF", "ABS", "ASA", "TPU", "PA", "PC", "HIPS", "PVA"];
+const WEIGHT_PRESETS = [1000, 750, 500, 250];
 const COLOR_PRESETS = [
   ["White", "#FFFFFF"], ["Black", "#1A1A1A"], ["Gray", "#808080"], ["Silver", "#C0C0C0"],
   ["Red", "#E53935"], ["Orange", "#FB8C00"], ["Yellow", "#FDD835"], ["Green", "#43A047"],
@@ -996,7 +998,12 @@ const sim = {
   lanes: makeSampleLanes(4),
   currentPage: 0,
   selectedLane: null,
-  subpage: "overview", // overview | detail | edit | spoolman | settings
+  subpage: "overview", // overview | detail | edit | spoolman | new_spool | settings
+  newBrand: "Generic",
+  newMaterial: "PLA",
+  newColorName: "White",
+  newColorHex: "#FFFFFF",
+  newWeight: 1000,
   spoolFilter: "ALL",
   recentSpools: [1, 2],
   ejectArmed: false,
@@ -1354,6 +1361,86 @@ function render() {
     return;
   }
 
+  // New Spool Creator View
+  if (sim.selectedLane && sim.subpage === "new_spool") {
+    const lane = sim.lanes.find(l => l.name === sim.selectedLane);
+    if (!lane) { sim.selectedLane = null; sim.subpage = "overview"; render(); return; }
+
+    const cols = Math.max(2, Math.min(4, layout.editColumns));
+    const matCols = Math.max(2, Math.min(5, layout.editColumns));
+    const wCols = Math.max(2, Math.min(4, WEIGHT_PRESETS.length));
+
+    root.innerHTML = `
+      <div class="afc-page" style="padding:${layout.outerMargin}px; gap:${layout.cardSpacing}px;">
+        <div class="afc-header-bar">
+          <button class="afc-quick-btn" id="newSpoolBackBtn">← Back</button>
+          <div class="afc-header-text" style="flex:1 1 auto;">New Spool · ${lane.display}</div>
+        </div>
+        <div class="afc-spool-scroll">
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <div class="afc-section-title">Brand</div>
+            <div class="afc-choice-grid" style="grid-template-columns:repeat(${cols}, minmax(0, 1fr));">
+              ${BRAND_PRESETS.map(b => `
+                <button class="afc-choice-btn ${sim.newBrand === b ? "afc-choice-current" : ""}" data-new-brand="${b}">${b}</button>
+              `).join("")}
+            </div>
+            <div class="afc-section-title">Material</div>
+            <div class="afc-choice-grid" style="grid-template-columns:repeat(${matCols}, minmax(0, 1fr));">
+              ${MATERIAL_PRESETS.map(m => `
+                <button class="afc-choice-btn ${sim.newMaterial === m ? "afc-choice-current" : ""}" data-new-mat="${m}">${m}</button>
+              `).join("")}
+            </div>
+            <div class="afc-section-title">Color</div>
+            <div class="afc-choice-grid" style="grid-template-columns:repeat(${cols}, minmax(0, 1fr));">
+              ${COLOR_PRESETS.map(([name, hex]) => `
+                <button class="afc-choice-btn afc-color-btn ${sim.newColorHex.toUpperCase() === hex ? "afc-choice-current" : ""}" data-new-color="${hex}" data-new-cname="${name}">
+                  <span class="afc-spool-swatch" style="width:20px;height:20px;background:${hex};${swatchBorderStyle(hex, false, false)}"><span class="spool-hub"></span></span>
+                  <span class="afc-swatch-name">${name}</span>
+                </button>
+              `).join("")}
+            </div>
+            <div class="afc-section-title">Weight</div>
+            <div class="afc-choice-grid" style="grid-template-columns:repeat(${wCols}, minmax(0, 1fr));">
+              ${WEIGHT_PRESETS.map(w => `
+                <button class="afc-choice-btn ${sim.newWeight === w ? "afc-choice-current" : ""}" data-new-weight="${w}">${w === 1000 ? "1 kg" : w + " g"}</button>
+              `).join("")}
+            </div>
+          </div>
+        </div>
+        <div class="afc-detail-footer">
+          <button class="afc-edit-btn" id="saveLaneOnlyBtn">Save to Lane</button>
+          <button class="afc-spool-trigger-btn afc-btn-primary" id="saveSyncSpoolmanBtn">Save &amp; Sync Spoolman</button>
+        </div>
+      </div>`;
+
+    document.getElementById("newSpoolBackBtn").onclick = () => { sim.subpage = "detail"; render(); };
+    root.querySelectorAll("[data-new-brand]").forEach(b => { b.onclick = () => { sim.newBrand = b.dataset.newBrand; render(); }; });
+    root.querySelectorAll("[data-new-mat]").forEach(b => { b.onclick = () => { sim.newMaterial = b.dataset.newMat; render(); }; });
+    root.querySelectorAll("[data-new-color]").forEach(b => { b.onclick = () => { sim.newColorHex = b.dataset.newColor; sim.newColorName = b.dataset.newCname; render(); }; });
+    root.querySelectorAll("[data-new-weight]").forEach(b => { b.onclick = () => { sim.newWeight = parseInt(b.dataset.newWeight, 10); render(); }; });
+
+    document.getElementById("saveLaneOnlyBtn").onclick = () => {
+      lane.material = sim.newMaterial;
+      lane.color = sim.newColorHex;
+      lane.weight = sim.newWeight;
+      if (lane.status === "empty") lane.status = "ready";
+      logGcode(`SET_MATERIAL LANE=${lane.name} MATERIAL=${sim.newMaterial}`, "New spool");
+      logGcode(`SET_COLOR LANE=${lane.name} COLOR=${sim.newColorHex.slice(1)}`, sim.newColorName);
+      logGcode(`SET_WEIGHT LANE=${lane.name} WEIGHT=${sim.newWeight}`, "New spool");
+      sim.subpage = "detail";
+      showFeedback(`Saved ${sim.newMaterial} (${sim.newColorName}) to ${lane.display}`);
+      render();
+    };
+    document.getElementById("saveSyncSpoolmanBtn").onclick = () => {
+      const nextId = Math.max(...SAMPLE_SPOOLS.map(s => s.id)) + 1;
+      const sp = { id: nextId, name: `${sim.newBrand} ${sim.newMaterial} ${sim.newColorName}`, vendor: sim.newBrand, material: sim.newMaterial, color: sim.newColorHex, weight: sim.newWeight };
+      SAMPLE_SPOOLS.push(sp);
+      logGcode("POST /server/spoolman/proxy", `POST /v1/spool (${sp.name})`);
+      simulateAssignSpool(lane, sp);
+    };
+    return;
+  }
+
   // Spoolman Picker View
   if (sim.selectedLane && sim.subpage === "spoolman") {
     const lane = sim.lanes.find(l => l.name === sim.selectedLane);
@@ -1406,6 +1493,7 @@ function render() {
         <div class="afc-header-bar">
           <button class="afc-quick-btn" id="spoolBackBtn">← Back</button>
           <div class="afc-header-text" style="flex:1 1 auto;">Spools · ${lane.display}</div>
+          <button class="afc-quick-btn" style="border-bottom:3px solid var(--ks-c3);" id="spoolNewBtn">+ New</button>
           <button class="afc-pager-btn" id="spoolRefreshBtn" title="Refresh Spoolman">↻</button>
           <button class="afc-quick-btn afc-quick-warn" id="spoolClearBtn" ${(!lane.spoolId || sim.isPrinting) ? "disabled" : ""}>Clear</button>
         </div>
@@ -1418,6 +1506,12 @@ function render() {
       </div>`;
 
     document.getElementById("spoolBackBtn").onclick = () => { sim.subpage = "detail"; render(); };
+    document.getElementById("spoolNewBtn").onclick = () => {
+      sim.newMaterial = lane.material || "PLA";
+      sim.newWeight = lane.weight || 1000;
+      sim.subpage = "new_spool";
+      render();
+    };
     document.getElementById("spoolRefreshBtn").onclick = () => {
       logGcode("POST /server/spoolman/proxy", "GET /v1/spool?archived=false");
       render();
@@ -1752,7 +1846,7 @@ document.querySelectorAll("#scenarioControls .chip-btn").forEach(btn => {
 });
 
 document.getElementById("ksBackBtn").onclick = () => {
-  if (sim.subpage === "edit" || sim.subpage === "spoolman") {
+  if (sim.subpage === "edit" || sim.subpage === "spoolman" || sim.subpage === "new_spool") {
     sim.subpage = "detail"; render();
   } else if (sim.subpage === "detail" || sim.subpage === "settings") {
     sim.selectedLane = null; sim.subpage = "overview"; clearEjectArm(); clearFeedback(); render();

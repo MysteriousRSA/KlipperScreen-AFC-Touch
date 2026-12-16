@@ -209,3 +209,92 @@ def gcode_clear_spool_id(lane_name: str) -> str:
     """Build AFC G-code to unlink/clear the Spoolman spool from a lane."""
     safe_lane = _validate_lane_name(lane_name)
     return f"SET_SPOOL_ID LANE={safe_lane} SPOOL_ID=0"
+
+
+def _unwrap_proxy_list(payload: Any) -> List[Dict[str, Any]]:
+    items: Any = payload
+    if isinstance(payload, dict):
+        items = payload.get("result", payload.get("items", []))
+    if not isinstance(items, list):
+        return []
+    return [entry for entry in items if isinstance(entry, dict)]
+
+
+def extract_created_id(payload: Any) -> Optional[int]:
+    """Extract numeric id from a Spoolman POST response (raw or Moonraker-wrapped)."""
+    obj = payload.get("result", payload) if isinstance(payload, dict) else payload
+    if isinstance(obj, dict):
+        return _clean_optional_int(obj.get("id"))
+    return None
+
+
+def find_matching_vendor_id(payload: Any, brand_name: str) -> Optional[int]:
+    """Find an existing Spoolman vendor id by case-insensitive name."""
+    target = brand_name.strip().lower()
+    if not target:
+        return None
+    for entry in _unwrap_proxy_list(payload):
+        if _clean_optional_str(entry.get("name")).lower() == target:
+            return _clean_optional_int(entry.get("id"))
+    return None
+
+
+def find_matching_filament_id(
+    payload: Any,
+    vendor_id: Optional[int],
+    material: str,
+    color_hex: str,
+) -> Optional[int]:
+    """Find an existing Spoolman filament matching vendor, material, and color."""
+    target_mat = material.strip().upper()
+    target_hex, ok = normalize_hex_color(color_hex)
+    if not ok or not target_mat:
+        return None
+    for entry in _unwrap_proxy_list(payload):
+        v_obj = entry.get("vendor")
+        v_id = _clean_optional_int(v_obj.get("id")) if isinstance(v_obj, dict) else _clean_optional_int(entry.get("vendor_id"))
+        if vendor_id is not None and v_id != vendor_id:
+            continue
+        mat = _clean_optional_str(entry.get("material")).upper()
+        hex_val, hex_ok = normalize_hex_color(entry.get("color_hex"))
+        if mat == target_mat and hex_ok and hex_val == target_hex:
+            return _clean_optional_int(entry.get("id"))
+    return None
+
+
+def build_vendor_payload(brand_name: str) -> Dict[str, Any]:
+    return {"name": brand_name.strip() or "Generic"}
+
+
+def build_filament_payload(
+    brand_name: str,
+    vendor_id: Optional[int],
+    material: str,
+    color_label: str,
+    color_hex: str,
+    weight_g: int,
+    density: float = 1.24,
+) -> Dict[str, Any]:
+    norm_hex, _ = normalize_hex_color(color_hex)
+    mat = material.strip().upper() or "PLA"
+    label = color_label.strip() or norm_hex
+    payload: Dict[str, Any] = {
+        "name": f"{brand_name.strip()} {mat} {label}".strip(),
+        "material": mat,
+        "color_hex": norm_hex[1:],
+        "weight": max(1, int(weight_g)),
+        "density": float(density),
+        "diameter": 1.75,
+    }
+    if vendor_id is not None:
+        payload["vendor_id"] = vendor_id
+    return payload
+
+
+def build_spool_payload(filament_id: int, weight_g: int) -> Dict[str, Any]:
+    w = max(0, int(weight_g))
+    return {
+        "filament_id": int(filament_id),
+        "initial_weight": w,
+        "remaining_weight": w,
+    }

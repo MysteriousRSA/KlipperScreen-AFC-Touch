@@ -14,6 +14,7 @@ from ks_includes.afc_lite.afc_data import (
     gcode_set_color,
     gcode_set_material,
     gcode_set_runout,
+    gcode_set_weight,
     parse_afc_state,
 )
 from ks_includes.afc_lite.css_builder import (
@@ -38,7 +39,16 @@ from ks_includes.afc_lite.settings import (
     push_recent_spool,
     save_settings,
 )
-from ks_includes.afc_lite.spoolman_data import SpoolInfo, select_spools
+from ks_includes.afc_lite.spoolman_data import (
+    SpoolInfo,
+    build_filament_payload,
+    build_spool_payload,
+    build_vendor_payload,
+    extract_created_id,
+    find_matching_filament_id,
+    find_matching_vendor_id,
+    select_spools,
+)
 
 
 class TestAccessibilityAndData(unittest.TestCase):
@@ -136,8 +146,25 @@ class TestAccessibilityAndData(unittest.TestCase):
         self.assertEqual(gcode_preheat(260), "M104 S260")
         self.assertEqual(gcode_set_runout("lane1", "lane2"), "SET_RUNOUT LANE=lane1 RUNOUT=lane2")
         self.assertEqual(gcode_set_runout("lane1", None), "SET_RUNOUT LANE=lane1 RUNOUT=NONE")
+        self.assertEqual(gcode_set_weight("lane1", 850), "SET_WEIGHT LANE=lane1 WEIGHT=850")
         with self.assertRaises(ValueError):
             gcode_set_runout("lane1", "lane1")
+
+    def test_spoolman_creation_payloads_and_matchers(self) -> None:
+        vendors = {"result": [{"id": 4, "name": "Polymaker"}]}
+        self.assertEqual(find_matching_vendor_id(vendors, "polymaker"), 4)
+        self.assertIsNone(find_matching_vendor_id(vendors, "Bambu"))
+        self.assertEqual(build_vendor_payload("Bambu"), {"name": "Bambu"})
+
+        filaments = {"result": [{"id": 9, "vendor": {"id": 4}, "material": "ASA", "color_hex": "1A1A1A"}]}
+        self.assertEqual(find_matching_filament_id(filaments, 4, "ASA", "#1A1A1A"), 9)
+        self.assertIsNone(find_matching_filament_id(filaments, 4, "PLA", "#1A1A1A"))
+
+        fp = build_filament_payload("Polymaker", 4, "PETG", "Orange", "#FB8C00", 1000, 1.27)
+        self.assertEqual(fp["name"], "Polymaker PETG Orange")
+        self.assertEqual(fp["color_hex"], "FB8C00")
+        self.assertEqual(build_spool_payload(9, 750), {"filament_id": 9, "initial_weight": 750, "remaining_weight": 750})
+        self.assertEqual(extract_created_id({"result": {"id": 42}}), 42)
 
     def test_layout_scaling_reduces_density(self) -> None:
         base = compute_layout(800, 480, 8, text_scale=100)
@@ -379,6 +406,33 @@ class TestPanelWithGtkStub(unittest.TestCase):
         self.assertEqual(self.panel._stack.get_visible_child_name(), "settings")
         self.panel.deactivate()
         self.assertEqual(self.panel._stack.get_visible_child_name(), "overview")
+
+    def test_auto_prompt_on_insert_and_new_spool_lane_save(self) -> None:
+        # Start with lane2 unloaded (prep=False) and reset print_stats
+        self.panel._printer.data["print_stats"] = {"state": "standby"}
+        self.panel._printer.data["AFC_stepper lane2"]["prep"] = False
+        self.panel._printer.data["AFC_stepper lane2"]["tool_loaded"] = False
+        self.panel.process_update("notify_status_update", {"AFC_stepper lane2": {"prep": False}})
+        self.assertEqual(self.panel._stack.get_visible_child_name(), "overview")
+
+        # Insert filament into lane2 -> auto-opens Spoolman picker
+        self.panel._printer.data["AFC_stepper lane2"]["prep"] = True
+        self.panel.process_update("notify_status_update", {"AFC_stepper lane2": {"prep": True}})
+        self.assertEqual(self.panel._selected_lane, "lane2")
+        self.assertEqual(self.panel._stack.get_visible_child_name(), "spoolman")
+
+        # Open New Spool creator and save to lane
+        self.panel._on_open_new_spool_from_picker(self.panel._spool_new_btn)
+        self.assertEqual(self.panel._stack.get_visible_child_name(), "new_spool")
+        self.panel._new_material = "PETG-CF"
+        self.panel._new_color_hex = "#1A1A1A"
+        self.panel._new_color_name = "Black"
+        self.panel._new_weight = 750
+        self.panel._on_save_new_spool_lane_only(self.panel._new_lane_only_btn)
+        self.assertIn("SET_MATERIAL LANE=lane2 MATERIAL=PETG-CF", self.sent_gcodes)
+        self.assertIn("SET_COLOR LANE=lane2 COLOR=1A1A1A", self.sent_gcodes)
+        self.assertIn("SET_WEIGHT LANE=lane2 WEIGHT=750", self.sent_gcodes)
+        self.assertEqual(self.panel._stack.get_visible_child_name(), "detail")
 
 
 if __name__ == "__main__":

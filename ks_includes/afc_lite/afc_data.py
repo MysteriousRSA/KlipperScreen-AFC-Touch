@@ -615,3 +615,10 @@ def gcode_set_runout(lane_name: str, backup_lane: Optional[str]) -> str:
     if safe_backup == safe_lane:
         raise ValueError("Backup lane cannot be the same as target lane")
     return f"SET_RUNOUT LANE={safe_lane} RUNOUT={safe_backup}"
+
+
+def gcode_set_weight(lane_name: str, weight_g: int) -> str:
+    """Build AFC G-code to set remaining spool weight (grams) on a lane."""
+    safe_lane = _validate_lane_name(lane_name)
+    safe_w = max(0, min(10000, int(weight_g)))
+    return f"SET_WEIGHT LANE={safe_lane} WEIGHT={safe_w}"

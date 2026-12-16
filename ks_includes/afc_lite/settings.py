@@ -22,6 +22,7 @@ class UiSettings:
     text_scale: int = 100
     high_contrast: bool = False
     animations: str = "off"
+    auto_prompt_insert: bool = True
     last_page: int = 0
     spool_filter: str = "ALL"
     recent_spools: Tuple[int, ...] = ()
@@ -63,6 +64,7 @@ def sanitize_settings(raw: Any) -> UiSettings:
         text_scale=scale,
         high_contrast=raw.get("high_contrast") is True,
         animations=anim,
+        auto_prompt_insert=raw.get("auto_prompt_insert") is not False,
         last_page=page,
         spool_filter=flt,
         recent_spools=tuple(recent[:MAX_RECENT_SPOOLS]),
@@ -88,6 +90,7 @@ def save_settings(settings: UiSettings, path: Optional[str] = None) -> bool:
         "text_scale": settings.text_scale,
         "high_contrast": settings.high_contrast,
         "animations": settings.animations,
+        "auto_prompt_insert": settings.auto_prompt_insert,
         "last_page": settings.last_page,
         "spool_filter": settings.spool_filter,
         "recent_spools": list(settings.recent_spools),

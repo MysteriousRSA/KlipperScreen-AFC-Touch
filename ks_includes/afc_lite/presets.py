@@ -1,12 +1,43 @@
-"""Fixed material and color presets for keyboard-free filament editing."""
+"""Fixed filament presets for keyboard-free editing and Spoolman creation."""
 
 from __future__ import annotations
 
-from typing import Tuple
+from typing import Dict, Tuple
+
+BRAND_PRESETS: Tuple[str, ...] = (
+    "Generic",
+    "Bambu",
+    "Polymaker",
+    "Prusament",
+    "eSUN",
+    "Overture",
+    "Sunlu",
+    "Creality",
+    "Elegoo",
+    "Hatchbox",
+    "Eryone",
+    "3DXTech",
+)
 
 MATERIAL_PRESETS: Tuple[str, ...] = (
-    "PLA", "PLA+", "PETG", "ABS", "ASA", "TPU", "PA", "PC", "HIPS", "PVA",
+    "PLA", "PLA+", "PETG", "PETG-CF", "ABS", "ASA", "TPU", "PA", "PC", "HIPS", "PVA",
 )
+
+MATERIAL_DENSITIES: Dict[str, float] = {
+    "PLA": 1.24,
+    "PLA+": 1.24,
+    "PETG": 1.27,
+    "PETG-CF": 1.23,
+    "ABS": 1.04,
+    "ASA": 1.07,
+    "TPU": 1.21,
+    "PA": 1.14,
+    "PC": 1.20,
+    "HIPS": 1.04,
+    "PVA": 1.19,
+}
+
+WEIGHT_PRESETS: Tuple[int, ...] = (1000, 750, 500, 250)
 
 # (display name, hex). Names are shown next to swatches so color is never
 # communicated by color alone.
