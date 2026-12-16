@@ -164,6 +164,29 @@ def filter_spools(
     return tuple(s for s in spools if s.material == target)
 
 
+def select_spools(
+    spools: Iterable[SpoolInfo],
+    selection: Optional[str] = None,
+    recent_ids: Iterable[int] = (),
+    lane_material: str = "",
+) -> Tuple[SpoolInfo, ...]:
+    """Pick and order spools for the picker.
+
+    selection: None/'ALL', 'RECENT' (most recently used first), or a material.
+    Spools matching the lane's current material sort first.
+    """
+    pool = tuple(spools)
+    if selection and selection.upper() == "RECENT":
+        by_id = {s.spool_id: s for s in pool}
+        return tuple(by_id[i] for i in recent_ids if i in by_id)
+
+    filtered = filter_spools(pool, selection)
+    target = (lane_material or "").strip().upper()
+    return tuple(
+        sorted(filtered, key=lambda s: (0 if target and s.material == target else 1, s.spool_id))
+    )
+
+
 def map_spools_to_lanes(lanes: Iterable[LaneInfo]) -> Dict[int, LaneInfo]:
     """Map Spoolman spool_id -> currently assigned LaneInfo."""
     mapping: Dict[int, LaneInfo] = {}

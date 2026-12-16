@@ -6,6 +6,7 @@ and reused cleanly by the KlipperScreen GTK3 panel.
 
 from __future__ import annotations
 
+import colorsys
 import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
@@ -26,6 +27,19 @@ STATUS_LABELS: Dict[str, str] = {
     STATUS_ERROR: "Error",
     STATUS_BUSY: "Busy",
 }
+
+# Shape/icon per status so state never relies on color alone.
+STATUS_ICONS: Dict[str, str] = {
+    STATUS_LOADED: "✓",
+    STATUS_READY: "●",
+    STATUS_EMPTY: "–",
+    STATUS_ERROR: "⚠",
+    STATUS_BUSY: "…",
+}
+
+_IDLE_STATES = {"", "idle", "none", "ready", "error"}
+
+_SAFE_MATERIAL_RE = re.compile(r"^[A-Za-z0-9_.+\-]{1,16}$")
 
 _HEX_RE = re.compile(r"^#?([0-9a-fA-F]{6})([0-9a-fA-F]{2})?$")
 _SAFE_TOKEN_RE = re.compile(r"^[A-Za-z0-9_.\-]+$")
@@ -146,10 +160,23 @@ class LaneInfo:
     load_sensor: bool = False
     is_active: bool = False
     raw_status: str = ""
+    is_next: bool = False
 
     @property
     def status_label(self) -> str:
         return STATUS_LABELS.get(self.status, "Ready")
+
+    @property
+    def badge_text(self) -> str:
+        """Badge text with a leading shape icon; 'NEXT' marks the upcoming lane."""
+        if self.is_next and self.status == STATUS_READY:
+            return "→ NEXT"
+        icon = STATUS_ICONS.get(self.status, "")
+        return f"{icon} {self.status_label.upper()}".strip()
+
+    @property
+    def color_name(self) -> str:
+        return color_name(self.color_hex) if self.has_custom_color else ""
 
     @property
     def material_display(self) -> str:
@@ -182,6 +209,13 @@ class AFCState:
     is_paused: bool = False
     lanes: Tuple[LaneInfo, ...] = field(default_factory=tuple)
     units: Tuple[str, ...] = field(default_factory=tuple)
+    current_state: str = ""
+
+    @property
+    def busy_stage(self) -> str:
+        """Current AFC activity (e.g. 'Loading'), or '' when idle/errored."""
+        state = self.current_state.strip()
+        return "" if state.lower() in _IDLE_STATES else state
 
     @property
     def active_lane(self) -> Optional[LaneInfo]:
@@ -393,6 +427,7 @@ def parse_afc_state(printer_data: Optional[Dict[str, Any]]) -> AFCState:
                 load_sensor=_to_bool(data.get("load")),
                 is_active=is_active,
                 raw_status=_clean_optional_str(data.get("status")),
+                is_next=bool(next_lane and lane_name == next_lane and not is_active),
             )
         )
 
@@ -407,6 +442,7 @@ def parse_afc_state(printer_data: Optional[Dict[str, Any]]) -> AFCState:
         is_paused=is_paused,
         lanes=tuple(lanes),
         units=tuple(unit_order),
+        current_state=current_state,
     )
 
 
@@ -442,3 +478,73 @@ def gcode_prep() -> str:
 def gcode_reset() -> str:
     """Build AFC G-code to clear/reset an AFC error state."""
     return "AFC_RESET"
+
+
+def blend_hex(fg_hex: str, bg_hex: str, alpha: float) -> str:
+    """Composite fg over bg at the given alpha; returns '#RRGGBB'."""
+    fr, fg, fb = hex_to_rgb_float(fg_hex)
+    br, bg, bb = hex_to_rgb_float(bg_hex)
+    mixed = [alpha * f + (1.0 - alpha) * b for f, b in ((fr, br), (fg, bg), (fb, bb))]
+    return "#{:02X}{:02X}{:02X}".format(*[int(round(c * 255)) for c in mixed])
+
+
+def contrast_ratio(hex_a: str, hex_b: str) -> float:
+    """WCAG 2.x contrast ratio between two colors (1.0 to 21.0)."""
+    la = relative_luminance(hex_a)
+    lb = relative_luminance(hex_b)
+    lighter, darker = max(la, lb), min(la, lb)
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+def color_name(hex_color: str) -> str:
+    """Plain-language color name so color is never conveyed by swatch alone."""
+    r, g, b = hex_to_rgb_float(hex_color)
+    h, s, v = colorsys.rgb_to_hsv(r, g, b)
+    hue = h * 360.0
+
+    if v < 0.18:
+        return "Black"
+    if s < 0.15:
+        if v > 0.92:
+            return "White"
+        if v > 0.65:
+            return "Light Gray"
+        if v > 0.35:
+            return "Gray"
+        return "Dark Gray"
+
+    if hue < 15 or hue >= 345:
+        return "Pink" if (s < 0.5 and v > 0.8) else "Red"
+    if hue < 45:
+        return "Brown" if v < 0.6 else "Orange"
+    if hue < 70:
+        return "Olive" if v < 0.5 else "Yellow"
+    if hue < 160:
+        return "Green"
+    if hue < 190:
+        return "Teal"
+    if hue < 215:
+        return "Sky Blue"
+    if hue < 255:
+        return "Blue"
+    if hue < 300:
+        return "Purple"
+    return "Pink"
+
+
+def gcode_set_color(lane_name: str, color_hex: str) -> str:
+    """Build AFC G-code to set a lane's filament color (no Spoolman needed)."""
+    safe_lane = _validate_lane_name(lane_name)
+    normalized, ok = normalize_hex_color(color_hex)
+    if not ok:
+        raise ValueError(f"Invalid color: {color_hex!r}")
+    return f"SET_COLOR LANE={safe_lane} COLOR={normalized[1:]}"
+
+
+def gcode_set_material(lane_name: str, material: str) -> str:
+    """Build AFC G-code to set a lane's filament material (no Spoolman needed)."""
+    safe_lane = _validate_lane_name(lane_name)
+    cleaned = str(material).strip()
+    if not _SAFE_MATERIAL_RE.match(cleaned):
+        raise ValueError(f"Invalid material: {material!r}")
+    return f"SET_MATERIAL LANE={safe_lane} MATERIAL={cleaned.upper()}"

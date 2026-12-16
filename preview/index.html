@@ -10,7 +10,7 @@
     --bg-panel: #161618;
     --border-panel: #2A2A2E;
     --text-main: #EDEDED;
-    --text-muted: #9E9E9E;
+    --text-muted: #A8A8A8;
   }
 
   * {
@@ -34,7 +34,7 @@
 
   .studio-header {
     width: 100%;
-    max-width: 1140px;
+    max-width: 1180px;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -67,14 +67,14 @@
 
   .toolbar {
     width: 100%;
-    max-width: 1140px;
+    max-width: 1180px;
     background: rgba(22, 22, 24, 0.94);
     border: 1px solid var(--border-panel);
     border-radius: 10px;
     padding: 11px 14px;
     display: flex;
     flex-wrap: wrap;
-    gap: 12px 18px;
+    gap: 10px 16px;
     align-items: center;
   }
 
@@ -107,20 +107,12 @@
     transition: background 0.12s ease, border-color 0.12s ease;
   }
 
-  .chip-btn:hover {
-    background: #2C2C32;
-    color: #FFFFFF;
-  }
-
-  .chip-btn.active {
-    background: #1E88E5;
-    border-color: #42A5F5;
-    color: #FFFFFF;
-  }
+  .chip-btn:hover { background: #2C2C32; color: #FFFFFF; }
+  .chip-btn.active { background: #1E88E5; border-color: #42A5F5; color: #FFFFFF; }
 
   .workspace-stage {
     width: 100%;
-    max-width: 1140px;
+    max-width: 1180px;
     display: flex;
     flex-wrap: wrap;
     gap: 20px;
@@ -156,10 +148,10 @@
     --ks-text: #F5F5F5;
     --ks-text-muted: #A8A8A8;
     --ks-radius: 6px;
-    --ks-c1: #2196F3; /* Blue / secondary */
-    --ks-c2: #FF9800; /* Orange / warn */
-    --ks-c3: #4CAF50; /* Green / confirm */
-    --ks-c4: #E53935; /* Red / stop / danger */
+    --ks-c1: #2196F3;
+    --ks-c2: #FF9800;
+    --ks-c3: #4CAF50;
+    --ks-c4: #E53935;
     --ks-estop-bg: #B71C1C;
     --ks-hub-bg: #1E1E1E;
     --ks-header-strip-bg: rgba(127, 127, 127, 0.12);
@@ -171,13 +163,11 @@
     border-radius: 4px;
     overflow: hidden;
     display: flex;
-    flex-direction: row; /* Left Action Bar + Main Panel in landscape */
+    flex-direction: row;
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
   }
 
-  .ks-screen.portrait-shell {
-    flex-direction: column-reverse; /* Bottom Action Bar in portrait */
-  }
+  .ks-screen.portrait-shell { flex-direction: column-reverse; }
 
   .ks-screen.theme-material-darker {
     --ks-bg: #000000;
@@ -188,7 +178,6 @@
     --ks-btn-border: #2B2B2B;
     --ks-text: #FFFFFF;
     --ks-text-muted: #9E9E9E;
-    --ks-radius: 6px;
     --ks-c1: #03A9F4;
     --ks-c2: #FB8C00;
     --ks-c3: #43A047;
@@ -224,7 +213,6 @@
     --ks-btn-border: #C8C8C8;
     --ks-text: #1F1F1F;
     --ks-text-muted: #616161;
-    --ks-radius: 6px;
     --ks-c1: #1976D2;
     --ks-c2: #EF6C00;
     --ks-c3: #2E7D32;
@@ -234,9 +222,8 @@
     --ks-header-strip-border: rgba(0, 0, 0, 0.14);
   }
 
-  /* Native KlipperScreen Left/Bottom Action Bar */
   .ks-actionbar {
-    flex: 0 0 54px;
+    flex: 0 0 52px;
     background: var(--ks-bar-bg);
     border-right: 1px solid var(--ks-bar-border);
     display: flex;
@@ -244,15 +231,9 @@
     padding: 5px;
     gap: 5px;
   }
-
-  .ks-actionbar.compact {
-    flex-basis: 44px;
-    padding: 4px;
-    gap: 4px;
-  }
-
+  .ks-actionbar.compact { flex-basis: 42px; padding: 4px; gap: 4px; }
   .ks-screen.portrait-shell .ks-actionbar {
-    flex: 0 0 54px;
+    flex: 0 0 52px;
     flex-direction: row;
     border-right: none;
     border-top: 1px solid var(--ks-bar-border);
@@ -273,14 +254,8 @@
     justify-content: center;
     padding: 0;
   }
-
   .ks-ab-btn:active { background: var(--ks-btn-active); }
-
-  .ks-ab-btn.estop {
-    background: var(--ks-estop-bg);
-    border-color: var(--ks-c4);
-    color: #FFFFFF;
-  }
+  .ks-ab-btn.estop { background: var(--ks-estop-bg); border-color: var(--ks-c4); color: #FFFFFF; }
 
   .ks-main-col {
     flex: 1 1 auto;
@@ -290,9 +265,8 @@
     flex-direction: column;
   }
 
-  /* Native KlipperScreen Top Titlebar */
   .ks-titlebar {
-    flex: 0 0 34px;
+    flex: 0 0 32px;
     background: var(--ks-bar-bg);
     border-bottom: 1px solid var(--ks-bar-border);
     display: flex;
@@ -303,18 +277,8 @@
     font-weight: 700;
     color: var(--ks-text);
   }
-
-  .ks-titlebar.compact {
-    flex-basis: 28px;
-    font-size: 12px;
-    padding: 0 8px;
-  }
-
-  .ks-tb-temps {
-    font-size: 11px;
-    color: var(--ks-text-muted);
-    font-variant-numeric: tabular-nums;
-  }
+  .ks-titlebar.compact { flex-basis: 26px; font-size: 12px; padding: 0 8px; }
+  .ks-tb-temps { font-size: 11px; color: var(--ks-text-muted); font-variant-numeric: tabular-nums; }
 
   .meta-caption {
     font-size: 12px;
@@ -324,11 +288,10 @@
     gap: 12px;
     align-items: center;
   }
-
   .meta-caption strong { color: #FFFFFF; }
 
   /* =====================================================================
-     AFC LITE PANEL STYLES (1:1 parity with theme-native style.css)
+     AFC LITE PANEL STYLES (1:1 parity with style.css + css_builder.py)
      ===================================================================== */
   .afc-lite-root {
     flex: 1 1 auto;
@@ -348,16 +311,16 @@
     flex-direction: column;
   }
 
-  .afc-header-bar {
+  .afc-header-bar,
+  .afc-detail-header {
     flex: 0 0 auto;
     background: var(--ks-header-strip-bg);
     border: 1px solid var(--ks-header-strip-border);
     border-radius: var(--ks-radius);
     padding: 5px 10px;
-    min-height: 38px;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
   }
 
   .afc-status-group {
@@ -365,7 +328,7 @@
     min-width: 0;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 7px;
   }
 
   .afc-status-dot {
@@ -378,7 +341,6 @@
 
   .afc-header-text {
     font-weight: 700;
-    font-size: 15px;
     color: var(--ks-text);
     white-space: nowrap;
     overflow: hidden;
@@ -393,54 +355,44 @@
   }
 
   .afc-pager-btn,
-  .afc-quick-btn {
+  .afc-quick-btn,
+  .afc-back-btn,
+  .afc-filter-chip,
+  .afc-choice-btn {
     appearance: none;
     background: var(--ks-btn-bg);
     color: var(--ks-text);
     border: 1px solid var(--ks-btn-border);
     border-radius: var(--ks-radius);
     font-weight: 700;
-    font-size: 13px;
-    padding: 5px 12px;
-    min-height: 30px;
-    min-width: 62px;
+    padding: 4px 10px;
     cursor: pointer;
     transition: transform 0.08s ease, background 0.12s ease;
   }
 
-  .afc-pager-btn {
-    min-width: 32px;
-    padding: 4px 8px;
-  }
-
   .afc-pager-label {
-    font-size: 13px;
     font-weight: 700;
-    color: var(--ks-text-muted);
-    padding: 0 3px;
+    color: var(--ks-text);
+    opacity: 0.9;
+    padding: 0 2px;
     font-variant-numeric: tabular-nums;
   }
 
   .afc-quick-btn:active,
-  .afc-pager-btn:active {
+  .afc-pager-btn:active,
+  .afc-back-btn:active,
+  .afc-filter-chip:active,
+  .afc-choice-btn:active {
     transform: scale(0.97);
     background: var(--ks-btn-active);
   }
 
-  .afc-quick-btn.afc-quick-warn {
-    border-bottom: 3px solid var(--ks-c2);
-  }
+  .afc-quick-btn.afc-quick-warn { border-bottom: 3px solid var(--ks-c2); }
+  .afc-quick-btn.afc-quick-danger { border-bottom: 3px solid var(--ks-c4); }
+  .afc-quick-btn.afc-armed { background: #C62828; border-color: #E53935; color: #FFFFFF; }
 
-  .afc-quick-btn.afc-quick-danger {
-    border-bottom: 3px solid var(--ks-c4);
-  }
+  .afc-lite-root button:disabled { opacity: 0.5; cursor: not-allowed; }
 
-  .afc-lite-root button:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-  }
-
-  /* Lane Grid */
   .afc-grid {
     flex: 1 1 auto;
     min-height: 0;
@@ -455,68 +407,37 @@
     border: 1px solid var(--ks-btn-border);
     border-bottom-width: 3px;
     border-radius: var(--ks-radius);
-    padding: 8px 10px 8px 8px;
     display: flex;
     align-items: stretch;
-    gap: 8px;
+    gap: 7px;
     cursor: pointer;
     min-width: 0;
     min-height: 0;
     transition: transform 0.08s ease, background 0.12s ease;
   }
 
-  .afc-lane-card:active {
-    transform: scale(0.985);
-    background: var(--ks-btn-active);
-  }
-
+  .afc-lane-card:active { transform: scale(0.985); background: var(--ks-btn-active); }
   .afc-lane-card.afc-card-loaded {
     border-color: #2E7D32;
     border-bottom-color: var(--ks-c3);
     background: linear-gradient(0deg, rgba(76, 175, 80, 0.15), rgba(76, 175, 80, 0.15)), var(--ks-btn-bg);
   }
-
-  .afc-lane-card.afc-card-ready {
-    border-bottom-color: rgba(127, 127, 127, 0.5);
-  }
-
-  .afc-lane-card.afc-card-empty {
-    opacity: 0.68;
-    border-bottom-color: rgba(127, 127, 127, 0.25);
-  }
-
+  .afc-lane-card.afc-card-ready { border-bottom-color: rgba(127, 127, 127, 0.55); }
+  .afc-lane-card.afc-card-empty { border-bottom-color: rgba(127, 127, 127, 0.30); }
   .afc-lane-card.afc-card-error {
     border-color: #C62828;
     border-bottom-color: var(--ks-c4);
     background: linear-gradient(0deg, rgba(229, 57, 53, 0.15), rgba(229, 57, 53, 0.15)), var(--ks-btn-bg);
   }
-
   .afc-lane-card.afc-card-busy {
     border-color: #0277BD;
     border-bottom-color: var(--ks-c1);
     background: linear-gradient(0deg, rgba(33, 150, 243, 0.14), rgba(33, 150, 243, 0.14)), var(--ks-btn-bg);
   }
 
-  .afc-accent-bar {
-    flex: 0 0 6px;
-    border-radius: 3px;
-  }
-
-  .afc-card-body {
-    flex: 1 1 auto;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 5px;
-  }
-
-  .afc-card-top {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    min-width: 0;
-  }
+  .afc-accent-bar { flex: 0 0 5px; border-radius: 3px; }
+  .afc-card-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+  .afc-card-top { display: flex; align-items: center; gap: 7px; min-width: 0; }
 
   .afc-spool-swatch {
     flex: 0 0 auto;
@@ -535,30 +456,17 @@
     border: 1px solid rgba(127, 127, 127, 0.45);
   }
 
-  .afc-card-meta {
-    flex: 1 1 auto;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-  }
-
-  .afc-title-line {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 5px;
-    min-width: 0;
-  }
+  .afc-card-meta { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  .afc-title-line { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; }
 
   .afc-lane-title {
     color: var(--ks-text);
     font-weight: 700;
-    font-size: 16px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  .afc-card-empty .afc-lane-title { opacity: 0.85; }
 
   .afc-tool-pill {
     flex: 0 0 auto;
@@ -567,145 +475,54 @@
     border-radius: 4px;
     padding: 1px 6px;
     font-weight: 700;
-    font-size: 11px;
   }
 
-  .afc-material-line {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    min-width: 0;
-  }
+  .afc-material-line { display: flex; align-items: center; gap: 5px; min-width: 0; }
+  .afc-lane-material { color: var(--ks-text); opacity: 0.9; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .afc-card-empty .afc-lane-material { opacity: 0.85; }
+  .afc-lane-weight { color: var(--ks-text); opacity: 0.85; font-weight: 500; white-space: nowrap; }
 
-  .afc-lane-material {
-    color: var(--ks-text);
-    opacity: 0.88;
-    font-weight: 600;
-    font-size: 14px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .afc-lane-weight {
-    color: var(--ks-text-muted);
-    font-weight: 500;
-    font-size: 13px;
-    white-space: nowrap;
-  }
-
-  .afc-card-bottom {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-  }
+  .afc-card-bottom { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 
   .afc-status-badge {
     display: inline-block;
     border-radius: 4px;
     padding: 2px 8px;
     font-weight: 700;
-    font-size: 11px;
-    letter-spacing: 0.03em;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
   }
 
   .afc-badge-loaded { background: #2E7D32; color: #FFFFFF; }
-  .afc-badge-ready  { background: rgba(33, 150, 243, 0.20); border: 1px solid rgba(33, 150, 243, 0.45); color: var(--ks-text); }
-  .afc-badge-empty  { background: rgba(127, 127, 127, 0.18); color: var(--ks-text-muted); }
+  .afc-badge-ready  { background: rgba(33, 150, 243, 0.20); border: 1px solid rgba(33, 150, 243, 0.55); color: var(--ks-text); }
+  .afc-badge-empty  { background: rgba(127, 127, 127, 0.18); color: var(--ks-text); }
   .afc-badge-error  { background: #C62828; color: #FFFFFF; }
   .afc-badge-busy   { background: #0277BD; color: #FFFFFF; }
 
-  .afc-lane-unit {
-    color: var(--ks-text-muted);
-    font-weight: 600;
-    font-size: 11px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
+  .afc-lane-unit { color: var(--ks-text); opacity: 0.85; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   /* Detail Sub-view */
-  .afc-detail-header {
-    flex: 0 0 auto;
-    background: var(--ks-header-strip-bg);
-    border: 1px solid var(--ks-header-strip-border);
-    border-radius: var(--ks-radius);
-    padding: 7px 10px;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-
-  .afc-back-btn {
-    appearance: none;
-    background: var(--ks-btn-bg);
-    color: var(--ks-text);
-    border: 1px solid var(--ks-btn-border);
-    border-radius: var(--ks-radius);
-    font-weight: 700;
-    font-size: 15px;
-    padding: 8px 14px;
-    min-height: 42px;
-    min-width: 78px;
-    cursor: pointer;
-    flex: 0 0 auto;
-  }
-
-  .afc-back-btn:active { background: var(--ks-btn-active); }
-
-  .afc-detail-identity {
-    flex: 1 1 auto;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-
+  .afc-detail-identity { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; }
   .afc-detail-text { flex: 1 1 auto; min-width: 0; }
-
-  .afc-detail-title {
-    color: var(--ks-text);
-    font-weight: 700;
-    font-size: 18px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .afc-detail-subtitle {
-    color: var(--ks-text-muted);
-    font-weight: 600;
-    font-size: 14px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
+  .afc-detail-title { color: var(--ks-text); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .afc-detail-subtitle { color: var(--ks-text); opacity: 0.9; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   .afc-notice-banner {
     flex: 0 0 auto;
     border-radius: var(--ks-radius);
     padding: 6px 10px;
     font-weight: 600;
-    font-size: 13px;
     text-align: center;
     border: 1px solid transparent;
     border-left-width: 4px;
     color: var(--ks-text);
   }
-
   .afc-notice-info  { background: rgba(33, 150, 243, 0.15); border-color: var(--ks-c1); }
   .afc-notice-warn  { background: rgba(255, 152, 0, 0.16); border-color: var(--ks-c2); }
   .afc-notice-error { background: rgba(229, 57, 53, 0.18); border-color: var(--ks-c4); }
   .afc-notice-ok    { background: rgba(76, 175, 80, 0.16); border-color: var(--ks-c3); }
 
-  .afc-action-box {
-    flex: 1 1 auto;
-    min-height: 0;
-    display: flex;
-    gap: 10px;
-  }
-
+  .afc-action-box { flex: 1 1 auto; min-height: 0; display: flex; gap: 8px; }
   .afc-action-box.vertical { flex-direction: column; }
 
   .afc-action-btn {
@@ -717,8 +534,7 @@
     border-bottom-width: 4px;
     border-radius: var(--ks-radius);
     font-weight: 700;
-    font-size: 18px;
-    padding: 14px 16px;
+    padding: 10px 14px;
     cursor: pointer;
     transition: transform 0.08s ease, background 0.12s ease;
   }
@@ -729,9 +545,11 @@
   .afc-btn-secondary { border-bottom-color: var(--ks-c1); }
   .afc-btn-danger    { background: #C62828; border-color: #E53935; border-bottom-color: #FF8A80; color: #FFFFFF; }
 
-  /* Spoolman Integration Styles */
-  .afc-spool-trigger-btn {
-    flex: 0 0 auto;
+  .afc-detail-footer { display: flex; gap: 8px; flex: 0 0 auto; }
+
+  .afc-spool-trigger-btn,
+  .afc-edit-btn {
+    flex: 1 1 0;
     appearance: none;
     background: var(--ks-btn-bg);
     color: var(--ks-text);
@@ -739,15 +557,11 @@
     border-bottom: 3px solid var(--ks-c1);
     border-radius: var(--ks-radius);
     font-weight: 700;
-    font-size: 14px;
-    padding: 8px 12px;
-    min-height: 42px;
+    padding: 8px 10px;
     cursor: pointer;
-    transition: transform 0.08s ease, background 0.12s ease;
   }
 
-  .afc-spool-trigger-btn:active { transform: scale(0.99); background: var(--ks-btn-active); }
-
+  /* Filter / Choice / Scrollable Sub-views */
   .afc-filter-bar {
     flex: 0 0 auto;
     display: flex;
@@ -758,37 +572,16 @@
   }
   .afc-filter-bar::-webkit-scrollbar { display: none; }
 
-  .afc-filter-chip {
-    flex: 0 0 auto;
-    appearance: none;
-    background: var(--ks-btn-bg);
-    color: var(--ks-text);
-    border: 1px solid var(--ks-btn-border);
-    border-radius: 5px;
-    font-weight: 700;
-    font-size: 12px;
-    padding: 4px 10px;
-    min-height: 28px;
-    cursor: pointer;
-  }
-
-  .afc-filter-chip.afc-filter-active {
+  .afc-filter-chip { flex: 0 0 auto; }
+  .afc-filter-active,
+  .afc-choice-current {
     background: #1976D2;
     border-color: #42A5F5;
     color: #FFFFFF;
   }
 
-  .afc-spool-scroll {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-    padding-right: 2px;
-  }
-
-  .afc-spool-grid {
-    display: grid;
-    gap: 6px;
-  }
+  .afc-spool-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: 2px; }
+  .afc-spool-grid { display: grid; gap: 6px; }
 
   .afc-spool-item {
     appearance: none;
@@ -806,48 +599,27 @@
     cursor: pointer;
     min-width: 0;
   }
-
   .afc-spool-item:active { background: var(--ks-btn-active); }
-
   .afc-spool-item.afc-spool-current {
     border-color: #2E7D32;
     border-bottom-color: var(--ks-c3);
     background: linear-gradient(0deg, rgba(76, 175, 80, 0.14), rgba(76, 175, 80, 0.14)), var(--ks-btn-bg);
   }
 
-  .afc-spool-text {
-    flex: 1 1 auto;
-    min-width: 0;
-  }
+  .afc-spool-text { flex: 1 1 auto; min-width: 0; }
+  .afc-spool-name { font-weight: 700; color: var(--ks-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .afc-spool-meta { font-weight: 500; color: var(--ks-text); opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-  .afc-spool-name {
-    font-weight: 700;
-    font-size: 14px;
-    color: var(--ks-text);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .afc-spool-meta {
-    font-weight: 500;
-    font-size: 12px;
-    color: var(--ks-text-muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .afc-spool-tag {
-    flex: 0 0 auto;
-    border-radius: 4px;
-    padding: 2px 7px;
-    font-weight: 700;
-    font-size: 10px;
-  }
-
+  .afc-spool-tag { flex: 0 0 auto; border-radius: 4px; padding: 2px 7px; font-weight: 700; }
   .afc-spool-tag-current { background: #2E7D32; color: #FFFFFF; }
   .afc-spool-tag-other   { background: rgba(127, 127, 127, 0.24); color: var(--ks-text); }
+
+  .afc-section-title { font-weight: 700; padding: 2px 0; color: var(--ks-text); }
+  .afc-choice-grid { display: grid; gap: 6px; }
+  .afc-color-btn { display: flex; align-items: center; gap: 6px; justify-content: flex-start; text-align: left; }
+  .afc-swatch-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .afc-choice-row { display: flex; gap: 8px; }
+  .afc-choice-row .afc-choice-btn { flex: 1 1 0; }
 
   .afc-unavailable {
     flex: 1 1 auto;
@@ -859,52 +631,37 @@
     padding: 20px;
     gap: 8px;
   }
-
   .afc-unavailable h2 { margin: 0; font-size: 20px; }
-  .afc-unavailable p  { margin: 0; font-size: 14px; color: var(--ks-text-muted); }
+  .afc-unavailable p { margin: 0; font-size: 14px; opacity: 0.9; }
 
-  /* Responsive Size Tiers */
-  .afc-tier-xs .afc-header-bar { padding: 4px 8px; min-height: 30px; }
-  .afc-tier-xs .afc-header-text { font-size: 13px; }
-  .afc-tier-xs .afc-quick-btn,
-  .afc-tier-xs .afc-pager-btn { font-size: 12px; padding: 3px 9px; min-height: 25px; min-width: 50px; }
-  .afc-tier-xs .afc-pager-btn { min-width: 26px; padding: 3px 5px; }
-  .afc-tier-xs .afc-lane-card { padding: 5px 7px 5px 6px; gap: 6px; }
-  .afc-tier-xs .afc-accent-bar { flex-basis: 5px; }
-  .afc-tier-xs .afc-card-body { gap: 3px; }
-  .afc-tier-xs .afc-lane-title { font-size: 13.5px; }
-  .afc-tier-xs .afc-lane-material { font-size: 12px; }
-  .afc-tier-xs .afc-status-badge { font-size: 10px; padding: 1px 6px; }
-  .afc-tier-xs .afc-tool-pill { font-size: 10px; padding: 1px 4px; }
-  .afc-tier-xs .afc-detail-header { padding: 5px 8px; }
-  .afc-tier-xs .afc-back-btn { font-size: 13px; padding: 5px 10px; min-height: 34px; min-width: 66px; }
-  .afc-tier-xs .afc-detail-title { font-size: 15px; }
-  .afc-tier-xs .afc-detail-subtitle { font-size: 12px; }
-  .afc-tier-xs .afc-notice-banner { font-size: 11px; padding: 4px 8px; }
-  .afc-tier-xs .afc-action-btn { font-size: 15px; padding: 8px 10px; }
-  .afc-tier-xs .afc-spool-trigger-btn { font-size: 12px; min-height: 32px; padding: 4px 10px; }
-  .afc-tier-xs .afc-filter-chip { font-size: 11px; min-height: 24px; padding: 2px 8px; }
-  .afc-tier-xs .afc-spool-item { min-height: 42px; padding: 5px 8px; }
-  .afc-tier-xs .afc-spool-name { font-size: 13px; }
-  .afc-tier-xs .afc-spool-meta { font-size: 11px; }
-
-  .afc-tier-sm .afc-header-text { font-size: 14px; }
-  .afc-tier-sm .afc-lane-title { font-size: 15px; }
-  .afc-tier-sm .afc-action-btn { font-size: 16px; }
-
-  .afc-tier-md .afc-lane-title,
-  .afc-tier-portrait .afc-lane-title { font-size: 18px; }
-  .afc-tier-md .afc-lane-material,
-  .afc-tier-portrait .afc-lane-material { font-size: 15px; }
-  .afc-tier-md .afc-status-badge,
-  .afc-tier-portrait .afc-status-badge { font-size: 12px; padding: 2px 10px; }
-  .afc-tier-md .afc-action-btn,
-  .afc-tier-portrait .afc-action-btn { font-size: 20px; }
-
-  .afc-tier-lg .afc-header-text { font-size: 18px; }
-  .afc-tier-lg .afc-lane-title { font-size: 20px; }
-  .afc-tier-lg .afc-lane-material { font-size: 16px; }
-  .afc-tier-lg .afc-action-btn { font-size: 22px; }
+  /* =====================================================================
+     HIGH CONTRAST MODE (matches style.css .afc-hc)
+     ===================================================================== */
+  .afc-lite-root.afc-hc,
+  .afc-lite-root.afc-hc .afc-page {
+    background: #000000;
+    color: #FFFFFF;
+  }
+  .afc-lite-root.afc-hc * { opacity: 1 !important; }
+  .afc-lite-root.afc-hc .afc-header-bar,
+  .afc-lite-root.afc-hc .afc-detail-header { background: #000000; border: 2px solid #FFFFFF; }
+  .afc-lite-root.afc-hc button { background: #000000; color: #FFFFFF; border: 2px solid #FFFFFF; }
+  .afc-lite-root.afc-hc button.afc-lane-card { border-width: 2px; border-bottom-width: 4px; }
+  .afc-lite-root.afc-hc button.afc-lane-card.afc-card-loaded { border-color: #00E676; }
+  .afc-lite-root.afc-hc button.afc-lane-card.afc-card-error { border-color: #FF5252; }
+  .afc-lite-root.afc-hc button.afc-lane-card.afc-card-busy { border-color: #40C4FF; }
+  .afc-lite-root.afc-hc .afc-badge-loaded { background: #00E676; color: #000000; }
+  .afc-lite-root.afc-hc .afc-badge-ready { background: #FFFFFF; color: #000000; border: none; }
+  .afc-lite-root.afc-hc .afc-badge-empty { background: #000000; color: #FFFFFF; border: 1px solid #FFFFFF; }
+  .afc-lite-root.afc-hc .afc-badge-error { background: #FF5252; color: #000000; }
+  .afc-lite-root.afc-hc .afc-badge-busy { background: #40C4FF; color: #000000; }
+  .afc-lite-root.afc-hc button.afc-btn-primary { background: #00E676; color: #000000; }
+  .afc-lite-root.afc-hc button.afc-btn-warn { background: #FFAB00; color: #000000; }
+  .afc-lite-root.afc-hc button.afc-btn-danger,
+  .afc-lite-root.afc-hc button.afc-quick-btn.afc-armed { background: #FF5252; color: #000000; }
+  .afc-lite-root.afc-hc button.afc-filter-active,
+  .afc-lite-root.afc-hc button.afc-choice-current { background: #FFFFFF; color: #000000; }
+  .afc-lite-root.afc-hc .afc-notice-banner { background: #000000; border-width: 2px; color: #FFFFFF; }
 
   /* Side Inspector */
   .inspector {
@@ -917,71 +674,24 @@
     flex-direction: column;
     gap: 12px;
   }
-
-  .inspector h3 {
-    margin: 0;
-    font-size: 12px;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--text-muted);
-  }
-
-  .metrics-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-  }
-
-  .metric-box {
-    background: #101012;
-    border: 1px solid #26262B;
-    border-radius: 6px;
-    padding: 8px;
-  }
-
-  .metric-box .k {
-    font-size: 10px;
-    text-transform: uppercase;
-    color: var(--text-muted);
-    font-weight: 700;
-  }
-
-  .metric-box .v {
-    font-size: 14px;
-    font-weight: 700;
-    color: #FFFFFF;
-    margin-top: 2px;
-  }
-
+  .inspector h3 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+  .metrics-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .metric-box { background: #101012; border: 1px solid #26262B; border-radius: 6px; padding: 8px; }
+  .metric-box .k { font-size: 10px; text-transform: uppercase; color: var(--text-muted); font-weight: 700; }
+  .metric-box .v { font-size: 14px; font-weight: 700; color: #FFFFFF; margin-top: 2px; }
   .console-log {
-    background: #0B0B0D;
-    border: 1px solid #26262B;
-    border-radius: 6px;
-    padding: 10px;
-    height: 185px;
-    overflow-y: auto;
+    background: #0B0B0D; border: 1px solid #26262B; border-radius: 6px; padding: 10px;
+    height: 185px; overflow-y: auto;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 11.5px;
-    line-height: 1.5;
-    color: #90CAF9;
-    user-select: text;
-    -webkit-user-select: text;
+    font-size: 11.5px; line-height: 1.5; color: #90CAF9;
+    user-select: text; -webkit-user-select: text;
   }
-
   .console-entry { margin-bottom: 4px; }
   .console-entry .ts { color: #757575; margin-right: 6px; }
   .console-entry .cmd { color: #66BB6A; font-weight: 700; }
-
-  .hint-box {
-    font-size: 12px;
-    color: var(--text-muted);
-    line-height: 1.45;
-    background: #121214;
-    border: 1px solid #26262B;
-    border-radius: 6px;
-    padding: 10px;
-  }
+  .hint-box { font-size: 12px; color: var(--text-muted); line-height: 1.45; background: #121214; border: 1px solid #26262B; border-radius: 6px; padding: 10px; }
 </style>
+<style id="dynamicScaleCss"></style>
 </head>
 <body>
 
@@ -1000,7 +710,7 @@
       <rect x="30" y="55" width="4" height="4" rx="1.5" fill="#4CAF50"/>
     </svg>
     <h1>AFC Lite — KlipperScreen UI Preview</h1>
-    <span>Native Theme Simulator</span>
+    <span>Accessible Small-Screen Simulator</span>
   </div>
 </div>
 
@@ -1022,6 +732,17 @@
     <button class="chip-btn" data-w="1024" data-h="600">1024×600</button>
   </div>
 
+  <div class="control-group" id="scaleControls">
+    <span class="control-label">Text</span>
+    <button class="chip-btn active" data-scale="100">100%</button>
+    <button class="chip-btn" data-scale="125">125%</button>
+    <button class="chip-btn" data-scale="150">150%</button>
+  </div>
+
+  <div class="control-group" id="hcControls">
+    <span class="chip-btn" id="hcToggleChip" data-hc="toggle">High Contrast</span>
+  </div>
+
   <div class="control-group" id="laneCountControls">
     <span class="control-label">Lanes</span>
     <button class="chip-btn active" data-lanes="4">4</button>
@@ -1033,6 +754,7 @@
     <button class="chip-btn active" data-scenario="normal">Normal</button>
     <button class="chip-btn" data-scenario="unloaded">Unloaded</button>
     <button class="chip-btn" data-scenario="printing">Printing</button>
+    <button class="chip-btn" data-scenario="busy">Busy</button>
     <button class="chip-btn" data-scenario="error">Error</button>
     <button class="chip-btn" data-scenario="bypass">Bypass</button>
     <button class="chip-btn" data-scenario="offline">Offline</button>
@@ -1068,49 +790,121 @@
     <div class="console-log" id="consoleLog"></div>
 
     <div class="hint-box">
-      <strong>Try Spoolman + Themes:</strong><br/>
-      • Tap any lane → tap <strong>Spoolman</strong> to pick or clear a spool using 1-tap material filters.<br/>
-      • Switch <strong>KS Theme</strong> to test native Material Dark, Darker, Z-Bolt, and Light styling.
+      <strong>Accessibility &amp; Editing:</strong><br/>
+      • Tap <strong>⚙</strong> in the panel header for <strong>125% / 150% text</strong> and <strong>High Contrast</strong>.<br/>
+      • Tap any lane → <strong>Edit Color / Material</strong> to set filament without Spoolman or a keyboard.<br/>
+      • Header <strong>Unload / Reset</strong> uses a 2-tap safeguard.
     </div>
   </aside>
 </div>
 
 <script>
-// Exact JS mirror of ks_includes/afc_lite/layout_math.py
-function computeLayout(width, height, laneCount) {
+const TIER_ORDER = ["ultra_compact", "compact", "standard", "portrait", "large"];
+
+const FONT_ROLES = {
+  header:       [".afc-header-text",                 [14, 14, 15, 15, 18]],
+  button:       [".afc-quick-btn, .afc-pager-btn, .afc-filter-chip, .afc-back-btn, .afc-choice-btn", [14, 14, 14, 15, 16]],
+  title:        [".afc-lane-title",                  [15, 16, 18, 18, 20]],
+  material:     [".afc-lane-material",               [14, 14, 15, 15, 16]],
+  weight:       [".afc-lane-weight",                 [14, 14, 14, 14, 15]],
+  badge:        [".afc-status-badge",                [14, 14, 14, 14, 15]],
+  pill:         [".afc-tool-pill, .afc-spool-tag",   [14, 14, 14, 14, 14]],
+  unit:         [".afc-lane-unit",                   [14, 14, 14, 14, 14]],
+  pager:        [".afc-pager-label",                 [14, 14, 14, 14, 15]],
+  detail_title: [".afc-detail-title",                [16, 17, 18, 18, 20]],
+  detail_sub:   [".afc-detail-subtitle",             [14, 14, 15, 15, 16]],
+  notice:       [".afc-notice-banner",               [14, 14, 14, 14, 15]],
+  action:       [".afc-action-btn",                  [16, 17, 20, 20, 22]],
+  trigger:      [".afc-spool-trigger-btn, .afc-edit-btn", [14, 15, 16, 16, 17]],
+  spool_name:   [".afc-spool-name",                  [15, 15, 16, 16, 17]],
+  spool_meta:   [".afc-spool-meta",                  [14, 14, 14, 14, 15]],
+  section:      [".afc-section-title",               [14, 15, 16, 16, 17]],
+  swatch_name:  [".afc-swatch-name",                 [14, 14, 14, 14, 15]],
+  empty_title:  [".afc-empty-title",                 [18, 19, 20, 20, 22]],
+  empty_sub:    [".afc-empty-subtitle",              [14, 14, 15, 15, 16]],
+};
+
+const MATERIAL_PRESETS = ["PLA", "PLA+", "PETG", "ABS", "ASA", "TPU", "PA", "PC", "HIPS", "PVA"];
+const COLOR_PRESETS = [
+  ["White", "#FFFFFF"], ["Black", "#1A1A1A"], ["Gray", "#808080"], ["Silver", "#C0C0C0"],
+  ["Red", "#E53935"], ["Orange", "#FB8C00"], ["Yellow", "#FDD835"], ["Green", "#43A047"],
+  ["Teal", "#00897B"], ["Cyan", "#00ACC1"], ["Blue", "#1E88E5"], ["Navy", "#1A237E"],
+  ["Purple", "#8E24AA"], ["Pink", "#EC407A"], ["Brown", "#6D4C41"], ["Beige", "#D7CCC8"],
+];
+
+const STATUS_ICONS = { loaded: "✓", ready: "●", empty: "–", error: "⚠", busy: "…" };
+
+function buildDynamicCss(tier, textScale) {
+  const idx = Math.max(0, TIER_ORDER.indexOf(tier));
+  const lines = [];
+  for (const [sel, sizes] of Object.values(FONT_ROLES)) {
+    const px = Math.max(14, Math.round(sizes[idx] * textScale / 100));
+    lines.push(`${sel} { font-size: ${px}px; }`);
+  }
+  const extra = textScale >= 125 ? 4 : 0;
+  const compact = tier === "ultra_compact";
+  const btnH = (compact ? 40 : 44) + extra;
+  const trigH = (compact ? 40 : 48) + extra;
+  const actH = (compact ? 48 : 56) + extra;
+  lines.push(`.afc-quick-btn, .afc-pager-btn, .afc-filter-chip, .afc-back-btn, .afc-choice-btn { min-height: ${btnH}px; min-width: ${btnH}px; }`);
+  lines.push(`.afc-spool-trigger-btn, .afc-edit-btn { min-height: ${trigH}px; }`);
+  lines.push(`.afc-action-btn { min-height: ${actH}px; }`);
+  lines.push(`.afc-lane-card { padding: ${compact ? "5px 8px 5px 6px" : "8px 10px 8px 8px"}; }`);
+  return lines.join("\n");
+}
+
+function computeLayout(width, height, laneCount, textScale = 100) {
   const w = Math.max(320, width);
   const h = Math.max(240, height);
   const count = Math.max(1, laneCount);
+  const scale = [100, 125, 150].includes(textScale) ? textScale : 100;
   const isPortrait = h > w;
 
   let tier, cssClass, columns, lanesPerPage, swatchSize, cardSpacing, outerMargin,
-      showWeight, showUnitLabel, compactHeader, stackDetailActions;
+      showWeight, showUnitLabel, compactHeader, stackDetailActions, spoolColumns, editColumns;
 
   if (isPortrait) {
     tier = "portrait"; cssClass = "afc-tier-portrait";
     columns = count > 2 ? 2 : 1; lanesPerPage = 8;
     swatchSize = 36; cardSpacing = 10; outerMargin = 10;
     showWeight = true; showUnitLabel = true; compactHeader = false; stackDetailActions = true;
+    spoolColumns = 1; editColumns = 4;
   } else if (w <= 520 && h <= 320) {
     tier = "ultra_compact"; cssClass = "afc-tier-xs";
     columns = count >= 2 ? 2 : 1; lanesPerPage = 4;
     swatchSize = 26; cardSpacing = 6; outerMargin = 6;
     showWeight = false; showUnitLabel = false; compactHeader = true; stackDetailActions = false;
+    spoolColumns = 1; editColumns = 4;
   } else if (w <= 560 && h <= 440) {
     tier = "compact"; cssClass = "afc-tier-sm";
     columns = count >= 2 ? 2 : 1; lanesPerPage = 4;
     swatchSize = 32; cardSpacing = 8; outerMargin = 8;
     showWeight = true; showUnitLabel = false; compactHeader = false; stackDetailActions = false;
+    spoolColumns = 1; editColumns = 4;
   } else if (w <= 860) {
     tier = "standard"; cssClass = "afc-tier-md";
     columns = count > 4 ? 4 : (count >= 2 ? 2 : 1); lanesPerPage = 8;
     swatchSize = count <= 4 ? 38 : 30; cardSpacing = count <= 4 ? 12 : 8; outerMargin = 12;
     showWeight = true; showUnitLabel = true; compactHeader = false; stackDetailActions = false;
+    spoolColumns = 2; editColumns = 8;
   } else {
     tier = "large"; cssClass = "afc-tier-lg";
     columns = count >= 4 ? 4 : count; lanesPerPage = 8;
     swatchSize = 44; cardSpacing = 14; outerMargin = 16;
     showWeight = true; showUnitLabel = true; compactHeader = false; stackDetailActions = false;
+    spoolColumns = 2; editColumns = 8;
+  }
+
+  if (scale >= 125) {
+    if (tier === "standard") { columns = Math.min(columns, 2); lanesPerPage = 4; }
+    else if (tier === "portrait") { columns = scale === 125 ? 2 : 1; lanesPerPage = 4; }
+    else if (tier === "large" && scale >= 150) { columns = Math.min(columns, 3); }
+    editColumns = Math.max(3, Math.floor(editColumns * 3 / 4));
+  }
+  if (scale >= 150) {
+    if (tier === "ultra_compact" || tier === "compact") { columns = Math.min(columns, 2); lanesPerPage = 2; }
+    spoolColumns = 1;
+    editColumns = Math.max(2, Math.floor(editColumns * 2 / 3));
   }
 
   const totalPages = Math.max(1, Math.ceil(count / lanesPerPage));
@@ -1120,7 +914,7 @@ function computeLayout(width, height, laneCount) {
   return {
     tier, cssClass, columns, rows, lanesPerPage, totalPages,
     swatchSize, cardSpacing, outerMargin, showWeight, showUnitLabel,
-    compactHeader, stackDetailActions
+    compactHeader, stackDetailActions, textScale: scale, spoolColumns, editColumns
   };
 }
 
@@ -1133,38 +927,47 @@ function hexLuminance(hex) {
   return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
 }
 
+function colorNameFor(hex) {
+  const match = COLOR_PRESETS.find(([_n, h]) => h.toUpperCase() === hex.toUpperCase());
+  if (match) return match[0];
+  const lum = hexLuminance(hex);
+  if (lum < 0.04) return "Black";
+  if (lum > 0.85) return "White";
+  return hex.toUpperCase();
+}
+
 function swatchBorderStyle(hex, dimmed, active) {
   const lum = hexLuminance(hex);
   const borderColor = lum < 0.14
     ? `rgba(210, 210, 210, ${dimmed ? 0.35 : 0.7})`
     : lum > 0.78
       ? `rgba(40, 40, 40, ${dimmed ? 0.3 : 0.55})`
-      : `rgba(127, 127, 127, ${dimmed ? 0.2 : 0.38})`;
+      : `rgba(127, 127, 127, ${dimmed ? 0.2 : 0.42})`;
   const ring = active ? `, 0 0 0 2px #4CAF50` : "";
   return `border: 2px solid ${borderColor}; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.12)${ring};`;
 }
 
 const SAMPLE_SPOOLS = [
-  { id: 1,  name: "Matte Charcoal",   vendor: "Bambu",     material: "PLA",  color: "#141414", weight: 840 },
-  { id: 2,  name: "Prusa Orange",     vendor: "Prusament", material: "PETG", color: "#F97316", weight: 620 },
-  { id: 3,  name: "Jade White",       vendor: "Bambu",     material: "PLA",  color: "#FAFAFA", weight: 950 },
-  { id: 4,  name: "PolyLite Sky",     vendor: "Polymaker", material: "ABS",  color: "#29B6F6", weight: 710 },
-  { id: 5,  name: "Galaxy Purple",    vendor: "Prusament", material: "PLA+", color: "#AB47BC", weight: 490 },
+  { id: 1,  name: "Matte Charcoal",   vendor: "Bambu",     material: "PLA",  color: "#1A1A1A", weight: 840 },
+  { id: 2,  name: "Prusa Orange",     vendor: "Prusament", material: "PETG", color: "#FB8C00", weight: 620 },
+  { id: 3,  name: "Jade White",       vendor: "Bambu",     material: "PLA",  color: "#FFFFFF", weight: 950 },
+  { id: 4,  name: "PolyLite Sky",     vendor: "Polymaker", material: "ABS",  color: "#00ACC1", weight: 710 },
+  { id: 5,  name: "Galaxy Purple",    vendor: "Prusament", material: "PLA+", color: "#8E24AA", weight: 490 },
   { id: 6,  name: "Signal Yellow",    vendor: "Polymaker", material: "ASA",  color: "#FDD835", weight: 880 },
-  { id: 7,  name: "Forest Green",     vendor: "eSUN",      material: "PLA",  color: "#2E7D32", weight: 910 },
-  { id: 8,  name: "Crimson Red",      vendor: "Overture",  material: "PETG", color: "#D32F2F", weight: 540 },
-  { id: 9,  name: "Stealth Gray",     vendor: "Polymaker", material: "ASA",  color: "#546E7A", weight: 780 },
-  { id: 10, name: "Flex 95A Cyan",    vendor: "Overture",  material: "TPU",  color: "#00ACC1", weight: 420 },
+  { id: 7,  name: "Forest Green",     vendor: "eSUN",      material: "PLA",  color: "#43A047", weight: 910 },
+  { id: 8,  name: "Crimson Red",      vendor: "Overture",  material: "PETG", color: "#E53935", weight: 540 },
+  { id: 9,  name: "Stealth Gray",     vendor: "Polymaker", material: "ASA",  color: "#808080", weight: 780 },
+  { id: 10, name: "Flex 95A Cyan",    vendor: "Overture",  material: "TPU",  color: "#1E88E5", weight: 420 },
 ];
 
 function makeSampleLanes(count) {
   const base = [
-    { name: "lane1", display: "Lane 1", tool: "T0", unit: "Turtle 1", color: "#141414", material: "PLA",  weight: 840, spoolId: 1,    status: "ready",  active: false },
-    { name: "lane2", display: "Lane 2", tool: "T1", unit: "Turtle 1", color: "#F97316", material: "PETG", weight: 620, spoolId: 2,    status: "loaded", active: true  },
-    { name: "lane3", display: "Lane 3", tool: "T2", unit: "Turtle 1", color: "#FAFAFA", material: "PLA",  weight: 950, spoolId: 3,    status: "ready",  active: false },
+    { name: "lane1", display: "Lane 1", tool: "T0", unit: "Turtle 1", color: "#1A1A1A", material: "PLA",  weight: 840, spoolId: 1,    status: "ready",  active: false },
+    { name: "lane2", display: "Lane 2", tool: "T1", unit: "Turtle 1", color: "#FB8C00", material: "PETG", weight: 620, spoolId: 2,    status: "loaded", active: true  },
+    { name: "lane3", display: "Lane 3", tool: "T2", unit: "Turtle 1", color: "#FFFFFF", material: "PLA",  weight: 950, spoolId: 3,    status: "ready",  active: false },
     { name: "lane4", display: "Lane 4", tool: "T3", unit: "Turtle 1", color: "#78909C", material: "",     weight: null, spoolId: null, status: "empty", active: false },
-    { name: "lane5", display: "Lane 5", tool: "T4", unit: "Turtle 2", color: "#29B6F6", material: "ABS",  weight: 710, spoolId: 4,    status: "ready",  active: false },
-    { name: "lane6", display: "Lane 6", tool: "T5", unit: "Turtle 2", color: "#AB47BC", material: "PLA+", weight: 490, spoolId: 5,    status: "ready",  active: false },
+    { name: "lane5", display: "Lane 5", tool: "T4", unit: "Turtle 2", color: "#00ACC1", material: "ABS",  weight: 710, spoolId: 4,    status: "ready",  active: false },
+    { name: "lane6", display: "Lane 6", tool: "T5", unit: "Turtle 2", color: "#8E24AA", material: "PLA+", weight: 490, spoolId: 5,    status: "ready",  active: false },
     { name: "lane7", display: "Lane 7", tool: "T6", unit: "Turtle 2", color: "#FDD835", material: "ASA",  weight: 880, spoolId: 6,    status: "ready",  active: false },
     { name: "lane8", display: "Lane 8", tool: "T7", unit: "Turtle 2", color: "#78909C", material: "",     weight: null, spoolId: null, status: "empty", active: false },
   ];
@@ -1175,20 +978,27 @@ const sim = {
   theme: "material-dark",
   width: 480,
   height: 272,
+  textScale: 100,
+  highContrast: false,
   laneCount: 4,
   scenario: "normal",
   available: true,
   isPrinting: false,
   bypassActive: false,
   errorState: false,
+  busyStage: "",
+  nextLane: null,
   message: "",
   lanes: makeSampleLanes(4),
   currentPage: 0,
   selectedLane: null,
-  spoolmanOpen: false,
+  subpage: "overview", // overview | detail | edit | spoolman | settings
   spoolFilter: "ALL",
+  recentSpools: [1, 2],
   ejectArmed: false,
   ejectTimer: null,
+  headerArmed: false,
+  headerTimer: null,
   feedbackText: "",
   feedbackTimer: null,
 };
@@ -1202,44 +1012,14 @@ function logGcode(cmd, note = "") {
   el.prepend(line);
 }
 
-function applyScenario(scenario) {
-  sim.scenario = scenario;
-  sim.lanes = makeSampleLanes(sim.laneCount);
-  sim.available = true;
-  sim.isPrinting = false;
-  sim.bypassActive = false;
-  sim.errorState = false;
-  sim.message = "";
-  sim.selectedLane = null;
-  sim.spoolmanOpen = false;
-  sim.spoolFilter = "ALL";
-  clearEjectArm();
-  clearFeedback();
-
-  if (scenario === "unloaded") {
-    sim.lanes.forEach(l => {
-      if (l.active) { l.active = false; l.status = "ready"; }
-    });
-  } else if (scenario === "printing") {
-    sim.isPrinting = true;
-  } else if (scenario === "error") {
-    sim.errorState = true;
-    sim.message = "Lane 2 jam — check hub sensor";
-    sim.lanes[1].status = "error";
-  } else if (scenario === "bypass") {
-    sim.bypassActive = true;
-    sim.lanes.forEach(l => {
-      if (l.active) { l.active = false; l.status = "ready"; }
-    });
-  } else if (scenario === "offline") {
-    sim.available = false;
-  }
-  render();
-}
-
 function clearEjectArm() {
   sim.ejectArmed = false;
   if (sim.ejectTimer) { clearTimeout(sim.ejectTimer); sim.ejectTimer = null; }
+}
+
+function clearHeaderArm() {
+  sim.headerArmed = false;
+  if (sim.headerTimer) { clearTimeout(sim.headerTimer); sim.headerTimer = null; }
 }
 
 function clearFeedback() {
@@ -1257,18 +1037,55 @@ function showFeedback(text) {
   }, 2600);
 }
 
+function applyScenario(scenario) {
+  sim.scenario = scenario;
+  sim.lanes = makeSampleLanes(sim.laneCount);
+  sim.available = true;
+  sim.isPrinting = false;
+  sim.bypassActive = false;
+  sim.errorState = false;
+  sim.busyStage = "";
+  sim.nextLane = null;
+  sim.message = "";
+  sim.selectedLane = null;
+  sim.subpage = "overview";
+  clearEjectArm();
+  clearHeaderArm();
+  clearFeedback();
+
+  if (scenario === "unloaded") {
+    sim.lanes.forEach(l => { if (l.active) { l.active = false; l.status = "ready"; } });
+  } else if (scenario === "printing") {
+    sim.isPrinting = true;
+    sim.nextLane = "lane1";
+  } else if (scenario === "busy") {
+    sim.busyStage = "Loading Lane 3 to toolhead";
+    sim.lanes[2].status = "busy";
+  } else if (scenario === "error") {
+    sim.errorState = true;
+    sim.message = "Lane 2 jam — check hub sensor";
+    sim.lanes[1].status = "error";
+  } else if (scenario === "bypass") {
+    sim.bypassActive = true;
+    sim.lanes.forEach(l => { if (l.active) { l.active = false; l.status = "ready"; } });
+  } else if (scenario === "offline") {
+    sim.available = false;
+  }
+  render();
+}
+
 function simulateLoad(lane) {
   logGcode(`CHANGE_TOOL LANE=${lane.name}`, "Load to toolhead");
   showFeedback(`Loading ${lane.display}...`);
-  sim.lanes.forEach(l => {
-    if (l.active) { l.active = false; l.status = "ready"; }
-  });
+  sim.lanes.forEach(l => { if (l.active) { l.active = false; l.status = "ready"; } });
   lane.status = "busy";
+  sim.busyStage = `Loading ${lane.display}`;
   if (!lane.material) lane.material = "PLA";
   render();
   setTimeout(() => {
     lane.status = "loaded";
     lane.active = true;
+    sim.busyStage = "";
     sim.bypassActive = false;
     render();
   }, 750);
@@ -1280,10 +1097,12 @@ function simulateUnload() {
   if (active) {
     showFeedback(`Unloading ${active.display}...`);
     active.status = "busy";
+    sim.busyStage = `Unloading ${active.display}`;
     render();
     setTimeout(() => {
       active.active = false;
       active.status = "ready";
+      sim.busyStage = "";
       render();
     }, 650);
   }
@@ -1312,7 +1131,7 @@ function simulatePrep(lane) {
     setTimeout(() => {
       lane.status = "ready";
       lane.material = "PLA";
-      lane.color = "#4CAF50";
+      lane.color = "#43A047";
       lane.weight = 1000;
       render();
     }, 650);
@@ -1325,38 +1144,45 @@ function simulateReset() {
   showFeedback("Sent AFC_RESET");
   sim.errorState = false;
   sim.message = "";
-  sim.lanes.forEach(l => {
-    if (l.status === "error") l.status = l.active ? "loaded" : "ready";
-  });
+  sim.lanes.forEach(l => { if (l.status === "error") l.status = l.active ? "loaded" : "ready"; });
   render();
 }
 
 function simulateAssignSpool(lane, spool) {
   logGcode(`SET_SPOOL_ID LANE=${lane.name} SPOOL_ID=${spool.id}`, `${spool.vendor} ${spool.name}`);
-  // Unlink if another lane held this physical spool
-  sim.lanes.forEach(l => {
-    if (l !== lane && l.spoolId === spool.id) l.spoolId = null;
-  });
+  sim.lanes.forEach(l => { if (l !== lane && l.spoolId === spool.id) l.spoolId = null; });
+  sim.recentSpools = [spool.id, ...sim.recentSpools.filter(id => id !== spool.id)].slice(0, 6);
   lane.spoolId = spool.id;
   lane.color = spool.color;
   lane.material = spool.material;
   lane.weight = spool.weight;
   if (lane.status === "empty") lane.status = "ready";
-  sim.spoolmanOpen = false;
-  showFeedback(`Assigned #${spool.id} (${spool.name}) to ${lane.display}`);
+  sim.subpage = "detail";
+  showFeedback(`Assigned ${spool.name} to ${lane.display}`);
   render();
 }
 
 function simulateClearSpool(lane) {
   logGcode(`SET_SPOOL_ID LANE=${lane.name} SPOOL_ID=0`, "Unlink Spoolman spool");
   lane.spoolId = null;
-  sim.spoolmanOpen = false;
+  sim.subpage = "detail";
   showFeedback(`Cleared Spoolman spool from ${lane.display}`);
   render();
 }
 
-function statusLabel(status) {
-  return ({ loaded: "LOADED", ready: "READY", empty: "EMPTY", error: "ERROR", busy: "BUSY" })[status] || "READY";
+function badgeTextFor(lane) {
+  if (sim.nextLane === lane.name && !lane.active && lane.status === "ready") {
+    return "→ NEXT";
+  }
+  const icon = STATUS_ICONS[lane.status] || "";
+  return `${icon} ${lane.status.toUpperCase()}`.trim();
+}
+
+function syncToolbarControls() {
+  document.querySelectorAll("#scaleControls .chip-btn").forEach(b =>
+    b.classList.toggle("active", parseInt(b.dataset.scale, 10) === sim.textScale));
+  const hcBtn = document.getElementById("hcToggleChip");
+  if (hcBtn) hcBtn.classList.toggle("active", sim.highContrast);
 }
 
 function render() {
@@ -1368,39 +1194,71 @@ function render() {
   screen.style.width = `${sim.width}px`;
   screen.style.height = `${sim.height}px`;
 
-  const layout = computeLayout(sim.width, sim.height, sim.lanes.length);
+  const layout = computeLayout(sim.width, sim.height, sim.lanes.length, sim.textScale);
   const isPortrait = sim.height > sim.width;
+
+  document.getElementById("dynamicScaleCss").textContent = buildDynamicCss(layout.tier, layout.textScale);
+  syncToolbarControls();
 
   screen.className = `ks-screen theme-${sim.theme}${isPortrait ? " portrait-shell" : ""}`;
   actionbar.className = `ks-actionbar${layout.compactHeader ? " compact" : ""}`;
   titlebar.className = `ks-titlebar${layout.compactHeader ? " compact" : ""}`;
-  root.className = `afc-lite-root ${layout.cssClass}`;
+  root.className = `afc-lite-root ${layout.cssClass}${sim.highContrast ? " afc-hc" : ""}`;
 
   if (sim.currentPage >= layout.totalPages) {
     sim.currentPage = Math.max(0, layout.totalPages - 1);
   }
 
-  // Account for authentic KlipperScreen actionbar + titlebar in telemetry
-  const abW = isPortrait ? 0 : (layout.compactHeader ? 44 : 54);
-  const abH = isPortrait ? 54 : 0;
-  const titleH = layout.compactHeader ? 28 : 34;
+  const abW = isPortrait ? 0 : (layout.compactHeader ? 42 : 52);
+  const abH = isPortrait ? 52 : 0;
+  const titleH = layout.compactHeader ? 26 : 32;
   const panelW = sim.width - abW;
   const panelH = sim.height - titleH - abH;
   const approxCardW = Math.floor((panelW - layout.outerMargin * 2 - layout.cardSpacing * (layout.columns - 1)) / layout.columns);
-  const headerEst = layout.compactHeader ? 32 : 40;
+  const headerEst = layout.compactHeader ? 34 : 42;
   const approxCardH = Math.floor((panelH - headerEst - layout.outerMargin * 2 - layout.cardSpacing * layout.rows) / layout.rows);
 
   document.getElementById("metaCaption").innerHTML =
     `<span>Screen: <strong>${sim.width}×${sim.height}px</strong></span>` +
-    `<span>Theme: <strong>${sim.theme}</strong></span>` +
-    `<span>Card Area: <strong>~${approxCardW}×${approxCardH}px</strong></span>`;
+    `<span>Text: <strong>${sim.textScale}%</strong></span>` +
+    `<span>Contrast: <strong>${sim.highContrast ? "High" : sim.theme}</strong></span>` +
+    `<span>Card: <strong>~${approxCardW}×${approxCardH}px</strong></span>`;
 
   document.getElementById("metricsGrid").innerHTML = `
     <div class="metric-box"><div class="k">Grid</div><div class="v">${layout.columns} × ${layout.rows}</div></div>
     <div class="metric-box"><div class="k">Pages</div><div class="v">${sim.currentPage + 1} / ${layout.totalPages}</div></div>
     <div class="metric-box"><div class="k">Card Size</div><div class="v">${approxCardW}×${approxCardH}px</div></div>
-    <div class="metric-box"><div class="k">Touch Target</div><div class="v" style="color:${approxCardH >= 48 ? '#66BB6A' : '#FFA726'}">${approxCardH >= 48 ? '✓ ≥48px' : 'Compact'}</div></div>
+    <div class="metric-box"><div class="k">Min Font</div><div class="v" style="color:#66BB6A">✓ ≥14px</div></div>
   `;
+
+  // Settings View
+  if (sim.subpage === "settings") {
+    root.innerHTML = `
+      <div class="afc-page" style="padding:${layout.outerMargin}px; gap:${layout.cardSpacing}px;">
+        <div class="afc-header-bar">
+          <button class="afc-quick-btn" id="settingsBackBtn">← Back</button>
+          <div class="afc-header-text" style="flex:1 1 auto;">Display Settings</div>
+        </div>
+        <div class="afc-section-title">Text Size</div>
+        <div class="afc-choice-row">
+          ${[100, 125, 150].map(s => `
+            <button class="afc-choice-btn ${sim.textScale === s ? "afc-choice-current" : ""}" data-set-scale="${s}">${s}%</button>
+          `).join("")}
+        </div>
+        <div class="afc-section-title">High Contrast Mode</div>
+        <div class="afc-choice-row">
+          <button class="afc-choice-btn ${!sim.highContrast ? "afc-choice-current" : ""}" id="hcOffBtn">Standard Theme</button>
+          <button class="afc-choice-btn ${sim.highContrast ? "afc-choice-current" : ""}" id="hcOnBtn">High Contrast</button>
+        </div>
+      </div>`;
+    document.getElementById("settingsBackBtn").onclick = () => { sim.subpage = "overview"; render(); };
+    root.querySelectorAll("[data-set-scale]").forEach(btn => {
+      btn.onclick = () => { sim.textScale = parseInt(btn.dataset.setScale, 10); render(); };
+    });
+    document.getElementById("hcOffBtn").onclick = () => { sim.highContrast = false; render(); };
+    document.getElementById("hcOnBtn").onclick = () => { sim.highContrast = true; render(); };
+    return;
+  }
 
   if (!sim.available) {
     root.innerHTML = `
@@ -1415,22 +1273,94 @@ function render() {
 
   const showUnit = sim.laneCount > 4;
 
-  // Render Spoolman Picker View
-  if (sim.selectedLane && sim.spoolmanOpen) {
+  // Edit Color / Material View
+  if (sim.selectedLane && sim.subpage === "edit") {
     const lane = sim.lanes.find(l => l.name === sim.selectedLane);
-    if (!lane) { sim.selectedLane = null; sim.spoolmanOpen = false; render(); return; }
+    if (!lane) { sim.selectedLane = null; sim.subpage = "overview"; render(); return; }
 
-    const mats = ["ALL", ...Array.from(new Set(SAMPLE_SPOOLS.map(s => s.material))).sort()];
-    const filtered = sim.spoolFilter === "ALL"
-      ? SAMPLE_SPOOLS
-      : SAMPLE_SPOOLS.filter(s => s.material === sim.spoolFilter);
+    const matCols = Math.max(2, Math.min(5, layout.editColumns));
+    const colCols = Math.max(2, Math.min(4, layout.editColumns));
 
-    const cols = (layout.tier === "standard" || layout.tier === "large") ? 2 : 1;
+    root.innerHTML = `
+      <div class="afc-page" style="padding:${layout.outerMargin}px; gap:${layout.cardSpacing}px;">
+        <div class="afc-header-bar">
+          <button class="afc-quick-btn" id="editBackBtn">← Back</button>
+          <div class="afc-header-text" style="flex:1 1 auto;">Edit · ${lane.display}</div>
+        </div>
+        <div class="afc-spool-scroll">
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <div class="afc-section-title">Material</div>
+            <div class="afc-choice-grid" style="grid-template-columns:repeat(${matCols}, minmax(0, 1fr));">
+              ${MATERIAL_PRESETS.map(m => `
+                <button class="afc-choice-btn ${lane.material === m ? "afc-choice-current" : ""}" data-pick-mat="${m}">${m}</button>
+              `).join("")}
+            </div>
+            <div class="afc-section-title">Color</div>
+            <div class="afc-choice-grid" style="grid-template-columns:repeat(${colCols}, minmax(0, 1fr));">
+              ${COLOR_PRESETS.map(([name, hex]) => `
+                <button class="afc-choice-btn afc-color-btn ${lane.color.toUpperCase() === hex ? "afc-choice-current" : ""}" data-pick-color="${hex}" data-color-name="${name}">
+                  <span class="afc-spool-swatch" style="width:20px;height:20px;background:${hex};${swatchBorderStyle(hex, false, false)}"><span class="spool-hub"></span></span>
+                  <span class="afc-swatch-name">${name}</span>
+                </button>
+              `).join("")}
+            </div>
+          </div>
+        </div>
+      </div>`;
+
+    document.getElementById("editBackBtn").onclick = () => { sim.subpage = "detail"; render(); };
+    root.querySelectorAll("[data-pick-mat]").forEach(btn => {
+      btn.onclick = () => {
+        const mat = btn.dataset.pickMat;
+        lane.material = mat;
+        if (lane.status === "empty") lane.status = "ready";
+        logGcode(`SET_MATERIAL LANE=${lane.name} MATERIAL=${mat}`, "Manual edit");
+        showFeedback(`Set ${lane.display} to ${mat}`);
+        sim.subpage = "detail";
+        render();
+      };
+    });
+    root.querySelectorAll("[data-pick-color]").forEach(btn => {
+      btn.onclick = () => {
+        const hex = btn.dataset.pickColor;
+        const cname = btn.dataset.colorName;
+        lane.color = hex;
+        if (lane.status === "empty") lane.status = "ready";
+        logGcode(`SET_COLOR LANE=${lane.name} COLOR=${hex.slice(1)}`, cname);
+        showFeedback(`Set ${lane.display} color to ${cname}`);
+        sim.subpage = "detail";
+        render();
+      };
+    });
+    return;
+  }
+
+  // Spoolman Picker View
+  if (sim.selectedLane && sim.subpage === "spoolman") {
+    const lane = sim.lanes.find(l => l.name === sim.selectedLane);
+    if (!lane) { sim.selectedLane = null; sim.subpage = "overview"; render(); return; }
+
+    const chips = ["ALL"];
+    if (sim.recentSpools.length > 0) chips.push("RECENT");
+    chips.push(...Array.from(new Set(SAMPLE_SPOOLS.map(s => s.material))).sort());
+    if (!chips.includes(sim.spoolFilter)) sim.spoolFilter = "ALL";
+
+    let filtered;
+    if (sim.spoolFilter === "RECENT") {
+      filtered = sim.recentSpools.map(id => SAMPLE_SPOOLS.find(s => s.id === id)).filter(Boolean);
+    } else {
+      const pool = sim.spoolFilter === "ALL" ? SAMPLE_SPOOLS : SAMPLE_SPOOLS.filter(s => s.material === sim.spoolFilter);
+      filtered = [...pool].sort((a, b) => {
+        const am = lane.material && a.material === lane.material ? 0 : 1;
+        const bm = lane.material && b.material === lane.material ? 0 : 1;
+        return am - bm || a.id - b.id;
+      });
+    }
+
     const swatchSz = layout.compactHeader ? 24 : 30;
-
-    const filterHtml = mats.map(m => `
+    const filterHtml = chips.map(m => `
       <button class="afc-filter-chip ${sim.spoolFilter === m ? "afc-filter-active" : ""}" data-mat="${m}">
-        ${m === "ALL" ? "All" : m}
+        ${m === "ALL" ? "All" : (m === "RECENT" ? "Recent" : m)}
       </button>`).join("");
 
     const spoolCardsHtml = filtered.map(sp => {
@@ -1462,13 +1392,13 @@ function render() {
         </div>
         <div class="afc-filter-bar">${filterHtml}</div>
         <div class="afc-spool-scroll">
-          <div class="afc-spool-grid" style="grid-template-columns:repeat(${cols}, minmax(0, 1fr));">
+          <div class="afc-spool-grid" style="grid-template-columns:repeat(${layout.spoolColumns}, minmax(0, 1fr));">
             ${spoolCardsHtml}
           </div>
         </div>
       </div>`;
 
-    document.getElementById("spoolBackBtn").onclick = () => { sim.spoolmanOpen = false; render(); };
+    document.getElementById("spoolBackBtn").onclick = () => { sim.subpage = "detail"; render(); };
     document.getElementById("spoolRefreshBtn").onclick = () => {
       logGcode("POST /server/spoolman/proxy", "GET /v1/spool?archived=false");
       render();
@@ -1488,15 +1418,16 @@ function render() {
     return;
   }
 
-  // Render Detail View
-  if (sim.selectedLane) {
+  // Detail View
+  if (sim.selectedLane && sim.subpage === "detail") {
     const lane = sim.lanes.find(l => l.name === sim.selectedLane);
-    if (!lane) { sim.selectedLane = null; render(); return; }
+    if (!lane) { sim.selectedLane = null; sim.subpage = "overview"; render(); return; }
 
     const dimmed = lane.status === "empty";
     const swatchDia = layout.compactHeader ? 30 : 40;
     const subParts = [lane.material || (dimmed ? "No Filament" : "Unknown")];
     if (lane.weight && !dimmed) subParts.push(`${lane.weight}g`);
+    if (!dimmed) subParts.push(colorNameFor(lane.color));
     if (showUnit) subParts.push(lane.unit);
 
     let noticeHtml = "";
@@ -1506,6 +1437,8 @@ function render() {
       noticeHtml = `<div class="afc-notice-banner afc-notice-warn">Print in progress — manual filament actions locked</div>`;
     } else if (lane.status === "error" || sim.errorState) {
       noticeHtml = `<div class="afc-notice-banner afc-notice-error">${sim.message || "AFC fault detected. Clear jam and tap Reset."}</div>`;
+    } else if (sim.busyStage) {
+      noticeHtml = `<div class="afc-notice-banner afc-notice-info">AFC working: ${sim.busyStage}</div>`;
     } else if (lane.status === "empty") {
       noticeHtml = `<div class="afc-notice-banner afc-notice-info">Insert filament into ${lane.display} to auto-prep.</div>`;
     } else if (sim.ejectArmed) {
@@ -1538,14 +1471,14 @@ function render() {
         <div class="afc-detail-header">
           <button class="afc-back-btn" id="detailBackBtn">← Back</button>
           <div class="afc-detail-identity">
-            <div class="afc-spool-swatch" style="width:${swatchDia}px;height:${swatchDia}px;background:${lane.color};opacity:${dimmed ? 0.35 : 1};${swatchBorderStyle(lane.color, dimmed, lane.active)}">
+            <div class="afc-spool-swatch" style="width:${swatchDia}px;height:${swatchDia}px;background:${lane.color};opacity:${dimmed ? 0.45 : 1};${swatchBorderStyle(lane.color, dimmed, lane.active)}">
               <div class="spool-hub"></div>
             </div>
             <div class="afc-detail-text">
               <div class="afc-detail-title">${lane.display} · ${lane.tool}</div>
               <div class="afc-detail-subtitle">${subParts.join(" · ")}</div>
             </div>
-            <span class="afc-status-badge afc-badge-${lane.status}">${statusLabel(lane.status)}</span>
+            <span class="afc-status-badge afc-badge-${lane.status}">${badgeTextFor(lane)}</span>
           </div>
         </div>
         ${noticeHtml}
@@ -1553,22 +1486,16 @@ function render() {
           <button class="afc-action-btn ${pCls}" id="primaryBtn" ${pDis ? "disabled" : ""}>${pLabel}</button>
           <button class="afc-action-btn ${sCls}" id="secondaryBtn" ${sDis ? "disabled" : ""}>${sLabel}</button>
         </div>
-        <button class="afc-spool-trigger-btn" id="openSpoolmanBtn" ${locked ? "disabled" : ""}>
-          ${lane.spoolId ? "Change Spool" : "Assign Spool"}
-        </button>
+        <div class="afc-detail-footer">
+          <button class="afc-edit-btn" id="openEditBtn" ${locked ? "disabled" : ""}>Edit Color / Material</button>
+          <button class="afc-spool-trigger-btn" id="openSpoolmanBtn" ${locked ? "disabled" : ""}>
+            ${lane.spoolId ? "Change Spool" : "Assign Spool"}
+          </button>
+        </div>
       </div>`;
 
-    document.getElementById("openSpoolmanBtn").onclick = () => {
-      if (locked) return;
-      clearEjectArm();
-      sim.spoolFilter = "ALL";
-      sim.spoolmanOpen = true;
-      logGcode("POST /server/spoolman/proxy", "GET /v1/spool?archived=false");
-      render();
-    };
-
     document.getElementById("detailBackBtn").onclick = () => {
-      clearEjectArm(); clearFeedback(); sim.selectedLane = null; render();
+      clearEjectArm(); clearFeedback(); sim.selectedLane = null; sim.subpage = "overview"; render();
     };
     document.getElementById("primaryBtn").onclick = () => {
       if (locked) return;
@@ -1593,20 +1520,47 @@ function render() {
         simulateEject(lane);
       }
     };
+    document.getElementById("openEditBtn").onclick = () => {
+      if (locked) return;
+      clearEjectArm();
+      sim.subpage = "edit";
+      render();
+    };
+    document.getElementById("openSpoolmanBtn").onclick = () => {
+      if (locked) return;
+      clearEjectArm();
+      sim.subpage = "spoolman";
+      logGcode("POST /server/spoolman/proxy", "GET /v1/spool?archived=false");
+      render();
+    };
     return;
   }
 
-  // Render Overview
+  // Overview
   const active = sim.lanes.find(l => l.active);
-  let dotColor = "#78909C", headerText = "No Filament Loaded", qLabel = "Prep", qCls = "";
+  const nextObj = sim.nextLane ? sim.lanes.find(l => l.name === sim.nextLane) : null;
+  const nextSuffix = (nextObj && !nextObj.active) ? ` · Next: ${nextObj.display}` : "";
+
+  let dotColor = "#78909C", headerText = `No Filament Loaded${nextSuffix}`, qLabel = "Prep", qCls = "", qDis = sim.isPrinting;
   if (sim.errorState) {
-    dotColor = "#E53935"; headerText = sim.message || "AFC Error — Tap Reset"; qLabel = "Reset"; qCls = "afc-quick-danger";
+    dotColor = "#E53935";
+    headerText = sim.message || "AFC Error — Tap Reset";
+    qLabel = sim.headerArmed ? "Tap Again" : "Reset";
+    qCls = sim.headerArmed ? "afc-quick-danger afc-armed" : "afc-quick-danger";
+  } else if (sim.busyStage) {
+    dotColor = "#29B6F6";
+    headerText = `${sim.busyStage}${nextSuffix}`;
+    qLabel = "Busy";
+    qDis = true;
   } else if (sim.bypassActive) {
-    dotColor = "#FF9800"; headerText = "Bypass Active"; qLabel = "Prep";
+    dotColor = "#FF9800";
+    headerText = "Bypass Active";
+    qLabel = "Prep";
   } else if (active) {
     dotColor = active.color;
-    headerText = `${sim.isPrinting ? "Printing" : "Loaded"}: ${active.display}${active.material ? " · " + active.material : ""}`;
-    qLabel = "Unload"; qCls = "afc-quick-warn";
+    headerText = `${sim.isPrinting ? "Printing" : "Loaded"}: ${active.display}${active.material ? " · " + active.material : ""}${nextSuffix}`;
+    qLabel = sim.headerArmed ? "Tap Again" : "Unload";
+    qCls = sim.headerArmed ? "afc-quick-warn afc-armed" : "afc-quick-warn";
   }
 
   const start = sim.currentPage * layout.lanesPerPage;
@@ -1621,20 +1575,16 @@ function render() {
 
   const cardsHtml = pageLanes.map(lane => {
     const dimmed = lane.status === "empty";
-    const extras = [];
-    if (layout.showWeight && !dimmed) {
-      if (lane.weight) extras.push(`${lane.weight}g`);
-    }
-    const weightHtml = extras.length
-      ? `<span class="afc-lane-weight">· ${extras.join(" · ")}</span>` : "";
+    const weightHtml = (layout.showWeight && lane.weight && !dimmed)
+      ? `<span class="afc-lane-weight">· ${lane.weight}g</span>` : "";
     const unitHtml = (showUnit && layout.showUnitLabel)
       ? `<span class="afc-lane-unit">${lane.unit}</span>` : "";
     return `
       <button class="afc-lane-card afc-card-${lane.status}" data-lane="${lane.name}">
-        <div class="afc-accent-bar" style="background:${lane.color};opacity:${dimmed ? 0.28 : 0.95};"></div>
+        <div class="afc-accent-bar" style="background:${lane.color};opacity:${dimmed ? 0.32 : 0.95};"></div>
         <div class="afc-card-body">
           <div class="afc-card-top">
-            <div class="afc-spool-swatch" style="width:${layout.swatchSize}px;height:${layout.swatchSize}px;background:${lane.color};opacity:${dimmed ? 0.35 : 1};${swatchBorderStyle(lane.color, dimmed, lane.active)}">
+            <div class="afc-spool-swatch" style="width:${layout.swatchSize}px;height:${layout.swatchSize}px;background:${lane.color};opacity:${dimmed ? 0.45 : 1};${swatchBorderStyle(lane.color, dimmed, lane.active)}">
               <div class="spool-hub"></div>
             </div>
             <div class="afc-card-meta">
@@ -1649,7 +1599,7 @@ function render() {
             </div>
           </div>
           <div class="afc-card-bottom">
-            <span class="afc-status-badge afc-badge-${lane.status}">${statusLabel(lane.status)}</span>
+            <span class="afc-status-badge afc-badge-${lane.status}">${badgeTextFor(lane)}</span>
             ${unitHtml}
           </div>
         </div>
@@ -1664,7 +1614,8 @@ function render() {
           <div class="afc-header-text">${headerText}</div>
         </div>
         ${pagerHtml}
-        <button class="afc-quick-btn ${qCls}" id="quickActionBtn" ${sim.isPrinting ? "disabled" : ""}>${qLabel}</button>
+        <button class="afc-quick-btn ${qCls}" id="quickActionBtn" ${qDis ? "disabled" : ""}>${qLabel}</button>
+        <button class="afc-pager-btn" id="openSettingsBtn" title="Display Settings">⚙</button>
       </div>
       <div class="afc-grid" style="grid-template-columns:repeat(${layout.columns}, minmax(0, 1fr)); grid-template-rows:repeat(${layout.rows}, minmax(0, 1fr)); gap:${layout.cardSpacing}px;">
         ${cardsHtml}
@@ -1676,24 +1627,43 @@ function render() {
     document.getElementById("nextPageBtn").onclick = () => { if (sim.currentPage < layout.totalPages - 1) { sim.currentPage++; render(); } };
   }
 
+  document.getElementById("openSettingsBtn").onclick = () => {
+    clearHeaderArm();
+    sim.subpage = "settings";
+    render();
+  };
+
   document.getElementById("quickActionBtn").onclick = () => {
-    if (sim.isPrinting) return;
-    if (sim.errorState) simulateReset();
-    else if (active) simulateUnload();
-    else simulatePrep(null);
+    if (qDis) return;
+    if (sim.errorState || active) {
+      if (!sim.headerArmed) {
+        clearHeaderArm();
+        sim.headerArmed = true;
+        sim.headerTimer = setTimeout(() => { sim.headerArmed = false; render(); }, 4000);
+        render();
+        return;
+      }
+      clearHeaderArm();
+      if (sim.errorState) simulateReset();
+      else simulateUnload();
+    } else {
+      simulatePrep(null);
+    }
   };
 
   root.querySelectorAll(".afc-lane-card").forEach(btn => {
     btn.onclick = () => {
-      sim.selectedLane = btn.dataset.lane;
+      clearHeaderArm();
       clearEjectArm();
       clearFeedback();
+      sim.selectedLane = btn.dataset.lane;
+      sim.subpage = "detail";
       render();
     };
   });
 }
 
-// Wire toolbar controls
+// Toolbar wiring
 document.querySelectorAll("#themeControls .chip-btn").forEach(btn => {
   btn.onclick = () => {
     document.querySelectorAll("#themeControls .chip-btn").forEach(b => b.classList.remove("active"));
@@ -1712,6 +1682,18 @@ document.querySelectorAll("#resControls .chip-btn").forEach(btn => {
     render();
   };
 });
+
+document.querySelectorAll("#scaleControls .chip-btn").forEach(btn => {
+  btn.onclick = () => {
+    sim.textScale = parseInt(btn.dataset.scale, 10);
+    render();
+  };
+});
+
+document.getElementById("hcToggleChip").onclick = () => {
+  sim.highContrast = !sim.highContrast;
+  render();
+};
 
 document.querySelectorAll("#laneCountControls .chip-btn").forEach(btn => {
   btn.onclick = () => {
@@ -1732,23 +1714,21 @@ document.querySelectorAll("#scenarioControls .chip-btn").forEach(btn => {
 });
 
 document.getElementById("ksBackBtn").onclick = () => {
-  if (sim.spoolmanOpen) {
-    sim.spoolmanOpen = false; render();
-  } else if (sim.selectedLane) {
-    sim.selectedLane = null; clearEjectArm(); clearFeedback(); render();
+  if (sim.subpage === "edit" || sim.subpage === "spoolman") {
+    sim.subpage = "detail"; render();
+  } else if (sim.subpage === "detail" || sim.subpage === "settings") {
+    sim.selectedLane = null; sim.subpage = "overview"; clearEjectArm(); clearFeedback(); render();
   }
 };
 document.getElementById("ksHomeBtn").onclick = () => {
-  sim.spoolmanOpen = false; sim.selectedLane = null; clearEjectArm(); clearFeedback(); render();
+  sim.selectedLane = null; sim.subpage = "overview"; clearEjectArm(); clearHeaderArm(); clearFeedback(); render();
 };
 document.getElementById("ksEstopBtn").onclick = () => {
   logGcode("M112", "Simulated KlipperScreen Emergency Stop");
 };
 
-logGcode("# Ready", "KlipperScreen theme simulator initialized");
+logGcode("# Ready", "Accessible KlipperScreen theme simulator initialized");
 
-// Optional URL parameters (used for README screenshots and shareable links):
-// ?theme=z-bolt&w=800&h=480&lanes=8&scenario=error&lane=lane2&spoolman=1&shot=1
 (function applyUrlParams() {
   const q = new URLSearchParams(location.search);
   const setActive = (groupId, attr, val) => {
@@ -1762,14 +1742,19 @@ logGcode("# Ready", "KlipperScreen theme simulator initialized");
     document.querySelectorAll("#resControls .chip-btn").forEach(b =>
       b.classList.toggle("active", b.dataset.w === String(sim.width) && b.dataset.h === String(sim.height)));
   }
+  if (q.get("scale")) { sim.textScale = parseInt(q.get("scale"), 10) || 100; }
+  if (q.get("hc") === "1") { sim.highContrast = true; }
   if (q.get("lanes")) { sim.laneCount = parseInt(q.get("lanes"), 10); setActive("laneCountControls", "lanes", sim.laneCount); }
   const scenario = q.get("scenario") || sim.scenario;
   setActive("scenarioControls", "scenario", scenario);
   applyScenario(scenario);
-  if (q.get("lane")) {
+  if (q.get("settings") === "1") {
+    sim.subpage = "settings";
+  } else if (q.get("lane")) {
     sim.selectedLane = q.get("lane");
-    if (q.get("spoolman") === "1") sim.spoolmanOpen = true;
-    render();
+    if (q.get("spoolman") === "1") sim.subpage = "spoolman";
+    else if (q.get("edit") === "1") sim.subpage = "edit";
+    else sim.subpage = "detail";
   }
   if (q.get("shot") === "1") {
     document.querySelectorAll(".studio-header, .toolbar, .inspector, .meta-caption").forEach(e => e.style.display = "none");

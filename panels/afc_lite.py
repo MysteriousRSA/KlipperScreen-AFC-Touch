@@ -1,8 +1,9 @@
-"""AFC Lite — Simplified, high-contrast AFC panel for KlipperScreen.
+"""AFC Lite — Simplified, accessible AFC panel for KlipperScreen.
 
-Designed specifically for small touchscreens (4.3" 480x272, 480x400, 800x480,
-and 480x800 portrait) with oversized touch targets, clear lane cards, and a
-focused single-lane action view.
+Designed for small touchscreens (4.3" 480x272, 480x400, 800x480, 480x800) and
+users with low vision: minimum 14px text, 100/125/150% text scaling, high
+contrast mode, shape+text status badges, color names, two-tap safety guards,
+Spoolman picker, and keyboard-free manual color/material editing.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ import logging
 import math
 import os
 import threading
+from dataclasses import replace
 from typing import Any, Dict, List, Optional, Tuple
 
 import gi
@@ -26,36 +28,45 @@ from ks_includes.afc_lite.afc_data import (  # noqa: E402
     STATUS_BUSY,
     STATUS_EMPTY,
     STATUS_ERROR,
-    STATUS_LOADED,
-    STATUS_READY,
     gcode_eject_lane,
     gcode_load_lane,
     gcode_prep,
     gcode_reset,
+    gcode_set_color,
+    gcode_set_material,
     gcode_unload_tool,
     hex_to_rgb_float,
     is_dark_color,
     is_very_light_color,
     parse_afc_state,
 )
+from ks_includes.afc_lite.css_builder import build_css  # noqa: E402
 from ks_includes.afc_lite.layout_math import LayoutSpec, compute_layout  # noqa: E402
+from ks_includes.afc_lite.presets import COLOR_PRESETS, MATERIAL_PRESETS  # noqa: E402
+from ks_includes.afc_lite.settings import (  # noqa: E402
+    VALID_TEXT_SCALES,
+    UiSettings,
+    load_settings,
+    push_recent_spool,
+    save_settings,
+)
 from ks_includes.afc_lite.spoolman_data import (  # noqa: E402
     SpoolInfo,
     extract_materials,
-    filter_spools,
     gcode_clear_spool_id,
     gcode_set_spool_id,
     map_spools_to_lanes,
     parse_spoolman_spools,
+    select_spools,
 )
 
-_CSS_LOADED = False
+_STATIC_CSS_LOADED = False
 
 
-def _ensure_css_loaded() -> None:
-    """Load the scoped AFC Lite stylesheet once across any KlipperScreen theme."""
-    global _CSS_LOADED
-    if _CSS_LOADED:
+def _ensure_static_css_loaded() -> None:
+    """Load the base AFC Lite structural stylesheet once."""
+    global _STATIC_CSS_LOADED
+    if _STATIC_CSS_LOADED:
         return
 
     css_path = os.path.join(os.path.dirname(os.path.abspath(afc_data.__file__)), "style.css")
@@ -73,7 +84,7 @@ def _ensure_css_loaded() -> None:
                 provider,
                 Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
             )
-            _CSS_LOADED = True
+            _STATIC_CSS_LOADED = True
     except Exception as exc:
         logging.error("Failed to load AFC Lite CSS: %s", exc)
 
@@ -93,12 +104,11 @@ class _SpoolSwatch(Gtk.DrawingArea):
         self.connect("draw", self._on_draw)
 
     def set_swatch(self, hex_color: str, dimmed: bool = False, active: bool = False) -> None:
-        changed = (
-            self._hex_color != hex_color
-            or self._dimmed != dimmed
-            or self._active != active
-        )
-        if not changed:
+        if (
+            self._hex_color == hex_color
+            and self._dimmed == dimmed
+            and self._active == active
+        ):
             return
         self._hex_color = hex_color
         self._dimmed = dimmed
@@ -113,16 +123,13 @@ class _SpoolSwatch(Gtk.DrawingArea):
 
     def _on_draw(self, widget: Gtk.Widget, cr) -> bool:
         alloc = widget.get_allocation()
-        w = alloc.width
-        h = alloc.height
-        cx = w / 2.0
-        cy = h / 2.0
+        w, h = alloc.width, alloc.height
+        cx, cy = w / 2.0, h / 2.0
         radius = max(4.0, (min(w, h) / 2.0) - 2.0)
 
         r, g, b = hex_to_rgb_float(self._hex_color)
-        alpha = 0.35 if self._dimmed else 1.0
+        alpha = 0.45 if self._dimmed else 1.0
 
-        # Active outer glow ring
         if self._active:
             cr.arc(cx, cy, radius + 1.0, 0, 2.0 * math.pi)
             cr.set_source_rgba(0.13, 0.77, 0.37, 0.9)
@@ -130,22 +137,19 @@ class _SpoolSwatch(Gtk.DrawingArea):
             cr.stroke()
             radius = max(3.5, radius - 2.0)
 
-        # Filament body fill
         cr.arc(cx, cy, radius, 0, 2.0 * math.pi)
         cr.set_source_rgba(r, g, b, alpha)
         cr.fill_preserve()
 
-        # Contrast border so pure black or pure white filament remains clear
         if is_dark_color(self._hex_color):
-            cr.set_source_rgba(0.85, 0.88, 0.94, 0.65 if not self._dimmed else 0.3)
+            cr.set_source_rgba(0.85, 0.88, 0.94, 0.7 if not self._dimmed else 0.35)
         elif is_very_light_color(self._hex_color):
-            cr.set_source_rgba(0.15, 0.18, 0.24, 0.55 if not self._dimmed else 0.25)
+            cr.set_source_rgba(0.15, 0.18, 0.24, 0.6 if not self._dimmed else 0.3)
         else:
-            cr.set_source_rgba(1.0, 1.0, 1.0, 0.22 if not self._dimmed else 0.15)
+            cr.set_source_rgba(1.0, 1.0, 1.0, 0.25 if not self._dimmed else 0.15)
         cr.set_line_width(1.6)
         cr.stroke()
 
-        # Inner spool hub cutout (samples active KlipperScreen theme background)
         hub_r = max(2.2, radius * 0.30)
         cr.arc(cx, cy, hub_r, 0, 2.0 * math.pi)
         parent = widget.get_parent()
@@ -159,7 +163,6 @@ class _SpoolSwatch(Gtk.DrawingArea):
         cr.set_source_rgba(0.5, 0.5, 0.5, 0.45)
         cr.set_line_width(1.0)
         cr.stroke()
-
         return False
 
 
@@ -186,9 +189,8 @@ class _AccentBar(Gtk.DrawingArea):
         w = max(2.0, float(alloc.width))
         h = max(4.0, float(alloc.height))
         rad = min(w / 2.0, 3.0)
-
         r, g, b = hex_to_rgb_float(self._hex_color)
-        alpha = 0.28 if self._dimmed else 0.95
+        alpha = 0.32 if self._dimmed else 0.95
 
         cr.new_sub_path()
         cr.arc(w - rad, rad, rad, -math.pi / 2.0, 0)
@@ -196,7 +198,6 @@ class _AccentBar(Gtk.DrawingArea):
         cr.arc(rad, h - rad, rad, math.pi / 2.0, math.pi)
         cr.arc(rad, rad, rad, math.pi, 3.0 * math.pi / 2.0)
         cr.close_path()
-
         cr.set_source_rgba(r, g, b, alpha)
         cr.fill()
         return False
@@ -219,14 +220,13 @@ class _StatusDot(Gtk.DrawingArea):
 
     def _on_draw(self, widget: Gtk.Widget, cr) -> bool:
         alloc = widget.get_allocation()
-        cx = alloc.width / 2.0
-        cy = alloc.height / 2.0
+        cx, cy = alloc.width / 2.0, alloc.height / 2.0
         radius = max(3.0, (min(alloc.width, alloc.height) / 2.0) - 1.0)
         r, g, b = hex_to_rgb_float(self._hex_color)
         cr.arc(cx, cy, radius, 0, 2.0 * math.pi)
         cr.set_source_rgb(r, g, b)
         cr.fill_preserve()
-        cr.set_source_rgba(1.0, 1.0, 1.0, 0.35)
+        cr.set_source_rgba(1.0, 1.0, 1.0, 0.4)
         cr.set_line_width(1.0)
         cr.stroke()
         return False
@@ -273,7 +273,6 @@ class _LaneCard(Gtk.Button):
         body.set_vexpand(True)
         body.set_valign(Gtk.Align.CENTER)
 
-        # Row 1: Swatch + Lane Name + Tool Map pill
         top_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         self.swatch = _SpoolSwatch(size=layout.swatch_size)
         top_row.pack_start(self.swatch, False, False, 0)
@@ -312,7 +311,6 @@ class _LaneCard(Gtk.Button):
         top_row.pack_start(name_col, True, True, 0)
         body.pack_start(top_row, False, False, 0)
 
-        # Row 2: Status pill (left) + optional unit label (right)
         bottom_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         self.status_badge = Gtk.Label()
         self.status_badge.set_xalign(0.5)
@@ -360,7 +358,7 @@ class _LaneCard(Gtk.Button):
             self.weight_label.set_no_show_all(True)
             self.weight_label.hide()
 
-        self.status_badge.set_text(lane.status_label.upper())
+        self.status_badge.set_text(lane.badge_text)
 
         if show_unit and layout.show_unit_label and lane.unit:
             self.unit_label.set_text(lane.unit.replace("_", " "))
@@ -384,34 +382,44 @@ class _LaneCard(Gtk.Button):
 
 
 class Panel(ScreenPanel):
-    """Simplified, small-screen accessible KlipperScreen panel for AFC."""
+    """Simplified, accessible KlipperScreen panel for AFC."""
 
     def __init__(self, screen, title, **kwargs) -> None:
         super().__init__(screen, title)
-        _ensure_css_loaded()
+        _ensure_static_css_loaded()
 
+        self._settings: UiSettings = load_settings()
         self._state: AFCState = AFCState(available=False)
         self._layout: LayoutSpec = compute_layout(
             getattr(self._screen, "width", 800),
             getattr(self._screen, "height", 480),
             4,
+            self._settings.text_scale,
         )
-        self._current_page: int = 0
+        self._current_page: int = self._settings.last_page
         self._selected_lane: Optional[str] = None
+
+        # Two-tap safety confirmation state
         self._eject_armed: bool = False
         self._eject_timer_id: Optional[int] = None
+        self._header_armed: bool = False
+        self._header_arm_timer_id: Optional[int] = None
         self._feedback_timer_id: Optional[int] = None
+
         self._grid_signature: Optional[tuple] = None
         self._cards: Dict[str, _LaneCard] = {}
+
+        # Dynamic runtime CSS provider (font scale + touch targets)
+        self._dynamic_css_provider: Optional[Gtk.CssProvider] = None
+        self._dynamic_css_key: Optional[Tuple[str, int]] = None
 
         # Spoolman picker state
         self._spools: Tuple[SpoolInfo, ...] = ()
         self._spools_loaded: bool = False
         self._spools_loading: bool = False
         self._spools_error: str = ""
-        self._spool_material_filter: str = "ALL"
 
-        # Root container carries the responsive tier CSS class
+        # Root container
         self._root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self._root.set_hexpand(True)
         self._root.set_vexpand(True)
@@ -425,12 +433,16 @@ class Panel(ScreenPanel):
 
         self._overview_page = self._build_overview_page()
         self._detail_page = self._build_detail_page()
+        self._edit_page = self._build_edit_page()
         self._spoolman_page = self._build_spoolman_page()
+        self._settings_page = self._build_settings_page()
         self._unavailable_page = self._build_unavailable_page()
 
         self._stack.add_named(self._overview_page, "overview")
         self._stack.add_named(self._detail_page, "detail")
+        self._stack.add_named(self._edit_page, "edit")
         self._stack.add_named(self._spoolman_page, "spoolman")
+        self._stack.add_named(self._settings_page, "settings")
         self._stack.add_named(self._unavailable_page, "unavailable")
 
         self._root.pack_start(self._stack, True, True, 0)
@@ -446,7 +458,6 @@ class Panel(ScreenPanel):
         page.set_vexpand(True)
         page.get_style_context().add_class("afc-page")
 
-        # Top Status Strip
         header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         header.get_style_context().add_class("afc-header-bar")
 
@@ -465,7 +476,6 @@ class Panel(ScreenPanel):
 
         header.pack_start(status_group, True, True, 0)
 
-        # Pagination control (only visible when total_pages > 1)
         self._pager_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
         self._pager_box.set_valign(Gtk.Align.CENTER)
 
@@ -487,7 +497,13 @@ class Panel(ScreenPanel):
 
         header.pack_start(self._pager_box, False, False, 0)
 
-        # Single contextual quick action button (Unload / Reset / Prep)
+        self._settings_btn = Gtk.Button(label="⚙")
+        self._settings_btn.set_can_focus(False)
+        self._settings_btn.set_valign(Gtk.Align.CENTER)
+        self._settings_btn.get_style_context().add_class("afc-pager-btn")
+        self._settings_btn.connect("clicked", self._on_open_settings)
+        header.pack_end(self._settings_btn, False, False, 0)
+
         self._quick_action_btn = Gtk.Button(label="Unload")
         self._quick_action_btn.set_can_focus(False)
         self._quick_action_btn.set_valign(Gtk.Align.CENTER)
@@ -497,7 +513,6 @@ class Panel(ScreenPanel):
 
         page.pack_start(header, False, False, 0)
 
-        # Responsive Lane Grid
         self._grid = Gtk.Grid()
         self._grid.set_column_homogeneous(True)
         self._grid.set_row_homogeneous(True)
@@ -508,12 +523,11 @@ class Panel(ScreenPanel):
         return page
 
     def _build_detail_page(self) -> Gtk.Box:
-        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         page.set_hexpand(True)
         page.set_vexpand(True)
         page.get_style_context().add_class("afc-page")
 
-        # Detail Top Bar: Large Back button + Lane Identity
         top_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         top_bar.get_style_context().add_class("afc-detail-header")
 
@@ -548,7 +562,7 @@ class Panel(ScreenPanel):
 
         identity.pack_start(id_text, True, True, 0)
 
-        self._detail_badge = Gtk.Label(label="READY")
+        self._detail_badge = Gtk.Label(label="● READY")
         self._detail_badge.set_valign(Gtk.Align.CENTER)
         self._detail_badge.get_style_context().add_class("afc-status-badge")
         identity.pack_end(self._detail_badge, False, False, 0)
@@ -556,14 +570,12 @@ class Panel(ScreenPanel):
         top_bar.pack_start(identity, True, True, 0)
         page.pack_start(top_bar, False, False, 0)
 
-        # Contextual notice banner (print safety, empty lane tip, or command sent toast)
         self._detail_notice = Gtk.Label()
         self._detail_notice.set_xalign(0.5)
         self._detail_notice.set_line_wrap(True)
         self._detail_notice.get_style_context().add_class("afc-notice-banner")
         page.pack_start(self._detail_notice, False, False, 0)
 
-        # Oversized Action Buttons Container
         self._action_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         self._action_box.set_homogeneous(True)
         self._action_box.set_hexpand(True)
@@ -589,15 +601,86 @@ class Panel(ScreenPanel):
 
         page.pack_start(self._action_box, True, True, 0)
 
-        # Spoolman quick trigger bar (hidden automatically when Spoolman is disabled)
-        self._spool_trigger_btn = Gtk.Button(label="Assign Spoolman Spool")
+        # Bottom utility row: Manual Color/Material Edit + optional Spoolman picker
+        self._detail_footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self._detail_footer.set_homogeneous(True)
+        self._detail_footer.set_hexpand(True)
+
+        self._edit_trigger_btn = Gtk.Button(label="Edit Color / Material")
+        self._edit_trigger_btn.set_can_focus(False)
+        self._edit_trigger_btn.get_style_context().add_class("afc-edit-btn")
+        self._edit_trigger_btn.get_style_context().add_class("color1")
+        self._edit_trigger_btn.connect("clicked", self._on_open_edit)
+        self._detail_footer.pack_start(self._edit_trigger_btn, True, True, 0)
+
+        self._spool_trigger_btn = Gtk.Button(label="Assign Spool")
         self._spool_trigger_btn.set_can_focus(False)
-        self._spool_trigger_btn.set_hexpand(True)
         self._spool_trigger_btn.get_style_context().add_class("afc-spool-trigger-btn")
         self._spool_trigger_btn.get_style_context().add_class("color1")
         self._spool_trigger_btn.connect("clicked", self._on_open_spoolman)
-        page.pack_start(self._spool_trigger_btn, False, False, 0)
+        self._detail_footer.pack_start(self._spool_trigger_btn, True, True, 0)
 
+        page.pack_start(self._detail_footer, False, False, 0)
+        return page
+
+    def _build_edit_page(self) -> Gtk.Box:
+        """Keyboard-free Color & Material preset editor (works without Spoolman)."""
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        page.set_hexpand(True)
+        page.set_vexpand(True)
+        page.get_style_context().add_class("afc-page")
+
+        top_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        top_bar.get_style_context().add_class("afc-header-bar")
+
+        back_btn = Gtk.Button(label="← Back")
+        back_btn.set_can_focus(False)
+        back_btn.get_style_context().add_class("afc-quick-btn")
+        back_btn.connect("clicked", self._on_subpage_back_to_detail)
+        top_bar.pack_start(back_btn, False, False, 0)
+
+        self._edit_title = Gtk.Label(label="Edit Filament")
+        self._edit_title.set_xalign(0.0)
+        self._edit_title.set_ellipsize(Pango.EllipsizeMode.END)
+        self._edit_title.get_style_context().add_class("afc-header-text")
+        top_bar.pack_start(self._edit_title, True, True, 0)
+
+        page.pack_start(top_bar, False, False, 0)
+
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_hexpand(True)
+        scroll.set_vexpand(True)
+        scroll.set_kinetic_scrolling(True)
+        scroll.set_capture_button_press(True)
+
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        body.set_hexpand(True)
+
+        mat_hdr = Gtk.Label(label="Material")
+        mat_hdr.set_xalign(0.0)
+        mat_hdr.get_style_context().add_class("afc-section-title")
+        body.pack_start(mat_hdr, False, False, 0)
+
+        self._edit_material_grid = Gtk.Grid()
+        self._edit_material_grid.set_column_homogeneous(True)
+        self._edit_material_grid.set_column_spacing(6)
+        self._edit_material_grid.set_row_spacing(6)
+        body.pack_start(self._edit_material_grid, False, False, 0)
+
+        col_hdr = Gtk.Label(label="Color")
+        col_hdr.set_xalign(0.0)
+        col_hdr.get_style_context().add_class("afc-section-title")
+        body.pack_start(col_hdr, False, False, 0)
+
+        self._edit_color_grid = Gtk.Grid()
+        self._edit_color_grid.set_column_homogeneous(True)
+        self._edit_color_grid.set_column_spacing(6)
+        self._edit_color_grid.set_row_spacing(6)
+        body.pack_start(self._edit_color_grid, False, False, 0)
+
+        scroll.add(body)
+        page.pack_start(scroll, True, True, 0)
         return page
 
     def _build_spoolman_page(self) -> Gtk.Box:
@@ -606,14 +689,13 @@ class Panel(ScreenPanel):
         page.set_vexpand(True)
         page.get_style_context().add_class("afc-page")
 
-        # Top Bar: Back + Title + Clear + Refresh
         top_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         top_bar.get_style_context().add_class("afc-header-bar")
 
         back_btn = Gtk.Button(label="← Back")
         back_btn.set_can_focus(False)
         back_btn.get_style_context().add_class("afc-quick-btn")
-        back_btn.connect("clicked", self._on_spoolman_back)
+        back_btn.connect("clicked", self._on_subpage_back_to_detail)
         top_bar.pack_start(back_btn, False, False, 0)
 
         self._spool_picker_title = Gtk.Label(label="Pick Spool")
@@ -638,7 +720,6 @@ class Panel(ScreenPanel):
 
         page.pack_start(top_bar, False, False, 0)
 
-        # 1-Tap Material Filter Strip (avoids cramped touch keyboards on 4.3" screens)
         self._filter_scroll = Gtk.ScrolledWindow()
         self._filter_scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
         self._filter_scroll.set_kinetic_scrolling(True)
@@ -649,7 +730,6 @@ class Panel(ScreenPanel):
         self._filter_scroll.add(self._filter_box)
         page.pack_start(self._filter_scroll, False, False, 0)
 
-        # Kinetic-scrolling Spool List / Grid
         self._spool_scroll = Gtk.ScrolledWindow()
         self._spool_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         self._spool_scroll.set_hexpand(True)
@@ -665,6 +745,69 @@ class Panel(ScreenPanel):
         self._spool_scroll.add(self._spool_list_grid)
 
         page.pack_start(self._spool_scroll, True, True, 0)
+        return page
+
+    def _build_settings_page(self) -> Gtk.Box:
+        """Display accessibility settings: Text Size (100/125/150%) & High Contrast."""
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        page.set_hexpand(True)
+        page.set_vexpand(True)
+        page.get_style_context().add_class("afc-page")
+
+        top_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        top_bar.get_style_context().add_class("afc-header-bar")
+
+        back_btn = Gtk.Button(label="← Back")
+        back_btn.set_can_focus(False)
+        back_btn.get_style_context().add_class("afc-quick-btn")
+        back_btn.connect("clicked", self._on_settings_back)
+        top_bar.pack_start(back_btn, False, False, 0)
+
+        title = Gtk.Label(label="Display Settings")
+        title.set_xalign(0.0)
+        title.get_style_context().add_class("afc-header-text")
+        top_bar.pack_start(title, True, True, 0)
+        page.pack_start(top_bar, False, False, 0)
+
+        # Text Size Section
+        size_hdr = Gtk.Label(label="Text Size")
+        size_hdr.set_xalign(0.0)
+        size_hdr.get_style_context().add_class("afc-section-title")
+        page.pack_start(size_hdr, False, False, 0)
+
+        size_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        size_row.set_homogeneous(True)
+        self._scale_btns: Dict[int, Gtk.Button] = {}
+        for scale in VALID_TEXT_SCALES:
+            btn = Gtk.Button(label=f"{scale}%")
+            btn.set_can_focus(False)
+            btn.get_style_context().add_class("afc-choice-btn")
+            btn.connect("clicked", lambda _w, s=scale: self._on_set_text_scale(s))
+            size_row.pack_start(btn, True, True, 0)
+            self._scale_btns[scale] = btn
+        page.pack_start(size_row, False, False, 0)
+
+        # High Contrast Section
+        hc_hdr = Gtk.Label(label="High Contrast Mode")
+        hc_hdr.set_xalign(0.0)
+        hc_hdr.get_style_context().add_class("afc-section-title")
+        page.pack_start(hc_hdr, False, False, 0)
+
+        hc_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        hc_row.set_homogeneous(True)
+        self._hc_off_btn = Gtk.Button(label="Standard Theme")
+        self._hc_off_btn.set_can_focus(False)
+        self._hc_off_btn.get_style_context().add_class("afc-choice-btn")
+        self._hc_off_btn.connect("clicked", lambda _w: self._on_set_high_contrast(False))
+        hc_row.pack_start(self._hc_off_btn, True, True, 0)
+
+        self._hc_on_btn = Gtk.Button(label="High Contrast")
+        self._hc_on_btn.set_can_focus(False)
+        self._hc_on_btn.get_style_context().add_class("afc-choice-btn")
+        self._hc_on_btn.connect("clicked", lambda _w: self._on_set_high_contrast(True))
+        hc_row.pack_start(self._hc_on_btn, True, True, 0)
+        page.pack_start(hc_row, False, False, 0)
+
         return page
 
     def _build_unavailable_page(self) -> Gtk.Box:
@@ -701,10 +844,12 @@ class Panel(ScreenPanel):
 
     def activate(self) -> None:
         self._reset_eject_arm()
+        self._reset_header_arm()
         self._sync_from_printer()
 
     def deactivate(self) -> None:
         self._reset_eject_arm()
+        self._reset_header_arm()
         self._clear_feedback_timer()
 
     def process_update(self, action: str, data: dict) -> None:
@@ -726,6 +871,29 @@ class Panel(ScreenPanel):
         self._state = parse_afc_state(printer_data)
         self._render()
 
+    def _apply_dynamic_css(self, layout: LayoutSpec) -> None:
+        key = (layout.tier, layout.text_scale)
+        if key == self._dynamic_css_key:
+            return
+        screen = Gdk.Screen.get_default()
+        if screen is None:
+            return
+
+        if self._dynamic_css_provider is None:
+            self._dynamic_css_provider = Gtk.CssProvider()
+            Gtk.StyleContext.add_provider_for_screen(
+                screen,
+                self._dynamic_css_provider,
+                Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1,
+            )
+
+        css_text = build_css(layout.tier, layout.text_scale)
+        try:
+            self._dynamic_css_provider.load_from_data(css_text.encode("utf-8"))
+            self._dynamic_css_key = key
+        except Exception as exc:
+            logging.error("Failed to apply dynamic AFC Lite CSS: %s", exc)
+
     def _apply_layout_metrics(self, layout: LayoutSpec) -> None:
         root_ctx = self._root.get_style_context()
         for cls in (
@@ -738,8 +906,21 @@ class Panel(ScreenPanel):
             root_ctx.remove_class(cls)
         root_ctx.add_class(layout.css_class)
 
+        if self._settings.high_contrast:
+            root_ctx.add_class("afc-hc")
+        else:
+            root_ctx.remove_class("afc-hc")
+
+        self._apply_dynamic_css(layout)
+
         margin = layout.outer_margin
-        for page in (self._overview_page, self._detail_page, self._spoolman_page):
+        for page in (
+            self._overview_page,
+            self._detail_page,
+            self._edit_page,
+            self._spoolman_page,
+            self._settings_page,
+        ):
             page.set_margin_top(margin)
             page.set_margin_bottom(margin)
             page.set_margin_start(margin)
@@ -761,8 +942,16 @@ class Panel(ScreenPanel):
         width = getattr(self._screen, "width", 800)
         height = getattr(self._screen, "height", 480)
         lane_count = len(self._state.lanes)
-        self._layout = compute_layout(width, height, lane_count)
+        self._layout = compute_layout(
+            width, height, lane_count, self._settings.text_scale
+        )
         self._apply_layout_metrics(self._layout)
+
+        active_page = self._stack.get_visible_child_name()
+        if active_page == "settings":
+            self._render_settings_view()
+            self._root.show_all()
+            return
 
         if not self._state.available or lane_count == 0:
             self._selected_lane = None
@@ -780,8 +969,10 @@ class Panel(ScreenPanel):
             lane = self._state.get_lane(self._selected_lane)
             if lane is not None:
                 self._render_detail(lane)
-                if self._stack.get_visible_child_name() == "spoolman":
+                if active_page == "spoolman":
                     self._render_spoolman_view(lane)
+                elif active_page == "edit":
+                    self._render_edit_view(lane)
                 else:
                     self._stack.set_visible_child_name("detail")
             else:
@@ -796,17 +987,37 @@ class Panel(ScreenPanel):
     def _render_header(self) -> None:
         active = self._state.active_lane
         btn_ctx = self._quick_action_btn.get_style_context()
-        for cls in ("afc-quick-danger", "afc-quick-warn", "color2", "color4"):
+        for cls in ("afc-quick-danger", "afc-quick-warn", "afc-armed", "color2", "color4"):
             btn_ctx.remove_class(cls)
+
+        next_lane_obj = (
+            self._state.get_lane(self._state.next_lane)
+            if self._state.next_lane
+            else None
+        )
+        next_suffix = (
+            f" · Next: {next_lane_obj.display_name}"
+            if (next_lane_obj is not None and not next_lane_obj.is_active)
+            else ""
+        )
 
         if self._state.error_state:
             self._header_dot.set_color("#E53935")
             msg = self._state.message or "AFC Error — Tap Reset"
             self._header_label.set_text(msg)
-            self._quick_action_btn.set_label("Reset")
+            self._quick_action_btn.set_label(
+                "Tap Again" if self._header_armed else "Reset"
+            )
             btn_ctx.add_class("afc-quick-danger")
             btn_ctx.add_class("color4")
+            if self._header_armed:
+                btn_ctx.add_class("afc-armed")
             self._quick_action_btn.set_sensitive(not self._state.is_printing)
+        elif self._state.busy_stage:
+            self._header_dot.set_color("#29B6F6")
+            self._header_label.set_text(f"{self._state.busy_stage}{next_suffix}")
+            self._quick_action_btn.set_label("Busy")
+            self._quick_action_btn.set_sensitive(False)
         elif self._state.bypass_active:
             self._header_dot.set_color("#FF9800")
             self._header_label.set_text("Bypass Active")
@@ -816,14 +1027,18 @@ class Panel(ScreenPanel):
             self._header_dot.set_color(active.color_hex)
             mat = f" · {active.material}" if active.material else ""
             prefix = "Printing: " if self._state.is_printing else "Loaded: "
-            self._header_label.set_text(f"{prefix}{active.display_name}{mat}")
-            self._quick_action_btn.set_label("Unload")
+            self._header_label.set_text(f"{prefix}{active.display_name}{mat}{next_suffix}")
+            self._quick_action_btn.set_label(
+                "Tap Again" if self._header_armed else "Unload"
+            )
             btn_ctx.add_class("afc-quick-warn")
             btn_ctx.add_class("color2")
+            if self._header_armed:
+                btn_ctx.add_class("afc-armed")
             self._quick_action_btn.set_sensitive(not self._state.is_printing)
         else:
             self._header_dot.set_color("#78909C")
-            self._header_label.set_text("No Filament Loaded")
+            self._header_label.set_text(f"No Filament Loaded{next_suffix}")
             self._quick_action_btn.set_label("Prep")
             self._quick_action_btn.set_sensitive(not self._state.is_printing)
 
@@ -845,6 +1060,7 @@ class Panel(ScreenPanel):
             lane_names,
             self._layout.columns,
             self._layout.tier,
+            self._layout.text_scale,
         )
 
         if signature != self._grid_signature:
@@ -879,17 +1095,18 @@ class Panel(ScreenPanel):
         sub_parts: List[str] = [lane.material_display]
         if lane.weight_display and not dimmed:
             sub_parts.append(lane.weight_display)
+        if lane.color_name and not dimmed:
+            sub_parts.append(lane.color_name)
         if lane.unit and len(self._state.units) > 1:
             sub_parts.append(lane.unit.replace("_", " "))
         self._detail_subtitle.set_text(" · ".join(sub_parts))
 
-        self._detail_badge.set_text(lane.status_label.upper())
+        self._detail_badge.set_text(lane.badge_text)
         badge_ctx = self._detail_badge.get_style_context()
         for cls in _LaneCard._BADGE_CLASSES:
             badge_ctx.remove_class(cls)
         badge_ctx.add_class(f"afc-badge-{lane.status}")
 
-        # Configure Primary & Secondary buttons with native KlipperScreen color classes
         p_ctx = self._primary_action_btn.get_style_context()
         s_ctx = self._secondary_action_btn.get_style_context()
         all_btn_classes = (
@@ -943,7 +1160,6 @@ class Panel(ScreenPanel):
             s_ctx.add_class("color1")
             self._secondary_action_btn.set_sensitive(not locked)
         else:
-            # Ready / Busy
             self._primary_action_btn.set_label(
                 "Loading..." if lane.status == STATUS_BUSY else "Load to Toolhead"
             )
@@ -958,20 +1174,20 @@ class Panel(ScreenPanel):
             s_ctx.add_class("color4" if self._eject_armed else "color1")
             self._secondary_action_btn.set_sensitive(not locked and lane.status != STATUS_BUSY)
 
-        # Spoolman quick trigger bar
-        if lane.spool_id is not None:
-            self._spool_trigger_btn.set_label("Change Spool")
-        else:
-            self._spool_trigger_btn.set_label("Assign Spool")
+        self._edit_trigger_btn.set_sensitive(not locked)
+        self._spool_trigger_btn.set_label(
+            "Change Spool" if lane.spool_id is not None else "Assign Spool"
+        )
         self._spool_trigger_btn.set_sensitive(not locked)
 
-        # Notice Banner content
         if self._feedback_timer_id is None:
             if locked:
                 self._set_notice("Print in progress — manual filament actions locked", "warn")
             elif lane.status == STATUS_ERROR or self._state.error_state:
                 err_msg = self._state.message or "AFC fault detected. Clear jam and tap Reset."
                 self._set_notice(err_msg, "error")
+            elif self._state.busy_stage:
+                self._set_notice(f"AFC working: {self._state.busy_stage}", "info")
             elif lane.status == STATUS_EMPTY:
                 self._set_notice(
                     f"Insert filament into {lane.display_name} to auto-prep.",
@@ -1001,18 +1217,13 @@ class Panel(ScreenPanel):
         else:
             self._spool_trigger_btn.show()
 
-        # Re-hide empty optional badges inside cards after show_all()
         show_unit = len(self._state.units) > 1
         for lane_name, card in self._cards.items():
             lane = self._state.get_lane(lane_name)
             if lane is not None:
                 if not lane.tool_map:
                     card.tool_badge.hide()
-                if not (
-                    self._layout.show_weight
-                    and lane.status != STATUS_EMPTY
-                    and lane.weight_display
-                ):
+                if not (self._layout.show_weight and lane.weight_display and lane.status != STATUS_EMPTY):
                     card.weight_label.hide()
                 if not (show_unit and self._layout.show_unit_label and lane.unit):
                     card.unit_label.hide()
@@ -1070,15 +1281,20 @@ class Panel(ScreenPanel):
     def _on_prev_page(self, _widget: Gtk.Widget) -> None:
         if self._current_page > 0:
             self._current_page -= 1
+            self._settings = replace(self._settings, last_page=self._current_page)
+            save_settings(self._settings)
             self._render()
 
     def _on_next_page(self, _widget: Gtk.Widget) -> None:
         if self._current_page < self._layout.total_pages - 1:
             self._current_page += 1
+            self._settings = replace(self._settings, last_page=self._current_page)
+            save_settings(self._settings)
             self._render()
 
     def _on_lane_selected(self, lane_name: str) -> None:
         self._reset_eject_arm()
+        self._reset_header_arm()
         self._clear_feedback_timer()
         self._selected_lane = lane_name
         lane = self._state.get_lane(lane_name)
@@ -1093,15 +1309,50 @@ class Panel(ScreenPanel):
         self._selected_lane = None
         self._stack.set_visible_child_name("overview")
 
+    def _on_subpage_back_to_detail(self, _widget: Gtk.Widget) -> None:
+        if self._selected_lane is not None:
+            lane = self._state.get_lane(self._selected_lane)
+            if lane is not None:
+                self._render_detail(lane)
+                self._stack.set_visible_child_name("detail")
+                self._apply_conditional_visibility()
+                return
+        self._stack.set_visible_child_name("overview")
+
     def _on_quick_action(self, widget: Gtk.Widget) -> None:
-        if self._state.is_printing:
+        if self._state.is_printing or self._state.busy_stage:
             return
-        if self._state.error_state:
-            self._send_gcode(widget, gcode_reset())
-        elif self._state.active_lane is not None:
-            self._send_gcode(widget, gcode_unload_tool())
-        else:
-            self._send_gcode(widget, gcode_prep())
+        if self._state.error_state or self._state.active_lane is not None:
+            if not self._header_armed:
+                self._arm_header_action()
+                return
+            self._reset_header_arm()
+            if self._state.error_state:
+                self._send_gcode(widget, gcode_reset())
+            else:
+                self._send_gcode(widget, gcode_unload_tool())
+            self._render_header()
+            return
+
+        self._send_gcode(widget, gcode_prep())
+
+    def _arm_header_action(self) -> None:
+        self._reset_header_arm()
+        self._header_armed = True
+        self._render_header()
+        self._header_arm_timer_id = GLib.timeout_add_seconds(4, self._on_header_arm_timeout)
+
+    def _on_header_arm_timeout(self) -> bool:
+        self._header_arm_timer_id = None
+        self._header_armed = False
+        self._render_header()
+        return False
+
+    def _reset_header_arm(self) -> None:
+        self._header_armed = False
+        if self._header_arm_timer_id is not None:
+            GLib.source_remove(self._header_arm_timer_id)
+            self._header_arm_timer_id = None
 
     def _on_primary_lane_action(self, widget: Gtk.Widget) -> None:
         if self._state.is_printing or self._selected_lane is None:
@@ -1132,13 +1383,11 @@ class Panel(ScreenPanel):
         if lane is None:
             return
 
-        # Empty lane uses secondary button for Force Load
         if lane.status == STATUS_EMPTY and not self._state.error_state:
             self._send_gcode(widget, gcode_load_lane(lane.name))
             self._show_temporary_feedback(f"Loading {lane.display_name}...")
             return
 
-        # Two-tap safety confirmation for Eject Spool
         if not self._eject_armed:
             self._arm_eject(lane)
             return
@@ -1169,11 +1418,140 @@ class Panel(ScreenPanel):
             self._eject_timer_id = None
 
     # ------------------------------------------------------------------
+    # Display Accessibility Settings
+    # ------------------------------------------------------------------
+
+    def _on_open_settings(self, _widget: Gtk.Widget) -> None:
+        self._reset_header_arm()
+        self._render_settings_view()
+        self._stack.set_visible_child_name("settings")
+        self._root.show_all()
+
+    def _on_settings_back(self, _widget: Gtk.Widget) -> None:
+        self._render()
+        self._stack.set_visible_child_name("overview")
+
+    def _on_set_text_scale(self, scale: int) -> None:
+        if scale not in VALID_TEXT_SCALES:
+            return
+        self._settings = replace(self._settings, text_scale=scale)
+        save_settings(self._settings)
+        self._render()
+
+    def _on_set_high_contrast(self, enabled: bool) -> None:
+        self._settings = replace(self._settings, high_contrast=enabled)
+        save_settings(self._settings)
+        self._render()
+
+    def _render_settings_view(self) -> None:
+        for scale, btn in self._scale_btns.items():
+            ctx = btn.get_style_context()
+            if scale == self._settings.text_scale:
+                ctx.add_class("afc-choice-current")
+                ctx.add_class("active")
+            else:
+                ctx.remove_class("afc-choice-current")
+                ctx.remove_class("active")
+
+        for btn, active in (
+            (self._hc_off_btn, not self._settings.high_contrast),
+            (self._hc_on_btn, self._settings.high_contrast),
+        ):
+            ctx = btn.get_style_context()
+            if active:
+                ctx.add_class("afc-choice-current")
+                ctx.add_class("active")
+            else:
+                ctx.remove_class("afc-choice-current")
+                ctx.remove_class("active")
+
+    # ------------------------------------------------------------------
+    # Manual Color & Material Editor (No Spoolman Required)
+    # ------------------------------------------------------------------
+
+    def _on_open_edit(self, _widget: Gtk.Widget) -> None:
+        if self._state.is_printing or self._selected_lane is None:
+            return
+        lane = self._state.get_lane(self._selected_lane)
+        if lane is None:
+            return
+        self._reset_eject_arm()
+        self._render_edit_view(lane)
+        self._stack.set_visible_child_name("edit")
+        self._root.show_all()
+
+    def _render_edit_view(self, lane: LaneInfo) -> None:
+        self._edit_title.set_text(f"Edit · {lane.display_name}")
+
+        for grid in (self._edit_material_grid, self._edit_color_grid):
+            for child in grid.get_children():
+                grid.remove(child)
+
+        mat_cols = max(2, min(5, self._layout.edit_columns))
+        for idx, mat in enumerate(MATERIAL_PRESETS):
+            btn = Gtk.Button(label=mat)
+            btn.set_can_focus(False)
+            btn.set_hexpand(True)
+            btn.get_style_context().add_class("afc-choice-btn")
+            if lane.material == mat:
+                btn.get_style_context().add_class("afc-choice-current")
+                btn.get_style_context().add_class("active")
+            btn.connect("clicked", lambda w, m=mat: self._on_pick_material(w, m))
+            self._edit_material_grid.attach(btn, idx % mat_cols, idx // mat_cols, 1, 1)
+
+        col_cols = max(2, min(4, self._layout.edit_columns))
+        for idx, (cname, chex) in enumerate(COLOR_PRESETS):
+            btn = Gtk.Button()
+            btn.set_can_focus(False)
+            btn.set_hexpand(True)
+            btn.get_style_context().add_class("afc-choice-btn")
+            if lane.has_custom_color and lane.color_hex == chex.upper():
+                btn.get_style_context().add_class("afc-choice-current")
+                btn.get_style_context().add_class("active")
+
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            swatch = _SpoolSwatch(size=20)
+            swatch.set_swatch(chex, dimmed=False, active=False)
+            row.pack_start(swatch, False, False, 0)
+
+            lbl = Gtk.Label(label=cname)
+            lbl.set_xalign(0.0)
+            lbl.set_ellipsize(Pango.EllipsizeMode.END)
+            lbl.get_style_context().add_class("afc-swatch-name")
+            row.pack_start(lbl, True, True, 0)
+
+            btn.add(row)
+            btn.connect(
+                "clicked",
+                lambda w, c=chex, n=cname: self._on_pick_color(w, c, n),
+            )
+            self._edit_color_grid.attach(btn, idx % col_cols, idx // col_cols, 1, 1)
+
+    def _on_pick_material(self, widget: Gtk.Widget, material: str) -> None:
+        if self._state.is_printing or self._selected_lane is None:
+            return
+        lane = self._state.get_lane(self._selected_lane)
+        if lane is None:
+            return
+        self._send_gcode(widget, gcode_set_material(lane.name, material))
+        self._show_temporary_feedback(f"Set {lane.display_name} to {material}")
+        self._on_subpage_back_to_detail(widget)
+
+    def _on_pick_color(self, widget: Gtk.Widget, color_hex: str, color_label: str) -> None:
+        if self._state.is_printing or self._selected_lane is None:
+            return
+        lane = self._state.get_lane(self._selected_lane)
+        if lane is None:
+            return
+        self._send_gcode(widget, gcode_set_color(lane.name, color_hex))
+        self._show_temporary_feedback(f"Set {lane.display_name} color to {color_label}")
+        self._on_subpage_back_to_detail(widget)
+
+    # ------------------------------------------------------------------
     # Spoolman Integration
     # ------------------------------------------------------------------
 
     def _is_spoolman_enabled(self) -> bool:
-        """Return True if Spoolman is enabled in KlipperScreen/Moonraker or in use."""
         if any(lane.spool_id is not None for lane in self._state.lanes):
             return True
         spoolman_flag = getattr(self._printer, "spoolman", None)
@@ -1188,23 +1566,12 @@ class Panel(ScreenPanel):
         if lane is None:
             return
         self._reset_eject_arm()
-        self._spool_material_filter = "ALL"
         self._render_spoolman_view(lane)
         self._stack.set_visible_child_name("spoolman")
         self._root.show_all()
         self._apply_conditional_visibility()
         if not self._spools_loaded and not self._spools_loading:
             self._fetch_spoolman_spools(force=False)
-
-    def _on_spoolman_back(self, _widget: Gtk.Widget) -> None:
-        if self._selected_lane is not None:
-            lane = self._state.get_lane(self._selected_lane)
-            if lane is not None:
-                self._render_detail(lane)
-                self._stack.set_visible_child_name("detail")
-                self._apply_conditional_visibility()
-                return
-        self._stack.set_visible_child_name("overview")
 
     def _on_clear_spool(self, widget: Gtk.Widget) -> None:
         if self._state.is_printing or self._selected_lane is None:
@@ -1222,14 +1589,17 @@ class Panel(ScreenPanel):
         lane = self._state.get_lane(self._selected_lane)
         if lane is None:
             return
+        self._settings = push_recent_spool(self._settings, spool.spool_id)
+        save_settings(self._settings)
         self._send_gcode(widget, gcode_set_spool_id(lane.name, spool.spool_id))
         self._stack.set_visible_child_name("detail")
         self._show_temporary_feedback(
-            f"Assigned #{spool.spool_id} ({spool.display_title}) to {lane.display_name}"
+            f"Assigned {spool.display_title} to {lane.display_name}"
         )
 
     def _on_select_material_filter(self, material: str) -> None:
-        self._spool_material_filter = material
+        self._settings = replace(self._settings, spool_filter=material)
+        save_settings(self._settings)
         if self._selected_lane is not None:
             lane = self._state.get_lane(self._selected_lane)
             if lane is not None:
@@ -1304,21 +1674,25 @@ class Panel(ScreenPanel):
         )
         self._spool_refresh_btn.set_sensitive(not self._spools_loading)
 
-        # Rebuild 1-tap material filter chips
         for child in self._filter_box.get_children():
             self._filter_box.remove(child)
 
-        materials = ("ALL",) + extract_materials(self._spools)
-        if self._spool_material_filter not in materials:
-            self._spool_material_filter = "ALL"
+        chips: List[str] = ["ALL"]
+        if self._settings.recent_spools:
+            chips.append("RECENT")
+        chips.extend(extract_materials(self._spools))
 
-        if len(materials) > 1:
-            for mat in materials:
-                label = "All" if mat == "ALL" else mat
+        active_filter = self._settings.spool_filter
+        if active_filter not in chips:
+            active_filter = "ALL"
+
+        if len(chips) > 1:
+            for mat in chips:
+                label = "All" if mat == "ALL" else ("Recent" if mat == "RECENT" else mat)
                 chip = Gtk.Button(label=label)
                 chip.set_can_focus(False)
                 chip.get_style_context().add_class("afc-filter-chip")
-                if mat == self._spool_material_filter:
+                if mat == active_filter:
                     chip.get_style_context().add_class("afc-filter-active")
                     chip.get_style_context().add_class("active")
                 chip.connect("clicked", lambda _w, m=mat: self._on_select_material_filter(m))
@@ -1327,7 +1701,6 @@ class Panel(ScreenPanel):
         else:
             self._filter_scroll.hide()
 
-        # Rebuild spool items grid
         for child in self._spool_list_grid.get_children():
             self._spool_list_grid.remove(child)
 
@@ -1357,7 +1730,12 @@ class Panel(ScreenPanel):
             self._spool_list_grid.attach(box, 0, 0, 1, 1)
             return
 
-        filtered = filter_spools(self._spools, self._spool_material_filter)
+        filtered = select_spools(
+            self._spools,
+            selection=active_filter,
+            recent_ids=self._settings.recent_spools,
+            lane_material=lane.material,
+        )
         if not filtered:
             lbl = Gtk.Label(label="No spools found.")
             lbl.set_hexpand(True)
@@ -1366,7 +1744,7 @@ class Panel(ScreenPanel):
             return
 
         assigned_map = map_spools_to_lanes(self._state.lanes)
-        cols = 2 if self._layout.tier in ("standard", "large") else 1
+        cols = self._layout.spool_columns
         swatch_sz = 24 if self._layout.compact_header else 30
 
         for idx, spool in enumerate(filtered):

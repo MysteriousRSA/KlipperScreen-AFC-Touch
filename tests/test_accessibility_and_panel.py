@@ -1,0 +1,315 @@
+"""Tests for accessibility, settings, contrast audit, manual edit, and GTK panel stub."""
+
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+import types
+import unittest
+
+from ks_includes.afc_lite.afc_data import (
+    color_name,
+    gcode_set_color,
+    gcode_set_material,
+    parse_afc_state,
+)
+from ks_includes.afc_lite.css_builder import (
+    MIN_FONT_PX,
+    MIN_TEXT_OPACITY,
+    TEXT_OPACITY,
+    TIER_ORDER,
+    build_css,
+    font_sizes_for,
+    touch_min_for,
+)
+from ks_includes.afc_lite.layout_math import compute_layout
+from ks_includes.afc_lite.palettes import (
+    AA_NORMAL_TEXT,
+    THEME_PALETTES,
+    audit_high_contrast,
+    audit_palette,
+)
+from ks_includes.afc_lite.settings import (
+    UiSettings,
+    load_settings,
+    push_recent_spool,
+    save_settings,
+)
+from ks_includes.afc_lite.spoolman_data import SpoolInfo, select_spools
+
+
+class TestAccessibilityAndData(unittest.TestCase):
+    def test_minimum_font_and_opacity_across_all_tiers(self) -> None:
+        for tier in TIER_ORDER:
+            for scale in (100, 125, 150):
+                fonts = font_sizes_for(tier, scale)
+                for role, px in fonts.items():
+                    self.assertGreaterEqual(px, MIN_FONT_PX, f"{tier}/{scale}/{role}={px}")
+                touch = touch_min_for(tier, scale)
+                for role, h in touch.items():
+                    self.assertGreaterEqual(h, 40, f"{tier}/{scale}/{role}={h}")
+                css = build_css(tier, scale)
+                self.assertIn(".afc-lite-root", css)
+
+        for sel, op in TEXT_OPACITY.items():
+            self.assertGreaterEqual(op, MIN_TEXT_OPACITY, sel)
+
+    def test_wcag_contrast_passes_all_themes_and_high_contrast(self) -> None:
+        for theme in THEME_PALETTES:
+            for label, ratio in audit_palette(theme):
+                self.assertGreaterEqual(ratio, AA_NORMAL_TEXT, f"{theme}: {label} = {ratio:.2f}")
+        for label, ratio in audit_high_contrast():
+            self.assertGreaterEqual(ratio, AA_NORMAL_TEXT, f"HC: {label} = {ratio:.2f}")
+
+    def test_settings_roundtrip_and_corrupt_recovery(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "settings.json")
+            self.assertEqual(load_settings(path), UiSettings())
+
+            s = UiSettings(text_scale=125, high_contrast=True, last_page=1, spool_filter="PETG", recent_spools=(3, 1))
+            self.assertTrue(save_settings(s, path))
+            self.assertEqual(load_settings(path), s)
+
+            s2 = push_recent_spool(s, 7)
+            self.assertEqual(s2.recent_spools, (7, 3, 1))
+
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("{not valid json")
+            self.assertEqual(load_settings(path), UiSettings())
+
+    def test_color_names_next_lane_busy_stage_and_manual_gcodes(self) -> None:
+        self.assertEqual(color_name("#FFFFFF"), "White")
+        self.assertEqual(color_name("#1A1A1A"), "Black")
+        self.assertEqual(color_name("#E53935"), "Red")
+
+        state = parse_afc_state(
+            {
+                "AFC": {
+                    "current_load": "lane2",
+                    "next_lane": "lane1",
+                    "current_state": "Loading Lane 1",
+                    "lanes": ["lane1", "lane2"],
+                },
+                "AFC_stepper lane1": {"prep": True, "color": "FFFFFF", "material": "PLA", "status": "Ready"},
+                "AFC_stepper lane2": {"prep": True, "tool_loaded": True, "color": "E53935", "material": "PETG", "status": "Tooled"},
+            }
+        )
+        self.assertEqual(state.busy_stage, "Loading Lane 1")
+        l1, l2 = state.lanes
+        self.assertTrue(l1.is_next)
+        self.assertEqual(l1.badge_text, "→ NEXT")
+        self.assertEqual(l1.color_name, "White")
+        self.assertEqual(l2.badge_text, "✓ LOADED")
+
+        self.assertEqual(gcode_set_color("lane1", "#ff5500"), "SET_COLOR LANE=lane1 COLOR=FF5500")
+        self.assertEqual(gcode_set_material("lane1", "petg"), "SET_MATERIAL LANE=lane1 MATERIAL=PETG")
+        with self.assertRaises(ValueError):
+            gcode_set_color("lane1", "bad")
+        with self.assertRaises(ValueError):
+            gcode_set_material("lane1", "PLA\nM112")
+
+    def test_layout_scaling_reduces_density(self) -> None:
+        base = compute_layout(800, 480, 8, text_scale=100)
+        scaled = compute_layout(800, 480, 8, text_scale=125)
+        self.assertEqual((base.columns, base.total_pages), (4, 1))
+        self.assertEqual((scaled.columns, scaled.total_pages), (2, 2))
+
+    def test_spool_selection_recent_and_material_sort(self) -> None:
+        spools = (
+            SpoolInfo(1, "A", material="ABS"),
+            SpoolInfo(2, "B", material="PLA"),
+            SpoolInfo(3, "C", material="PETG"),
+        )
+        ordered = select_spools(spools, selection="ALL", lane_material="PETG")
+        self.assertEqual([s.spool_id for s in ordered], [3, 1, 2])
+        recent = select_spools(spools, selection="RECENT", recent_ids=(2, 1))
+        self.assertEqual([s.spool_id for s in recent], [2, 1])
+
+
+def _install_gtk_stubs():
+    """Install minimal in-memory GTK3/KlipperScreen stubs to exercise Panel."""
+    class _StyleCtx:
+        def __init__(self) -> None:
+            self.classes = set()
+        def add_class(self, c: str) -> None: self.classes.add(c)
+        def remove_class(self, c: str) -> None: self.classes.discard(c)
+        def get_background_color(self, _f): return types.SimpleNamespace(red=0.1, green=0.1, blue=0.1, alpha=1.0)
+        @staticmethod
+        def add_provider_for_screen(*_a): pass
+
+    class _Widget:
+        def __init__(self, **kw) -> None:
+            self._children = []
+            self._signals = {}
+            self._ctx = _StyleCtx()
+            self._visible = True
+            self._sensitive = True
+            self._text = kw.get("label", "")
+            self._orientation = kw.get("orientation", 0)
+        def get_style_context(self): return self._ctx
+        def set_hexpand(self, _v): pass
+        def set_vexpand(self, _v): pass
+        def set_valign(self, _v): pass
+        def set_halign(self, _v): pass
+        def set_xalign(self, _v): pass
+        def set_ellipsize(self, _v): pass
+        def set_line_wrap(self, _v): pass
+        def set_justify(self, _v): pass
+        def set_can_focus(self, _v): pass
+        def set_size_request(self, _w, _h): pass
+        def set_margin_top(self, _v): pass
+        def set_margin_bottom(self, _v): pass
+        def set_margin_start(self, _v): pass
+        def set_margin_end(self, _v): pass
+        def set_spacing(self, _v): pass
+        def set_column_spacing(self, _v): pass
+        def set_row_spacing(self, _v): pass
+        def set_column_homogeneous(self, _v): pass
+        def set_row_homogeneous(self, _v): pass
+        def set_homogeneous(self, _v): pass
+        def set_policy(self, *_a): pass
+        def set_kinetic_scrolling(self, _v): pass
+        def set_capture_button_press(self, _v): pass
+        def set_no_show_all(self, _v): pass
+        def set_orientation(self, o): self._orientation = o
+        def get_orientation(self): return self._orientation
+        def show(self): self._visible = True
+        def hide(self): self._visible = False
+        def show_all(self): self._visible = True
+        def set_sensitive(self, v): self._sensitive = v
+        def set_text(self, t): self._text = t
+        def get_text(self): return self._text
+        def set_label(self, t): self._text = t
+        def queue_draw(self): pass
+        def add(self, child): self._children.append(child)
+        def pack_start(self, child, *_a): self._children.append(child)
+        def pack_end(self, child, *_a): self._children.append(child)
+        def attach(self, child, *_a): self._children.append(child)
+        def get_children(self): return list(self._children)
+        def remove(self, child):
+            if child in self._children:
+                self._children.remove(child)
+        def connect(self, sig, cb): self._signals[sig] = cb
+        def click(self):
+            if "clicked" in self._signals:
+                self._signals["clicked"](self)
+
+    class _Stack(_Widget):
+        def __init__(self):
+            super().__init__()
+            self._pages = {}
+            self._current = "overview"
+        def add_named(self, w, name): self._pages[name] = w
+        def set_visible_child_name(self, name): self._current = name
+        def get_visible_child_name(self): return self._current
+        def set_transition_type(self, _t): pass
+        def set_transition_duration(self, _d): pass
+
+    class _CssProvider:
+        def load_from_path(self, _p): pass
+        def load_from_data(self, _d): pass
+
+    gtk = types.SimpleNamespace(
+        Box=_Widget, Button=_Widget, Label=_Widget, Grid=_Widget,
+        DrawingArea=_Widget, ScrolledWindow=_Widget, Stack=_Stack,
+        CssProvider=_CssProvider, StyleContext=_StyleCtx,
+        Orientation=types.SimpleNamespace(HORIZONTAL=0, VERTICAL=1),
+        Align=types.SimpleNamespace(CENTER=0),
+        Justification=types.SimpleNamespace(CENTER=0),
+        PolicyType=types.SimpleNamespace(AUTOMATIC=0, NEVER=1),
+        StackTransitionType=types.SimpleNamespace(SLIDE_LEFT_RIGHT=0),
+        StateFlags=types.SimpleNamespace(NORMAL=0),
+        STYLE_PROVIDER_PRIORITY_APPLICATION=600,
+    )
+    gdk = types.SimpleNamespace(Screen=types.SimpleNamespace(get_default=lambda: object()))
+    glib = types.SimpleNamespace(
+        timeout_add_seconds=lambda _s, _cb: 1,
+        source_remove=lambda _i: None,
+        idle_add=lambda cb, *a: cb(*a),
+    )
+    pango = types.SimpleNamespace(EllipsizeMode=types.SimpleNamespace(END=0))
+    gi_mod = types.ModuleType("gi")
+    gi_mod.require_version = lambda *_a: None
+    repo_mod = types.ModuleType("gi.repository")
+    repo_mod.Gtk = gtk
+    repo_mod.Gdk = gdk
+    repo_mod.GLib = glib
+    repo_mod.Pango = pango
+
+    class _BaseScreenPanel:
+        def __init__(self, screen, title):
+            self._screen = screen
+            self._printer = screen.printer
+            self.content = _Widget()
+
+    sp_mod = types.ModuleType("ks_includes.screen_panel")
+    sp_mod.ScreenPanel = _BaseScreenPanel
+
+    sys.modules["gi"] = gi_mod
+    sys.modules["gi.repository"] = repo_mod
+    sys.modules["ks_includes.screen_panel"] = sp_mod
+
+
+class TestPanelWithGtkStub(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self._prev_env = os.environ.get("AFC_LITE_SETTINGS")
+        os.environ["AFC_LITE_SETTINGS"] = os.path.join(self._tmp.name, "settings.json")
+        _install_gtk_stubs()
+        sys.modules.pop("panels.afc_lite", None)
+        from panels.afc_lite import Panel
+        self.sent_gcodes = []
+        printer = types.SimpleNamespace(
+            spoolman=True,
+            data={
+                "AFC": {"current_load": "lane2", "next_lane": "lane1", "lanes": ["lane1", "lane2"]},
+                "AFC_stepper lane1": {"prep": True, "color": "FFFFFF", "material": "PLA", "map": "T0", "status": "Ready"},
+                "AFC_stepper lane2": {"prep": True, "tool_loaded": True, "color": "FB8C00", "material": "PETG", "map": "T1", "status": "Tooled"},
+            },
+        )
+        screen = types.SimpleNamespace(
+            width=480,
+            height=272,
+            printer=printer,
+            _send_action=lambda _w, _m, params: self.sent_gcodes.append(params["script"]),
+        )
+        self.panel = Panel(screen, "AFC")
+        self.panel.activate()
+
+    def tearDown(self) -> None:
+        if self._prev_env is None:
+            os.environ.pop("AFC_LITE_SETTINGS", None)
+        else:
+            os.environ["AFC_LITE_SETTINGS"] = self._prev_env
+        self._tmp.cleanup()
+
+    def test_two_tap_header_unload_and_manual_edit_and_settings(self) -> None:
+        # First tap arms header unload, does not send G-code yet
+        self.panel._quick_action_btn.click()
+        self.assertEqual(self.sent_gcodes, [])
+        self.assertEqual(self.panel._quick_action_btn.get_text(), "Tap Again")
+
+        # Second tap sends TOOL_UNLOAD
+        self.panel._quick_action_btn.click()
+        self.assertEqual(self.sent_gcodes, ["TOOL_UNLOAD"])
+
+        # Open lane1 -> Edit -> pick PETG and Red
+        self.panel._on_lane_selected("lane1")
+        self.assertEqual(self.panel._stack.get_visible_child_name(), "detail")
+        self.panel._edit_trigger_btn.click()
+        self.assertEqual(self.panel._stack.get_visible_child_name(), "edit")
+        self.panel._on_pick_material(self.panel._edit_trigger_btn, "PETG")
+        self.panel._on_pick_color(self.panel._edit_trigger_btn, "#E53935", "Red")
+        self.assertIn("SET_MATERIAL LANE=lane1 MATERIAL=PETG", self.sent_gcodes)
+        self.assertIn("SET_COLOR LANE=lane1 COLOR=E53935", self.sent_gcodes)
+
+        # Toggle accessibility settings and verify persistence
+        self.panel._on_set_text_scale(150)
+        self.panel._on_set_high_contrast(True)
+        self.assertIn("afc-hc", self.panel._root.get_style_context().classes)
+        self.assertEqual(load_settings().text_scale, 150)
+
+
+if __name__ == "__main__":
+    unittest.main()

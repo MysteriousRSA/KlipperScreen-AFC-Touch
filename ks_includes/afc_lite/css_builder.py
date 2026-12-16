@@ -1,0 +1,124 @@
+"""Generates the size-related part of the AFC Lite stylesheet.
+
+Font sizes, touch-target minimums and text opacity are generated here (instead
+of living in style.css) so that:
+  * no text is ever smaller than MIN_FONT_PX,
+  * the user's text-size setting scales everything consistently,
+  * the rules can be unit-tested and mirrored into the browser preview.
+"""
+
+from __future__ import annotations
+
+from typing import Dict, List, Tuple
+
+MIN_FONT_PX = 14
+MIN_TEXT_OPACITY = 0.85
+
+# Tier order used by every table below.
+TIER_ORDER: Tuple[str, ...] = ("ultra_compact", "compact", "standard", "portrait", "large")
+
+# role -> (selectors, per-tier base font px)
+FONT_ROLES: Dict[str, Tuple[str, Tuple[int, int, int, int, int]]] = {
+    "header":       (".afc-header-text",                 (14, 14, 15, 15, 18)),
+    "button":       ("button.afc-quick-btn, button.afc-pager-btn, button.afc-filter-chip, "
+                     "button.afc-back-btn, button.afc-choice-btn", (14, 14, 14, 15, 16)),
+    "title":        (".afc-lane-title",                  (15, 16, 18, 18, 20)),
+    "material":     (".afc-lane-material",               (14, 14, 15, 15, 16)),
+    "weight":       (".afc-lane-weight",                 (14, 14, 14, 14, 15)),
+    "badge":        (".afc-status-badge",                (14, 14, 14, 14, 15)),
+    "pill":         (".afc-tool-pill, .afc-spool-tag",   (14, 14, 14, 14, 14)),
+    "unit":         (".afc-lane-unit",                   (14, 14, 14, 14, 14)),
+    "pager":        (".afc-pager-label",                 (14, 14, 14, 14, 15)),
+    "detail_title": (".afc-detail-title",                (16, 17, 18, 18, 20)),
+    "detail_sub":   (".afc-detail-subtitle",             (14, 14, 15, 15, 16)),
+    "notice":       (".afc-notice-banner",               (14, 14, 14, 14, 15)),
+    "action":       ("button.afc-action-btn",            (16, 17, 20, 20, 22)),
+    "trigger":      ("button.afc-spool-trigger-btn, button.afc-edit-btn", (14, 15, 16, 16, 17)),
+    "spool_name":   (".afc-spool-name",                  (15, 15, 16, 16, 17)),
+    "spool_meta":   (".afc-spool-meta",                  (14, 14, 14, 14, 15)),
+    "section":      (".afc-section-title",               (14, 15, 16, 16, 17)),
+    "swatch_name":  (".afc-swatch-name",                 (14, 14, 14, 14, 15)),
+    "empty_title":  (".afc-empty-title",                 (18, 19, 20, 20, 22)),
+    "empty_sub":    (".afc-empty-subtitle, .afc-spool-status-label", (14, 14, 15, 15, 16)),
+}
+
+# Minimum touch-target height (px) per role: (ultra_compact, everything else).
+TOUCH_MIN: Dict[str, Tuple[int, int]] = {
+    "button": (40, 44),
+    "trigger": (40, 48),
+    "action": (48, 56),
+}
+
+# Text opacity per selector. Every value must stay >= MIN_TEXT_OPACITY.
+TEXT_OPACITY: Dict[str, float] = {
+    ".afc-lane-material": 0.9,
+    ".afc-lane-weight": 0.85,
+    ".afc-lane-unit": 0.85,
+    ".afc-detail-subtitle": 0.9,
+    ".afc-spool-meta": 0.85,
+    ".afc-empty-subtitle": 0.9,
+    ".afc-pager-label": 0.9,
+    ".afc-card-empty .afc-lane-title": 0.85,
+    ".afc-card-empty .afc-lane-material": 0.85,
+}
+
+_PREFIX = ".afc-lite-root "
+
+
+def scaled_font_px(base: int, text_scale: int) -> int:
+    return max(MIN_FONT_PX, int(round(base * text_scale / 100.0)))
+
+
+def tier_index(tier: str) -> int:
+    try:
+        return TIER_ORDER.index(tier)
+    except ValueError:
+        return TIER_ORDER.index("standard")
+
+
+def _prefixed(selectors: str) -> str:
+    return ", ".join(_PREFIX + part.strip() for part in selectors.split(","))
+
+
+def font_sizes_for(tier: str, text_scale: int) -> Dict[str, int]:
+    idx = tier_index(tier)
+    return {role: scaled_font_px(sizes[idx], text_scale) for role, (_sel, sizes) in FONT_ROLES.items()}
+
+
+def touch_min_for(tier: str, text_scale: int) -> Dict[str, int]:
+    compact = tier == "ultra_compact"
+    extra = 4 if text_scale >= 125 else 0
+    return {
+        role: (vals[0] if compact else vals[1]) + extra
+        for role, vals in TOUCH_MIN.items()
+    }
+
+
+def build_css(tier: str, text_scale: int = 100) -> str:
+    """Return GTK3 CSS for the given tier and text scale."""
+    rules: List[str] = []
+    idx = tier_index(tier)
+
+    for role, (selectors, sizes) in FONT_ROLES.items():
+        rules.append(f"{_prefixed(selectors)} {{ font-size: {scaled_font_px(sizes[idx], text_scale)}px; }}")
+
+    touch = touch_min_for(tier, text_scale)
+    rules.append(
+        f"{_PREFIX}button.afc-quick-btn, {_PREFIX}button.afc-pager-btn, "
+        f"{_PREFIX}button.afc-filter-chip, {_PREFIX}button.afc-back-btn, "
+        f"{_PREFIX}button.afc-choice-btn "
+        f"{{ min-height: {touch['button']}px; min-width: {touch['button']}px; }}"
+    )
+    rules.append(
+        f"{_PREFIX}button.afc-spool-trigger-btn, {_PREFIX}button.afc-edit-btn "
+        f"{{ min-height: {touch['trigger']}px; }}"
+    )
+    rules.append(f"{_PREFIX}button.afc-action-btn {{ min-height: {touch['action']}px; }}")
+
+    for selector, opacity in TEXT_OPACITY.items():
+        rules.append(f"{_PREFIX}{selector} {{ opacity: {opacity}; }}")
+
+    card_padding = "5px 8px 5px 6px" if tier == "ultra_compact" else "8px 10px 8px 8px"
+    rules.append(f"{_PREFIX}button.afc-lane-card {{ padding: {card_padding}; }}")
+
+    return "\n".join(rules) + "\n"

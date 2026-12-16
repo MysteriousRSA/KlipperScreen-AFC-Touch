@@ -1,7 +1,8 @@
 """Responsive layout calculator for small KlipperScreen displays.
 
-Covers ultra-compact 4.3" displays (480x272, 480x400), standard 4.3"/5" HD
-displays (800x480), portrait panels (480x800), and larger screens.
+Covers ultra-compact 4.3" displays (480x272, 480x400), standard 4.3"/5"
+displays (800x480), portrait panels (480x800), and larger screens. The text
+size setting (100/125/150 %) reduces grid density so cards stay legible.
 """
 
 from __future__ import annotations
@@ -27,13 +28,17 @@ class LayoutSpec:
     show_unit_label: bool
     compact_header: bool
     stack_detail_actions: bool
+    text_scale: int = 100
+    spool_columns: int = 1
+    edit_columns: int = 4
 
 
-def compute_layout(width: int, height: int, lane_count: int) -> LayoutSpec:
-    """Calculate optimal grid geometry and density flags for a given screen size."""
+def compute_layout(width: int, height: int, lane_count: int, text_scale: int = 100) -> LayoutSpec:
+    """Calculate grid geometry and density flags for a given screen size."""
     w = max(320, int(width or 800))
     h = max(240, int(height or 480))
     count = max(1, int(lane_count))
+    scale = text_scale if text_scale in (100, 125, 150) else 100
 
     is_portrait = h > w
 
@@ -49,8 +54,9 @@ def compute_layout(width: int, height: int, lane_count: int) -> LayoutSpec:
         show_unit_label = True
         compact_header = False
         stack_detail_actions = True
+        spool_columns = 1
+        edit_columns = 4
     elif w <= 520 and h <= 320:
-        # 480x272 (stock K1 / ultra-compact 4.3")
         tier = "ultra_compact"
         css_class = "afc-tier-xs"
         columns = 2 if count >= 2 else 1
@@ -62,8 +68,9 @@ def compute_layout(width: int, height: int, lane_count: int) -> LayoutSpec:
         show_unit_label = False
         compact_header = True
         stack_detail_actions = False
+        spool_columns = 1
+        edit_columns = 4
     elif w <= 560 and h <= 440:
-        # 480x400 (K1 Max compact 4.3")
         tier = "compact"
         css_class = "afc-tier-sm"
         columns = 2 if count >= 2 else 1
@@ -75,8 +82,9 @@ def compute_layout(width: int, height: int, lane_count: int) -> LayoutSpec:
         show_unit_label = False
         compact_header = False
         stack_detail_actions = False
+        spool_columns = 1
+        edit_columns = 4
     elif w <= 860:
-        # 800x480 (4.3" HD / 5" standard KlipperScreen)
         tier = "standard"
         css_class = "afc-tier-md"
         columns = 4 if count > 4 else (2 if count >= 2 else 1)
@@ -88,8 +96,9 @@ def compute_layout(width: int, height: int, lane_count: int) -> LayoutSpec:
         show_unit_label = True
         compact_header = False
         stack_detail_actions = False
+        spool_columns = 2
+        edit_columns = 8
     else:
-        # Larger displays (1024x600+)
         tier = "large"
         css_class = "afc-tier-lg"
         columns = 4 if count >= 4 else count
@@ -101,6 +110,24 @@ def compute_layout(width: int, height: int, lane_count: int) -> LayoutSpec:
         show_unit_label = True
         compact_header = False
         stack_detail_actions = False
+        spool_columns = 2
+        edit_columns = 8
+
+    # Larger text needs bigger cards: fewer columns/lanes per page.
+    if scale >= 125:
+        if tier == "standard":
+            columns, lanes_per_page = min(columns, 2), 4
+        elif tier == "portrait":
+            columns = 2 if scale == 125 else 1
+            lanes_per_page = 4
+        elif tier == "large" and scale >= 150:
+            columns = min(columns, 3)
+        edit_columns = max(3, edit_columns * 3 // 4)
+    if scale >= 150:
+        if tier in ("ultra_compact", "compact"):
+            columns, lanes_per_page = min(columns, 2), 2
+        spool_columns = 1
+        edit_columns = max(2, edit_columns * 2 // 3)
 
     total_pages = max(1, math.ceil(count / lanes_per_page))
     visible_on_page = min(count, lanes_per_page)
@@ -120,4 +147,7 @@ def compute_layout(width: int, height: int, lane_count: int) -> LayoutSpec:
         show_unit_label=show_unit_label,
         compact_header=compact_header,
         stack_detail_actions=stack_detail_actions,
+        text_scale=scale,
+        spool_columns=spool_columns,
+        edit_columns=edit_columns,
     )

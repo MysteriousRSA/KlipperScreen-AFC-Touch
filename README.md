@@ -12,9 +12,13 @@ Built specifically for **small touchscreens** (4.3"–5", from `480×272` and `4
 |---|---|
 | ![Overview](docs/screenshots/overview-480x272.png) | ![Lane detail](docs/screenshots/lane-detail-480x400.png) |
 
-| Spoolman picker (480×272) | Error state, light theme (480×400) |
+| Spoolman picker (480×272) | Edit color & material (480×400) |
 |---|---|
-| ![Spoolman](docs/screenshots/spoolman-480x272.png) | ![Error](docs/screenshots/error-480x400-light.png) |
+| ![Spoolman](docs/screenshots/spoolman-480x272.png) | ![Edit](docs/screenshots/edit-480x400.png) |
+
+| High contrast + 125% text (480×272) | Error state, light theme (480×400) |
+|---|---|
+| ![High contrast](docs/screenshots/high-contrast-480x272.png) | ![Error](docs/screenshots/error-480x400-light.png) |
 
 **8 lanes on 800×480 with the Z-Bolt theme:**
 
@@ -26,11 +30,14 @@ Built specifically for **small touchscreens** (4.3"–5", from `480×272` and `4
 
 - **Clean Lane Cards**: Big, glanceable cards showing filament color swatch (with automatic contrast borders for black/white spools), lane name, tool map (`T0`), material, weight, and a clear color + text status badge (`LOADED`, `READY`, `EMPTY`, `ERROR`, `BUSY`).
 - **Focused Single-Lane Controls**: Tap any lane to open a dedicated screen with oversized **Load to Toolhead** / **Unload Toolhead** and **Eject Spool** buttons.
-- **Built-in Spoolman Picker**: Assign or clear Spoolman spools directly from any lane using **1-tap material filters** (`All`, `PLA`, `PETG`, `ABS`, `ASA`, `TPU`, etc.) — no tiny on-screen keyboard needed.
-- **Native KlipperScreen Theming**: Automatically inherits your active KlipperScreen theme (`material-dark`, `material-darker`, `z-bolt`, `material-light`, etc.).
+- **Built for Low Vision & Small Screens**: Minimum `14px` text everywhere, **100% / 125% / 150%** text scaling (via `⚙` in the header), **High Contrast** mode (pure black/white with bright state colors), shape + icon status badges (`✓ LOADED`, `● READY`, `→ NEXT`, `– EMPTY`, `⚠ ERROR`, `… BUSY`), and plain-language color names (`White`, `Red`, etc.) so information never relies on color alone.
+- **Edit Color & Material Without Spoolman**: Tap **Edit Color / Material** on any lane to pick from keyboard-free material and named color presets (`SET_MATERIAL` / `SET_COLOR`).
+- **Built-in Spoolman Picker**: Assign or clear Spoolman spools directly from any lane using **1-tap material filters** (`All`, `Recent`, `PLA`, `PETG`, `ABS`, `ASA`, `TPU`, etc.) with matching materials sorted first — no tiny on-screen keyboard needed.
+- **Native KlipperScreen Theming**: Automatically inherits your active KlipperScreen theme (`material-dark`, `material-darker`, `z-bolt`, `material-light`, etc.), audited to pass WCAG AA (≥ 4.5:1 contrast).
 - **Accidental-Tap Protection**:
-  - **Eject Spool** uses a two-tap confirmation (`Tap Again to Eject`, resets after 4s).
+  - **Unload**, **Reset**, and **Eject Spool** all use a two-tap confirmation (`Tap Again`, auto-resets after 4s).
   - Manual filament actions are locked while a print is actively running.
+- **Live Status & Remembered State**: Shows `Next` lane during prints, active `busy` stage, and remembers your last page, Spoolman filter, and recently used spools.
 - **Responsive Small-Screen Layout**: Automatically scales spacing, typography, and pagination for 4-lane or 8+ lane setups across `480×272`, `480×400`, `800×480`, `480×800`, and `1024×600+`.
 
 ---
@@ -98,6 +105,17 @@ KLIPPERSCREEN_DIR=/path/to/KlipperScreen PRINTER_CONFIG_DIR=/path/to/config ./sc
 cd ~/KlipperScreen-AFC-Lite
 git pull
 sudo systemctl restart KlipperScreen.service
+```
+
+Or add this to `moonraker.conf` for one-click updates in Mainsail / Fluidd:
+
+```ini
+[update_manager afc_lite]
+type: git_repo
+path: ~/KlipperScreen-AFC-Lite
+origin: https://github.com/MysteriousRSA/KlipperScreen-AFC-Lite.git
+primary_branch: main
+managed_services: KlipperScreen
 ```
 
 ### Uninstall

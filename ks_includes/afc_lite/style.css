@@ -1,13 +1,10 @@
 /*
- * AFC Lite — Native-Theme-Aware GTK3 Stylesheet for KlipperScreen
+ * AFC Lite - native-theme-aware GTK3 stylesheet for KlipperScreen.
  *
- * Designed to blend seamlessly with KlipperScreen's built-in themes
- * (material-dark, material-darker, z-bolt, colorized, material-light, etc.).
- *
- * Rather than forcing hardcoded window/button backgrounds, this stylesheet
- * lets KlipperScreen's active theme supply base backgrounds, surfaces, and
- * text colors, while adding crisp structural layout, status indicators, and
- * responsive small-screen typography scoped under .afc-lite-root.
+ * Colors/borders/shape only. Font sizes, touch-target minimums and text opacity
+ * are generated at runtime by ks_includes/afc_lite/css_builder.py so nothing is
+ * ever smaller than 14px and the user's text-size setting applies everywhere.
+ * Backgrounds and text colors are inherited from the active KlipperScreen theme.
  */
 
 .afc-lite-root,
@@ -15,237 +12,122 @@
     background-color: transparent;
 }
 
-/* --- Top Status Strip (subtle theme-native elevated bar) --- */
-.afc-lite-root .afc-header-bar {
+/* --- Header strip --- */
+.afc-lite-root .afc-header-bar,
+.afc-lite-root .afc-detail-header {
     background-color: rgba(127, 127, 127, 0.12);
     border: 1px solid rgba(127, 127, 127, 0.24);
     border-radius: 6px;
     padding: 5px 10px;
-    min-height: 38px;
 }
 
-.afc-lite-root .afc-header-text {
+.afc-lite-root .afc-header-text,
+.afc-lite-root .afc-lane-title,
+.afc-lite-root .afc-detail-title,
+.afc-lite-root .afc-spool-name,
+.afc-lite-root .afc-section-title,
+.afc-lite-root .afc-empty-title {
     font-weight: 700;
-    font-size: 15px;
 }
 
-/* --- Header Quick Action & Pager Buttons (inherit theme button look) --- */
 .afc-lite-root button.afc-quick-btn,
-.afc-lite-root button.afc-pager-btn {
+.afc-lite-root button.afc-pager-btn,
+.afc-lite-root button.afc-back-btn,
+.afc-lite-root button.afc-filter-chip,
+.afc-lite-root button.afc-choice-btn {
     border-radius: 6px;
     font-weight: 700;
-    font-size: 13px;
-    padding: 5px 12px;
-    min-height: 32px;
-    min-width: 64px;
+    padding: 4px 12px;
 }
 
-.afc-lite-root button.afc-pager-btn {
-    min-width: 34px;
-    padding: 4px 8px;
+.afc-lite-root button.afc-quick-btn.afc-quick-warn { border-bottom: 3px solid #E67E22; }
+.afc-lite-root button.afc-quick-btn.afc-quick-danger { border-bottom: 3px solid #E53935; }
+.afc-lite-root button.afc-quick-btn.afc-armed {
+    background-image: none;
+    background-color: #C62828;
+    border-color: #E53935;
+    color: #FFFFFF;
 }
 
-.afc-lite-root .afc-pager-label {
-    font-weight: 700;
-    font-size: 13px;
-    padding: 0 4px;
-    opacity: 0.85;
-}
+.afc-lite-root button:disabled { opacity: 0.5; }
 
-.afc-lite-root button.afc-quick-btn.afc-quick-warn {
-    border-bottom: 3px solid #E67E22;
-}
-
-.afc-lite-root button.afc-quick-btn.afc-quick-danger {
-    border-bottom: 3px solid #E53935;
-}
-
-.afc-lite-root button:disabled {
-    opacity: 0.45;
-}
-
-/* --- Lane Cards (inherit native KlipperScreen button surface & borders) --- */
+/* --- Lane cards --- */
 .afc-lite-root button.afc-lane-card {
     border-radius: 6px;
     border-width: 1px;
     border-bottom-width: 3px;
-    padding: 8px 10px 8px 8px;
 }
 
-/* Semantic state borders matching KlipperScreen's clean bottom-accent language */
 .afc-lite-root button.afc-lane-card.afc-card-loaded {
     border-color: #2E7D32;
     border-bottom-color: #4CAF50;
     background-color: rgba(76, 175, 80, 0.14);
 }
-
-.afc-lite-root button.afc-lane-card.afc-card-ready {
-    border-bottom-color: rgba(127, 127, 127, 0.45);
-}
-
-.afc-lite-root button.afc-lane-card.afc-card-empty {
-    opacity: 0.70;
-    border-bottom-color: rgba(127, 127, 127, 0.22);
-}
-
+.afc-lite-root button.afc-lane-card.afc-card-ready { border-bottom-color: rgba(127, 127, 127, 0.55); }
+.afc-lite-root button.afc-lane-card.afc-card-empty { border-bottom-color: rgba(127, 127, 127, 0.3); }
 .afc-lite-root button.afc-lane-card.afc-card-error {
     border-color: #C62828;
     border-bottom-color: #EF5350;
     background-color: rgba(239, 83, 80, 0.14);
 }
-
 .afc-lite-root button.afc-lane-card.afc-card-busy {
     border-color: #0277BD;
     border-bottom-color: #29B6F6;
     background-color: rgba(41, 182, 246, 0.14);
 }
 
-.afc-lite-root .afc-lane-title {
-    font-weight: 700;
-    font-size: 16px;
-}
-
-.afc-lite-root .afc-tool-pill {
+.afc-lite-root .afc-tool-pill,
+.afc-lite-root .afc-spool-tag-other {
     background-color: rgba(127, 127, 127, 0.22);
     border-radius: 4px;
     padding: 1px 6px;
     font-weight: 700;
-    font-size: 11px;
 }
 
-.afc-lite-root .afc-lane-material {
-    font-weight: 600;
-    font-size: 14px;
-    opacity: 0.88;
-}
-
-.afc-lite-root .afc-lane-weight {
-    font-weight: 500;
-    font-size: 13px;
-    opacity: 0.68;
-}
-
-.afc-lite-root .afc-lane-unit {
-    font-weight: 600;
-    font-size: 11px;
-    opacity: 0.62;
-}
-
-/* --- Status Badges (crisp Material/KlipperScreen chips) --- */
+/* --- Status badges (icon + text + color) --- */
 .afc-lite-root .afc-status-badge {
     border-radius: 4px;
     padding: 2px 8px;
     font-weight: 700;
-    font-size: 11px;
 }
-
-.afc-lite-root .afc-badge-loaded {
-    background-color: #2E7D32;
-    color: #FFFFFF;
-}
-
+.afc-lite-root .afc-badge-loaded { background-color: #2E7D32; color: #FFFFFF; }
 .afc-lite-root .afc-badge-ready {
-    background-color: rgba(33, 150, 243, 0.22);
-    border: 1px solid rgba(33, 150, 243, 0.48);
+    background-color: rgba(33, 150, 243, 0.20);
+    border: 1px solid rgba(33, 150, 243, 0.55);
 }
+.afc-lite-root .afc-badge-empty { background-color: rgba(127, 127, 127, 0.18); }
+.afc-lite-root .afc-badge-error { background-color: #C62828; color: #FFFFFF; }
+.afc-lite-root .afc-badge-busy { background-color: #0277BD; color: #FFFFFF; }
 
-.afc-lite-root .afc-badge-empty {
-    background-color: rgba(127, 127, 127, 0.18);
-    opacity: 0.78;
-}
-
-.afc-lite-root .afc-badge-error {
-    background-color: #C62828;
-    color: #FFFFFF;
-}
-
-.afc-lite-root .afc-badge-busy {
-    background-color: #0277BD;
-    color: #FFFFFF;
-}
-
-/* --- Detail Sub-View --- */
-.afc-lite-root .afc-detail-header {
-    background-color: rgba(127, 127, 127, 0.12);
-    border: 1px solid rgba(127, 127, 127, 0.24);
-    border-radius: 6px;
-    padding: 7px 10px;
-}
-
-.afc-lite-root button.afc-back-btn {
-    border-radius: 6px;
-    font-weight: 700;
-    font-size: 15px;
-    padding: 8px 14px;
-    min-height: 42px;
-    min-width: 80px;
-}
-
-.afc-lite-root .afc-detail-title {
-    font-weight: 700;
-    font-size: 18px;
-}
-
-.afc-lite-root .afc-detail-subtitle {
-    font-weight: 600;
-    font-size: 14px;
-    opacity: 0.80;
-}
-
-/* --- Contextual Notice Banner --- */
+/* --- Notice banner --- */
 .afc-lite-root .afc-notice-banner {
     border-radius: 6px;
     padding: 6px 10px;
     font-weight: 600;
-    font-size: 13px;
     border-left-width: 4px;
     border-style: solid;
 }
+.afc-lite-root .afc-notice-info { background-color: rgba(33, 150, 243, 0.15); border-color: #2196F3; }
+.afc-lite-root .afc-notice-warn { background-color: rgba(255, 152, 0, 0.16); border-color: #FF9800; }
+.afc-lite-root .afc-notice-error { background-color: rgba(229, 57, 53, 0.18); border-color: #E53935; }
+.afc-lite-root .afc-notice-ok { background-color: rgba(76, 175, 80, 0.16); border-color: #4CAF50; }
 
-.afc-lite-root .afc-notice-info {
-    background-color: rgba(33, 150, 243, 0.14);
-    border-color: #2196F3;
-}
-
-.afc-lite-root .afc-notice-warn {
-    background-color: rgba(230, 126, 34, 0.16);
-    border-color: #E67E22;
-}
-
-.afc-lite-root .afc-notice-error {
-    background-color: rgba(229, 57, 53, 0.18);
-    border-color: #E53935;
-}
-
-.afc-lite-root .afc-notice-ok {
-    background-color: rgba(76, 175, 80, 0.16);
-    border-color: #4CAF50;
-}
-
-/* --- Oversized Detail Action Buttons (native KlipperScreen bottom-accent style) --- */
-.afc-lite-root button.afc-action-btn {
+/* --- Action buttons --- */
+.afc-lite-root button.afc-action-btn,
+.afc-lite-root button.afc-spool-trigger-btn,
+.afc-lite-root button.afc-edit-btn {
     border-radius: 6px;
     border-width: 1px;
     border-bottom-width: 4px;
     font-weight: 700;
-    font-size: 18px;
-    padding: 14px 16px;
-    min-height: 62px;
+    padding: 10px 14px;
 }
-
-.afc-lite-root button.afc-action-btn.afc-btn-primary {
-    border-bottom-color: #4CAF50;
-}
-
-.afc-lite-root button.afc-action-btn.afc-btn-warn {
-    border-bottom-color: #FF9800;
-}
-
-.afc-lite-root button.afc-action-btn.afc-btn-secondary {
-    border-bottom-color: #2196F3;
-}
-
-.afc-lite-root button.afc-action-btn.afc-btn-danger {
+.afc-lite-root button.afc-btn-primary { border-bottom-color: #4CAF50; }
+.afc-lite-root button.afc-btn-warn { border-bottom-color: #FF9800; }
+.afc-lite-root button.afc-btn-secondary,
+.afc-lite-root button.afc-spool-trigger-btn,
+.afc-lite-root button.afc-edit-btn { border-bottom-color: #2196F3; }
+.afc-lite-root button.afc-btn-danger {
     background-image: none;
     background-color: #C62828;
     border-color: #E53935;
@@ -253,32 +135,9 @@
     color: #FFFFFF;
 }
 
-/* --- Spoolman Integration --- */
-.afc-lite-root button.afc-spool-trigger-btn {
-    border-radius: 6px;
-    border-width: 1px;
-    border-bottom-width: 3px;
-    border-bottom-color: #2196F3;
-    font-weight: 700;
-    font-size: 14px;
-    padding: 8px 12px;
-    min-height: 44px;
-}
-
-.afc-lite-root .afc-filter-bar {
-    padding: 0;
-}
-
-.afc-lite-root button.afc-filter-chip {
-    border-radius: 5px;
-    font-weight: 700;
-    font-size: 12px;
-    padding: 4px 10px;
-    min-height: 30px;
-    min-width: 44px;
-}
-
-.afc-lite-root button.afc-filter-chip.afc-filter-active {
+/* --- Filter chips / choice buttons (spools, materials, colors, settings) --- */
+.afc-lite-root button.afc-filter-active,
+.afc-lite-root button.afc-choice-current {
     background-image: none;
     background-color: #1976D2;
     border-color: #42A5F5;
@@ -290,218 +149,56 @@
     border-width: 1px;
     border-bottom-width: 2px;
     padding: 7px 10px;
-    min-height: 52px;
 }
-
 .afc-lite-root button.afc-spool-item.afc-spool-current {
     border-color: #2E7D32;
     border-bottom-color: #4CAF50;
     background-color: rgba(76, 175, 80, 0.14);
 }
+.afc-lite-root .afc-spool-tag { border-radius: 4px; padding: 2px 7px; font-weight: 700; }
+.afc-lite-root .afc-spool-tag-current { background-color: #2E7D32; color: #FFFFFF; }
+.afc-lite-root .afc-spool-status-label { padding: 16px; }
+.afc-lite-root .afc-section-title { padding: 4px 0 2px 2px; }
 
-.afc-lite-root .afc-spool-name {
-    font-weight: 700;
-    font-size: 14px;
-}
-
-.afc-lite-root .afc-spool-meta {
-    font-weight: 500;
-    font-size: 12px;
-    opacity: 0.76;
-}
-
-.afc-lite-root .afc-spool-tag {
-    border-radius: 4px;
-    padding: 2px 7px;
-    font-weight: 700;
-    font-size: 10px;
-}
-
-.afc-lite-root .afc-spool-tag-current {
-    background-color: #2E7D32;
+/* --- High-contrast mode: pure black/white, bright state colors, thick borders --- */
+.afc-lite-root.afc-hc,
+.afc-lite-root.afc-hc .afc-page {
+    background-color: #000000;
     color: #FFFFFF;
 }
-
-.afc-lite-root .afc-spool-tag-other {
-    background-color: rgba(127, 127, 127, 0.24);
-    opacity: 0.90;
+.afc-lite-root.afc-hc label { color: #FFFFFF; opacity: 1; }
+.afc-lite-root.afc-hc .afc-header-bar,
+.afc-lite-root.afc-hc .afc-detail-header {
+    background-color: #000000;
+    border: 2px solid #FFFFFF;
 }
-
-.afc-lite-root .afc-spool-status-label {
-    font-weight: 600;
-    font-size: 14px;
-    opacity: 0.80;
-    padding: 16px;
+.afc-lite-root.afc-hc button {
+    background-image: none;
+    background-color: #000000;
+    color: #FFFFFF;
+    border: 2px solid #FFFFFF;
 }
-
-/* --- Unavailable / Empty Fallback --- */
-.afc-lite-root .afc-empty-title {
-    font-weight: 700;
-    font-size: 20px;
-}
-
-.afc-lite-root .afc-empty-subtitle {
-    font-size: 14px;
-    opacity: 0.72;
-}
-
-/* =====================================================================
- * Responsive Size Tiers (480x272, 480x400, 800x480, 480x800, 1024x600+)
- * ===================================================================== */
-
-/* Ultra-compact (480x272) */
-.afc-lite-root.afc-tier-xs .afc-header-bar {
-    padding: 4px 8px;
-    min-height: 30px;
-    border-radius: 5px;
-}
-
-.afc-lite-root.afc-tier-xs .afc-header-text {
-    font-size: 13px;
-}
-
-.afc-lite-root.afc-tier-xs button.afc-quick-btn,
-.afc-lite-root.afc-tier-xs button.afc-pager-btn {
-    font-size: 12px;
-    padding: 3px 9px;
-    min-height: 26px;
-    min-width: 52px;
-}
-
-.afc-lite-root.afc-tier-xs button.afc-pager-btn {
-    min-width: 28px;
-    padding: 3px 6px;
-}
-
-.afc-lite-root.afc-tier-xs button.afc-lane-card {
-    padding: 5px 8px 5px 6px;
-    border-radius: 5px;
-}
-
-.afc-lite-root.afc-tier-xs .afc-lane-title {
-    font-size: 14px;
-}
-
-.afc-lite-root.afc-tier-xs .afc-lane-material {
-    font-size: 12px;
-}
-
-.afc-lite-root.afc-tier-xs .afc-status-badge {
-    font-size: 10px;
-    padding: 1px 6px;
-}
-
-.afc-lite-root.afc-tier-xs .afc-tool-pill {
-    font-size: 10px;
-    padding: 1px 5px;
-}
-
-.afc-lite-root.afc-tier-xs .afc-detail-header {
-    padding: 5px 8px;
-}
-
-.afc-lite-root.afc-tier-xs button.afc-back-btn {
-    font-size: 13px;
-    padding: 5px 10px;
-    min-height: 34px;
-    min-width: 68px;
-}
-
-.afc-lite-root.afc-tier-xs .afc-detail-title {
-    font-size: 15px;
-}
-
-.afc-lite-root.afc-tier-xs .afc-detail-subtitle {
-    font-size: 12px;
-}
-
-.afc-lite-root.afc-tier-xs .afc-notice-banner {
-    font-size: 11px;
-    padding: 4px 8px;
-}
-
-.afc-lite-root.afc-tier-xs button.afc-action-btn {
-    font-size: 15px;
-    min-height: 46px;
-    padding: 8px 10px;
-}
-
-.afc-lite-root.afc-tier-xs button.afc-spool-trigger-btn {
-    font-size: 12px;
-    min-height: 34px;
-    padding: 4px 10px;
-}
-
-.afc-lite-root.afc-tier-xs button.afc-filter-chip {
-    font-size: 11px;
-    min-height: 26px;
-    padding: 2px 8px;
-}
-
-.afc-lite-root.afc-tier-xs button.afc-spool-item {
-    min-height: 44px;
-    padding: 5px 8px;
-}
-
-.afc-lite-root.afc-tier-xs .afc-spool-name {
-    font-size: 13px;
-}
-
-.afc-lite-root.afc-tier-xs .afc-spool-meta {
-    font-size: 11px;
-}
-
-/* Compact (480x400) */
-.afc-lite-root.afc-tier-sm .afc-header-text {
-    font-size: 14px;
-}
-
-.afc-lite-root.afc-tier-sm .afc-lane-title {
-    font-size: 15px;
-}
-
-.afc-lite-root.afc-tier-sm button.afc-action-btn {
-    font-size: 16px;
-    min-height: 58px;
-}
-
-/* Standard (800x480) & Portrait (480x800) */
-.afc-lite-root.afc-tier-md .afc-lane-title,
-.afc-lite-root.afc-tier-portrait .afc-lane-title {
-    font-size: 18px;
-}
-
-.afc-lite-root.afc-tier-md .afc-lane-material,
-.afc-lite-root.afc-tier-portrait .afc-lane-material {
-    font-size: 15px;
-}
-
-.afc-lite-root.afc-tier-md .afc-status-badge,
-.afc-lite-root.afc-tier-portrait .afc-status-badge {
-    font-size: 12px;
-    padding: 2px 10px;
-}
-
-.afc-lite-root.afc-tier-md button.afc-action-btn,
-.afc-lite-root.afc-tier-portrait button.afc-action-btn {
-    font-size: 20px;
-    min-height: 74px;
-}
-
-/* Large (1024x600+) */
-.afc-lite-root.afc-tier-lg .afc-header-text {
-    font-size: 18px;
-}
-
-.afc-lite-root.afc-tier-lg .afc-lane-title {
-    font-size: 20px;
-}
-
-.afc-lite-root.afc-tier-lg .afc-lane-material {
-    font-size: 16px;
-}
-
-.afc-lite-root.afc-tier-lg button.afc-action-btn {
-    font-size: 22px;
-    min-height: 84px;
-}
+.afc-lite-root.afc-hc button label { color: #FFFFFF; }
+.afc-lite-root.afc-hc button.afc-lane-card { border-width: 2px; border-bottom-width: 4px; }
+.afc-lite-root.afc-hc button.afc-lane-card.afc-card-loaded { background-color: #000000; border-color: #00E676; }
+.afc-lite-root.afc-hc button.afc-lane-card.afc-card-error { background-color: #000000; border-color: #FF5252; }
+.afc-lite-root.afc-hc button.afc-lane-card.afc-card-busy { background-color: #000000; border-color: #40C4FF; }
+.afc-lite-root.afc-hc .afc-badge-loaded { background-color: #00E676; color: #000000; }
+.afc-lite-root.afc-hc .afc-badge-ready { background-color: #FFFFFF; color: #000000; border: none; }
+.afc-lite-root.afc-hc .afc-badge-empty { background-color: #000000; color: #FFFFFF; border: 1px solid #FFFFFF; }
+.afc-lite-root.afc-hc .afc-badge-error { background-color: #FF5252; color: #000000; }
+.afc-lite-root.afc-hc .afc-badge-busy { background-color: #40C4FF; color: #000000; }
+.afc-lite-root.afc-hc .afc-status-badge label { color: inherit; }
+.afc-lite-root.afc-hc button.afc-btn-primary { background-color: #00E676; color: #000000; }
+.afc-lite-root.afc-hc button.afc-btn-primary label { color: #000000; }
+.afc-lite-root.afc-hc button.afc-btn-warn { background-color: #FFAB00; color: #000000; }
+.afc-lite-root.afc-hc button.afc-btn-warn label { color: #000000; }
+.afc-lite-root.afc-hc button.afc-btn-danger,
+.afc-lite-root.afc-hc button.afc-quick-btn.afc-armed { background-color: #FF5252; color: #000000; }
+.afc-lite-root.afc-hc button.afc-btn-danger label,
+.afc-lite-root.afc-hc button.afc-quick-btn.afc-armed label { color: #000000; }
+.afc-lite-root.afc-hc button.afc-filter-active,
+.afc-lite-root.afc-hc button.afc-choice-current { background-color: #FFFFFF; color: #000000; }
+.afc-lite-root.afc-hc button.afc-filter-active label,
+.afc-lite-root.afc-hc button.afc-choice-current label { color: #000000; }
+.afc-lite-root.afc-hc .afc-notice-banner { background-color: #000000; border-width: 2px; }

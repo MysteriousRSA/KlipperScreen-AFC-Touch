@@ -1,0 +1,109 @@
+"""Persistent UI settings (text size, contrast, remembered view state).
+
+Never raises: a missing or corrupt file simply yields defaults.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import tempfile
+from dataclasses import dataclass, replace
+from typing import Any, Optional, Tuple
+
+VALID_TEXT_SCALES = (100, 125, 150)
+MAX_RECENT_SPOOLS = 6
+
+
+@dataclass(frozen=True)
+class UiSettings:
+    text_scale: int = 100
+    high_contrast: bool = False
+    last_page: int = 0
+    spool_filter: str = "ALL"
+    recent_spools: Tuple[int, ...] = ()
+
+
+def default_settings_path() -> str:
+    override = os.environ.get("AFC_LITE_SETTINGS")
+    if override:
+        return override
+    return os.path.join(os.path.expanduser("~"), ".config", "afc-lite", "settings.json")
+
+
+def sanitize_settings(raw: Any) -> UiSettings:
+    """Coerce arbitrary decoded JSON into a valid UiSettings."""
+    if not isinstance(raw, dict):
+        return UiSettings()
+
+    scale = raw.get("text_scale")
+    if scale not in VALID_TEXT_SCALES:
+        scale = 100
+
+    page = raw.get("last_page")
+    page = page if isinstance(page, int) and not isinstance(page, bool) and page >= 0 else 0
+
+    flt = raw.get("spool_filter")
+    flt = flt.strip().upper()[:16] if isinstance(flt, str) and flt.strip() else "ALL"
+
+    recent_raw = raw.get("recent_spools")
+    recent = []
+    if isinstance(recent_raw, list):
+        for item in recent_raw:
+            if isinstance(item, int) and not isinstance(item, bool) and item > 0 and item not in recent:
+                recent.append(item)
+    return UiSettings(
+        text_scale=scale,
+        high_contrast=raw.get("high_contrast") is True,
+        last_page=page,
+        spool_filter=flt,
+        recent_spools=tuple(recent[:MAX_RECENT_SPOOLS]),
+    )
+
+
+def load_settings(path: Optional[str] = None) -> UiSettings:
+    target = path or default_settings_path()
+    try:
+        with open(target, "r", encoding="utf-8") as handle:
+            return sanitize_settings(json.load(handle))
+    except FileNotFoundError:
+        return UiSettings()
+    except (OSError, ValueError) as exc:
+        logging.warning("AFC Lite: could not read settings (%s): %s", target, exc)
+        return UiSettings()
+
+
+def save_settings(settings: UiSettings, path: Optional[str] = None) -> bool:
+    """Atomically write settings. Returns False (never raises) on failure."""
+    target = path or default_settings_path()
+    payload = {
+        "text_scale": settings.text_scale,
+        "high_contrast": settings.high_contrast,
+        "last_page": settings.last_page,
+        "spool_filter": settings.spool_filter,
+        "recent_spools": list(settings.recent_spools),
+    }
+    tmp_path = None
+    try:
+        directory = os.path.dirname(target) or "."
+        os.makedirs(directory, exist_ok=True)
+        fd, tmp_path = tempfile.mkstemp(prefix=".afc-lite-", suffix=".tmp", dir=directory)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle)
+        os.replace(tmp_path, target)
+        return True
+    except OSError as exc:
+        logging.warning("AFC Lite: could not save settings (%s): %s", target, exc)
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+        return False
+
+
+def push_recent_spool(settings: UiSettings, spool_id: int) -> UiSettings:
+    """Move spool_id to the front of the recently-used list."""
+    recent = [spool_id] + [s for s in settings.recent_spools if s != spool_id]
+    return replace(settings, recent_spools=tuple(recent[:MAX_RECENT_SPOOLS]))
