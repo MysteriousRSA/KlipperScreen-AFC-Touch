@@ -472,6 +472,28 @@ class TestPanelWithGtkStub(unittest.TestCase):
         self.assertEqual(self.panel._primary_action_btn.get_text(), "Unload Toolhead")
         self.assertEqual(self.panel._secondary_action_btn.get_text(), "Reset AFC")
 
+    def test_live_poll_updates_spool_removal_immediately(self) -> None:
+        # Simulate Moonraker printer.objects.query response removing lane1 spool
+        self.panel._on_afc_query_response(
+            {
+                "result": {
+                    "status": {
+                        "AFC_stepper lane1": {
+                            "prep": False,
+                            "load": True,
+                            "tool_loaded": False,
+                            "status": "None",
+                            "filament_status": "Not Ready",
+                        }
+                    }
+                }
+            }
+        )
+        lane1 = self.panel._state.get_lane("lane1")
+        self.assertIsNotNone(lane1)
+        self.assertEqual(lane1.status, "empty")
+        self.assertEqual(lane1.material_display, "No Filament")
+
 
 if __name__ == "__main__":
     unittest.main()

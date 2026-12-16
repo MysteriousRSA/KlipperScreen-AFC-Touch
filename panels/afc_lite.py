@@ -422,6 +422,9 @@ class Panel(ScreenPanel):
         self._header_armed: bool = False
         self._header_arm_timer_id: Optional[int] = None
         self._feedback_timer_id: Optional[int] = None
+        self._poll_timer_id: Optional[int] = None
+        self._afc_objects: List[str] = []
+        self._afc_live_data: Dict[str, Any] = {}
 
         self._grid_signature: Optional[tuple] = None
         self._cards: Dict[str, _LaneCard] = {}
@@ -1045,12 +1048,15 @@ class Panel(ScreenPanel):
     def activate(self) -> None:
         self._reset_eject_arm()
         self._reset_header_arm()
-        printer_data = getattr(self._printer, "data", None)
+        printer_data = self._merged_printer_data()
         initial = parse_afc_state(printer_data)
         self._prev_lane_prep = {lane.name: lane.prep_sensor for lane in initial.lanes}
+        self._discover_and_poll_afc()
+        self._start_poll_timer()
         self._sync_from_printer()
 
     def deactivate(self) -> None:
+        self._stop_poll_timer()
         self._reset_eject_arm()
         self._reset_header_arm()
         self._clear_feedback_timer()
@@ -1072,9 +1078,95 @@ class Panel(ScreenPanel):
     # State Sync & Rendering
     # ------------------------------------------------------------------
 
+    def _merged_printer_data(self) -> Optional[Dict[str, Any]]:
+        printer_data = getattr(self._printer, "data", None)
+        if not isinstance(printer_data, dict):
+            return dict(self._afc_live_data) if self._afc_live_data else None
+        if not self._afc_live_data:
+            return printer_data
+        merged = dict(printer_data)
+        merged.update(self._afc_live_data)
+        return merged
+
+    def _start_poll_timer(self) -> None:
+        self._stop_poll_timer()
+        self._poll_timer_id = GLib.timeout_add_seconds(1, self._on_poll_timer)
+
+    def _stop_poll_timer(self) -> None:
+        if self._poll_timer_id is not None:
+            GLib.source_remove(self._poll_timer_id)
+            self._poll_timer_id = None
+
+    def _on_poll_timer(self) -> bool:
+        self._poll_afc_status()
+        return True
+
+    def _discover_and_poll_afc(self) -> None:
+        printer_data = self._merged_printer_data() or {}
+        found = [
+            k for k in printer_data.keys()
+            if k == "AFC" or k.startswith("AFC_")
+        ]
+        if found:
+            self._afc_objects = sorted(set(found))
+            self._poll_afc_status()
+            return
+        ws = getattr(self._screen, "_ws", None)
+        if ws is not None and hasattr(ws, "send_method"):
+            try:
+                ws.send_method("printer.objects.list", {}, self._on_objects_list_response)
+            except Exception as exc:
+                logging.debug("AFC Touch objects.list failed: %s", exc)
+
+    def _on_objects_list_response(self, response: Any, *_args) -> None:
+        if not isinstance(response, dict):
+            return
+        objs = response.get("result", {}).get("objects", [])
+        if isinstance(objs, list):
+            self._afc_objects = sorted(
+                k for k in objs
+                if isinstance(k, str) and (k == "AFC" or k.startswith("AFC_"))
+            )
+            if self._afc_objects:
+                self._poll_afc_status()
+
+    def _poll_afc_status(self) -> None:
+        ws = getattr(self._screen, "_ws", None)
+        if ws is None or not hasattr(ws, "send_method"):
+            return
+        if not self._afc_objects:
+            printer_data = self._merged_printer_data() or {}
+            self._afc_objects = sorted(
+                k for k in printer_data.keys()
+                if k == "AFC" or k.startswith("AFC_")
+            )
+            if not self._afc_objects:
+                return
+        query_objs: Dict[str, Any] = {name: None for name in self._afc_objects}
+        query_objs["print_stats"] = ["state"]
+        query_objs["extruder"] = ["temperature", "target"]
+        try:
+            ws.send_method("printer.objects.query", {"objects": query_objs}, self._on_afc_query_response)
+        except Exception as exc:
+            logging.debug("AFC Touch poll failed: %s", exc)
+
+    def _on_afc_query_response(self, response: Any, *_args) -> None:
+        if not isinstance(response, dict):
+            return
+        status = response.get("result", {}).get("status")
+        if not isinstance(status, dict) or not status:
+            return
+        changed = False
+        for key, val in status.items():
+            if self._afc_live_data.get(key) != val:
+                self._afc_live_data[key] = val
+                changed = True
+        if changed:
+            self._sync_from_printer()
+
     def _sync_from_printer(self) -> None:
         was_printing = self._state.is_printing
-        printer_data = getattr(self._printer, "data", None)
+        printer_data = self._merged_printer_data()
         self._state = parse_afc_state(printer_data)
 
         newly_inserted: Optional[LaneInfo] = None
