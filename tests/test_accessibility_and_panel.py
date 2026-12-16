@@ -115,6 +115,12 @@ class TestAccessibilityAndData(unittest.TestCase):
         self.assertEqual((base.columns, base.total_pages), (4, 1))
         self.assertEqual((scaled.columns, scaled.total_pages), (2, 2))
 
+        for w, h in ((480, 272), (480, 400), (800, 480), (480, 800), (1024, 600)):
+            for scale in (100, 125, 150):
+                for n in (1, 2, 3, 4):
+                    spec = compute_layout(w, h, n, text_scale=scale)
+                    self.assertEqual(spec.total_pages, 1, f"{w}x{h} scale={scale} n={n}")
+
     def test_spool_selection_recent_and_material_sort(self) -> None:
         spools = (
             SpoolInfo(1, "A", material="ABS"),

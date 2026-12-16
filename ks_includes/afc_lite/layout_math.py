@@ -124,10 +124,13 @@ def compute_layout(width: int, height: int, lane_count: int, text_scale: int = 1
             columns = min(columns, 3)
         edit_columns = max(3, edit_columns * 3 // 4)
     if scale >= 150:
-        if tier in ("ultra_compact", "compact"):
+        if tier in ("ultra_compact", "compact") and count > 4:
             columns, lanes_per_page = min(columns, 2), 2
         spool_columns = 1
         edit_columns = max(2, edit_columns * 2 // 3)
+
+    if count <= 4:
+        lanes_per_page = max(lanes_per_page, count)
 
     total_pages = max(1, math.ceil(count / lanes_per_page))
     visible_on_page = min(count, lanes_per_page)

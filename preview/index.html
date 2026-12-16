@@ -902,9 +902,12 @@ function computeLayout(width, height, laneCount, textScale = 100) {
     editColumns = Math.max(3, Math.floor(editColumns * 3 / 4));
   }
   if (scale >= 150) {
-    if (tier === "ultra_compact" || tier === "compact") { columns = Math.min(columns, 2); lanesPerPage = 2; }
+    if ((tier === "ultra_compact" || tier === "compact") && count > 4) { columns = Math.min(columns, 2); lanesPerPage = 2; }
     spoolColumns = 1;
     editColumns = Math.max(2, Math.floor(editColumns * 2 / 3));
+  }
+  if (count <= 4) {
+    lanesPerPage = Math.max(lanesPerPage, count);
   }
 
   const totalPages = Math.max(1, Math.ceil(count / lanesPerPage));
