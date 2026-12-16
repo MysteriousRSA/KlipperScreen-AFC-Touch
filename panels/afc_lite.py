@@ -69,6 +69,7 @@ from ks_includes.afc_lite.settings import (  # noqa: E402
     VALID_TEXT_SCALES,
     UiSettings,
     add_custom_brand,
+    ensure_settings_file,
     load_settings,
     push_recent_brand,
     push_recent_material,
@@ -419,7 +420,7 @@ class Panel(ScreenPanel):
         super().__init__(screen, title)
         _ensure_static_css_loaded()
 
-        self._settings: UiSettings = load_settings()
+        self._settings: UiSettings = ensure_settings_file()
         ensure_config_csvs(extra_brands=self._settings.custom_brands)
         self._csv_brands: Tuple[str, ...] = ()
         self._csv_materials: Tuple[str, ...] = ()
@@ -1230,6 +1231,8 @@ class Panel(ScreenPanel):
         self._csv_materials, self._csv_temps = load_materials_csv()
 
     def activate(self) -> None:
+        self._settings = load_settings()
+        self._apply_stack_transition()
         self._reload_csv_presets()
         self._reset_eject_arm()
         self._reset_header_arm()

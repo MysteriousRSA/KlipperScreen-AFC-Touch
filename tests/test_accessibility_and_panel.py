@@ -679,6 +679,46 @@ class TestPanelWithGtkStub(unittest.TestCase):
         self.assertEqual(default_temps_for_material("MY-CF", csv_temps=self.panel._csv_temps), (295, 105))
         self.assertEqual(default_temps_for_material("PLA", csv_temps=self.panel._csv_temps), (205, 55))
 
+    def test_settings_cfg_roundtrip_and_reload(self) -> None:
+        from ks_includes.afc_lite.settings import default_settings_path, ensure_settings_file
+
+        prev = os.environ.pop("AFC_LITE_SETTINGS", None)
+        try:
+            cfg_path = default_settings_path()
+            self.assertTrue(cfg_path.endswith("settings.cfg"))
+            ensure_settings_file()
+            self.assertTrue(os.path.isfile(cfg_path))
+
+            custom = UiSettings(
+                text_scale=150,
+                high_contrast=True,
+                animations="on",
+                auto_prompt_insert=False,
+                last_page=2,
+                spool_filter="ASA",
+                recent_spools=(9, 4),
+                recent_brands=("Polymaker", "Bambu"),
+                custom_brands=("VoxelPLA",),
+                recent_materials=("ASA-CF", "PLA"),
+            )
+            self.assertTrue(save_settings(custom))
+            self.assertEqual(load_settings(), custom)
+
+            # Corrupt cfg falls back cleanly to defaults
+            with open(cfg_path, "w", encoding="utf-8") as handle:
+                handle.write("not a valid ini section")
+            self.assertEqual(load_settings(), UiSettings())
+
+            # Panel activate() reloads manual edits from settings.cfg
+            self.assertTrue(save_settings(custom))
+            self.panel.activate()
+            self.assertEqual(self.panel._settings.text_scale, 150)
+            self.assertTrue(self.panel._settings.high_contrast)
+            self.assertEqual(self.panel._stack._transition_duration, 160)
+        finally:
+            if prev is not None:
+                os.environ["AFC_LITE_SETTINGS"] = prev
+
 
 if __name__ == "__main__":
     unittest.main()

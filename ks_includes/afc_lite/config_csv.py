@@ -59,6 +59,10 @@ def _atomic_write_text(target: str, text: str) -> bool:
         fd, tmp_path = tempfile.mkstemp(prefix=".afc-touch-", suffix=".tmp", dir=directory)
         with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
             handle.write(text)
+        try:
+            os.chmod(tmp_path, 0o644)
+        except OSError:
+            pass
         os.replace(tmp_path, target)
         return True
     except OSError as exc:
