@@ -49,6 +49,7 @@ from ks_includes.afc_lite.config_csv import (  # noqa: E402
     append_brand_csv,
     ensure_config_csvs,
     load_brands_csv,
+    load_colors_csv,
     load_materials_csv,
 )
 from ks_includes.afc_lite.css_builder import build_css  # noqa: E402
@@ -425,6 +426,7 @@ class Panel(ScreenPanel):
         self._csv_brands: Tuple[str, ...] = ()
         self._csv_materials: Tuple[str, ...] = ()
         self._csv_temps: Dict[str, Tuple[int, int]] = {}
+        self._csv_colors: Tuple[Tuple[str, str], ...] = ()
         self._reload_csv_presets()
         self._state: AFCState = AFCState(available=False)
         self._layout: LayoutSpec = compute_layout(
@@ -1229,6 +1231,10 @@ class Panel(ScreenPanel):
     def _reload_csv_presets(self) -> None:
         self._csv_brands = load_brands_csv()
         self._csv_materials, self._csv_temps = load_materials_csv()
+        self._csv_colors = load_colors_csv()
+
+    def _active_colors(self) -> Tuple[Tuple[str, str], ...]:
+        return self._csv_colors or COLOR_PRESETS
 
     def activate(self) -> None:
         self._settings = load_settings()
@@ -1632,6 +1638,13 @@ class Panel(ScreenPanel):
         self._detail_title.set_text(f"{lane.display_name}{tool_suffix}")
 
         sub_parts: List[str] = [lane.material_display]
+        if not dimmed:
+            d_ext, d_bed = default_temps_for_material(
+                lane.material or "PLA", csv_temps=self._csv_temps
+            )
+            ext_t = lane.extruder_temp if (lane.extruder_temp and lane.extruder_temp > 0) else d_ext
+            bed_t = lane.bed_temp if (lane.bed_temp is not None and lane.bed_temp >= 0) else d_bed
+            sub_parts.append(f"{ext_t}/{bed_t}°")
         if lane.weight_display and not dimmed:
             sub_parts.append(lane.weight_display)
         if lane.color_name and not dimmed:
@@ -2147,7 +2160,7 @@ class Panel(ScreenPanel):
         self._edit_material_grid.attach(more_mat_btn, len(mat_choices) % mat_cols, len(mat_choices) // mat_cols, 1, 1)
 
         col_cols = max(2, min(3, self._layout.edit_columns))
-        for idx, (cname, chex) in enumerate(COLOR_PRESETS):
+        for idx, (cname, chex) in enumerate(self._active_colors()):
             btn = Gtk.Button()
             btn.set_can_focus(False)
             btn.set_hexpand(True)
@@ -2261,7 +2274,7 @@ class Panel(ScreenPanel):
     def _open_new_spool(self, lane: LaneInfo) -> None:
         self._new_material = lane.material if lane.material in MATERIAL_PRESETS else "PLA"
         if lane.has_custom_color:
-            match = next(((n, h) for n, h in COLOR_PRESETS if h.upper() == lane.color_hex), None)
+            match = next(((n, h) for n, h in self._active_colors() if h.upper() == lane.color_hex), None)
             if match:
                 self._new_color_name, self._new_color_hex = match
             else:
@@ -2355,7 +2368,7 @@ class Panel(ScreenPanel):
         more_mat_btn.connect("clicked", lambda _w: self._on_open_more_materials("new_spool"))
         self._new_mat_grid.attach(more_mat_btn, len(mat_choices) % mat_cols, len(mat_choices) // mat_cols, 1, 1)
 
-        for idx, (cname, chex) in enumerate(COLOR_PRESETS):
+        for idx, (cname, chex) in enumerate(self._active_colors()):
             btn = Gtk.Button()
             btn.set_can_focus(False)
             btn.set_hexpand(True)

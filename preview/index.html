@@ -759,6 +759,12 @@
     <button class="chip-btn" data-scenario="bypass">Bypass</button>
     <button class="chip-btn" data-scenario="offline">Offline</button>
   </div>
+
+  <div class="control-group" id="spoolSimControls">
+    <span class="control-label">Spool</span>
+    <button class="chip-btn" id="simInsertSpoolBtn">+ Insert Spool</button>
+    <button class="chip-btn" id="simRemoveSpoolBtn">− Remove Spool</button>
+  </div>
 </div>
 
 <div class="workspace-stage">
@@ -792,7 +798,8 @@
     <div class="hint-box">
       <strong>Accessibility &amp; Editing:</strong><br/>
       • Tap <strong>⚙</strong> in the panel header for <strong>125% / 150% text</strong> and <strong>High Contrast</strong>.<br/>
-      • Tap any lane → <strong>Edit Color / Material</strong> to set filament without Spoolman or a keyboard.<br/>
+      • Tap any lane → <strong>Edit Color / Material</strong> to set filament, temps, or backup lane without Spoolman or a keyboard.<br/>
+      • Use <strong>+ Insert Spool</strong> / <strong>− Remove Spool</strong> in the toolbar to test live spool detection and the New Spool creator.<br/>
       • Header <strong>Unload / Reset</strong> uses a 2-tap safeguard.
     </div>
   </aside>
@@ -1768,6 +1775,12 @@ function render() {
     const dimmed = lane.status === "empty";
     const swatchDia = layout.compactHeader ? 30 : 40;
     const subParts = [lane.material || (dimmed ? "No Filament" : "Unknown")];
+    if (!dimmed) {
+      const [dExt, dBed] = defaultTempsForMaterial(lane.material);
+      const extT = lane.temp || dExt;
+      const bedT = lane.bedTemp ?? dBed;
+      subParts.push(`${extT}/${bedT}°`);
+    }
     if (lane.weight && !dimmed) subParts.push(`${lane.weight}g`);
     if (!dimmed) subParts.push(colorNameFor(lane.color));
     if (lane.runout) {
@@ -2082,6 +2095,53 @@ document.querySelectorAll("#scenarioControls .chip-btn").forEach(btn => {
   };
 });
 
+document.getElementById("simInsertSpoolBtn").onclick = () => {
+  if (!sim.available) return;
+  let target = sim.selectedLane ? sim.lanes.find(l => l.name === sim.selectedLane && l.status === "empty") : null;
+  if (!target) target = sim.lanes.find(l => l.status === "empty");
+  if (!target) target = sim.lanes[sim.lanes.length - 1];
+  target.prep = true;
+  target.status = "ready";
+  if (!target.material) target.material = "PLA";
+  const [dExt, dBed] = defaultTempsForMaterial(target.material);
+  sim.newMaterial = target.material;
+  sim.newExtruderTemp = target.temp || dExt;
+  sim.newBedTemp = target.bedTemp ?? dBed;
+  sim.selectedLane = target.name;
+  sim.subpage = "spoolman";
+  logGcode(`# Sensor: ${target.name} prep=True`, "Filament inserted — auto-opened spool picker");
+  showFeedback(`Filament detected in ${target.display}`);
+  render();
+};
+
+document.getElementById("simRemoveSpoolBtn").onclick = () => {
+  if (!sim.available) return;
+  let target = sim.selectedLane ? sim.lanes.find(l => l.name === sim.selectedLane && l.status !== "empty") : null;
+  if (!target) {
+    const filled = sim.lanes.filter(l => l.status !== "empty" && !l.active);
+    target = filled.length ? filled[filled.length - 1] : sim.lanes.find(l => l.status !== "empty");
+  }
+  if (!target) {
+    logGcode("# Sensor: all slots already empty");
+    return;
+  }
+  target.prep = false;
+  target.active = false;
+  target.status = "empty";
+  target.material = "";
+  target.weight = null;
+  target.spoolId = null;
+  target.color = "#6E7681";
+  target.temp = null;
+  target.bedTemp = null;
+  logGcode(`# Sensor: ${target.name} prep=False`, "Spool removed — slot cleared");
+  if (sim.selectedLane === target.name && (sim.subpage === "spoolman" || sim.subpage === "new_spool")) {
+    sim.subpage = "overview";
+    sim.selectedLane = null;
+  }
+  render();
+};
+
 document.getElementById("ksBackBtn").onclick = () => {
   if (sim.subpage === "edit" || sim.subpage === "spoolman" || sim.subpage === "new_spool") {
     sim.subpage = "detail"; render();
@@ -2122,6 +2182,7 @@ logGcode("# Ready", "Accessible KlipperScreen theme simulator initialized");
   } else if (q.get("lane")) {
     sim.selectedLane = q.get("lane");
     if (q.get("spoolman") === "1") sim.subpage = "spoolman";
+    else if (q.get("new_spool") === "1") sim.subpage = "new_spool";
     else if (q.get("edit") === "1") sim.subpage = "edit";
     else sim.subpage = "detail";
   }

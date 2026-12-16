@@ -640,19 +640,24 @@ class TestPanelWithGtkStub(unittest.TestCase):
     def test_config_csv_brands_and_materials(self) -> None:
         from ks_includes.afc_lite.config_csv import (
             brands_csv_path,
+            colors_csv_path,
             load_brands_csv,
+            load_colors_csv,
             load_materials_csv,
             materials_csv_path,
         )
 
         b_path = brands_csv_path()
         m_path = materials_csv_path()
+        c_path = colors_csv_path()
         self.assertTrue(os.path.isfile(b_path))
         self.assertTrue(os.path.isfile(m_path))
+        self.assertTrue(os.path.isfile(c_path))
         self.assertIn("Bambu", load_brands_csv())
         mats, temps = load_materials_csv()
         self.assertIn("PLA", mats)
         self.assertEqual(temps["PLA"], (210, 60))
+        self.assertIn(("White", "#FFFFFF"), load_colors_csv())
 
         # + Add Brand appends to brands.csv
         self.panel._on_open_new_spool_from_picker(self.panel._spool_new_btn)
@@ -661,11 +666,13 @@ class TestPanelWithGtkStub(unittest.TestCase):
         self.panel._on_save_custom_brand()
         self.assertIn("MyCustomBrand", load_brands_csv())
 
-        # User edits brands.csv and materials.csv (e.g., via Mainsail/Fluidd)
+        # User edits brands.csv, materials.csv, and colors.csv (e.g., via Mainsail/Fluidd)
         with open(b_path, "w", encoding="utf-8") as handle:
             handle.write("brand\nCustomA\nCustomB\n")
         with open(m_path, "w", encoding="utf-8") as handle:
             handle.write("material,extruder_temp,bed_temp\nMY-CF,295,105\nPLA,205,55\n")
+        with open(c_path, "w", encoding="utf-8") as handle:
+            handle.write("name,hex\nMatte Charcoal,#2E2E2E\nSignal Red,D32F2F\n")
 
         self.panel.activate()
         self.assertEqual(
@@ -678,6 +685,14 @@ class TestPanelWithGtkStub(unittest.TestCase):
         )
         self.assertEqual(default_temps_for_material("MY-CF", csv_temps=self.panel._csv_temps), (295, 105))
         self.assertEqual(default_temps_for_material("PLA", csv_temps=self.panel._csv_temps), (205, 55))
+        self.assertEqual(
+            self.panel._active_colors(),
+            (("Matte Charcoal", "#2E2E2E"), ("Signal Red", "#D32F2F")),
+        )
+
+        # Detail view displays extruder / bed temps
+        self.panel._on_lane_selected("lane1")
+        self.assertIn("205/55°", self.panel._detail_subtitle.get_text())
 
     def test_settings_cfg_roundtrip_and_reload(self) -> None:
         from ks_includes.afc_lite.settings import default_settings_path, ensure_settings_file

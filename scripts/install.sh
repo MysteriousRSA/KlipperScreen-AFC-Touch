@@ -31,7 +31,7 @@ if [[ ! -d "${KS_DIR}/panels" || ! -d "${KS_DIR}/ks_includes" ]]; then
 fi
 
 # 1. Symlink Python panel and helper package
-echo "[1/5] Linking panel and helper modules into KlipperScreen..."
+echo "[1/6] Linking panel and helper modules into KlipperScreen..."
 ln -sfn "${REPO_DIR}/panels/afc_lite.py" "${KS_DIR}/panels/afc_lite.py"
 ln -sfn "${REPO_DIR}/ks_includes/afc_lite" "${KS_DIR}/ks_includes/afc_lite"
 
@@ -48,7 +48,7 @@ if [[ -d "${KS_DIR}/.git/info" ]]; then
 fi
 
 # 2. Link menu icon into available KlipperScreen theme icon folders
-echo "[2/4] Installing AFC Touch icon into KlipperScreen themes..."
+echo "[2/6] Installing AFC Touch icon into KlipperScreen themes..."
 ICON_SRC="${REPO_DIR}/assets/icons/afc-lite.svg"
 if [[ -d "${KS_DIR}/styles" ]]; then
     for img_dir in "${KS_DIR}"/styles/*/images; do
@@ -59,7 +59,7 @@ if [[ -d "${KS_DIR}/styles" ]]; then
 fi
 
 # 3. Install menu config and add include to KlipperScreen.conf
-echo "[3/5] Configuring KlipperScreen menu..."
+echo "[3/6] Configuring KlipperScreen menu..."
 mkdir -p "${CONFIG_DIR}"
 ln -sfn "${REPO_DIR}/config/${MENU_CONF_NAME}" "${CONFIG_DIR}/${MENU_CONF_NAME}"
 
@@ -79,7 +79,7 @@ else
 fi
 
 # 4. Install Moonraker update_manager config if moonraker.conf exists
-echo "[4/5] Configuring Moonraker update_manager..."
+echo "[4/6] Configuring Moonraker update_manager..."
 MOONRAKER_CONF="${CONFIG_DIR}/moonraker.conf"
 MOONRAKER_INC_NAME="moonraker_afc_touch.conf"
 MOONRAKER_INC_LINE="[include ${MOONRAKER_INC_NAME}]"
@@ -101,8 +101,16 @@ else
     echo "Note: ${MOONRAKER_CONF} not found; skipping Moonraker update_manager setup."
 fi
 
-# 5. Restart KlipperScreen service if systemd is available
-echo "[5/5] Restarting KlipperScreen..."
+# 5. Seed editable AFC_Touch config folder (brands.csv, materials.csv, colors.csv, settings.cfg)
+echo "[5/6] Initializing ${CONFIG_DIR}/AFC_Touch presets and settings..."
+if command -v python3 >/dev/null 2>&1; then
+    AFC_TOUCH_CONFIG_DIR="${CONFIG_DIR}/AFC_Touch" PYTHONPATH="${REPO_DIR}" python3 -c \
+        "from ks_includes.afc_lite.config_csv import ensure_config_csvs; from ks_includes.afc_lite.settings import ensure_settings_file; ensure_config_csvs(); ensure_settings_file()" \
+        || echo "Note: Could not pre-seed ${CONFIG_DIR}/AFC_Touch; it will be created on first open."
+fi
+
+# 6. Restart KlipperScreen service if systemd is available
+echo "[6/6] Restarting KlipperScreen..."
 if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files | grep -q "^KlipperScreen.service"; then
     sudo systemctl restart KlipperScreen.service
     echo "KlipperScreen restarted."

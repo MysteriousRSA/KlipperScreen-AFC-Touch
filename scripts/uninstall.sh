@@ -57,3 +57,6 @@ if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files | grep -q "
 fi
 
 echo "AFC Touch uninstalled cleanly."
+if [[ -d "${CONFIG_DIR}/AFC_Touch" ]]; then
+    echo "Your custom files in ${CONFIG_DIR}/AFC_Touch were preserved."
+fi

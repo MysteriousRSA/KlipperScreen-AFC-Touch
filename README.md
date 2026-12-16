@@ -20,9 +20,9 @@ Built specifically for **small touchscreens** (4.3"–5", from `480×272` and `4
 |---|---|
 | ![High contrast](docs/screenshots/high-contrast-480x272.png) | ![Error](docs/screenshots/error-480x400-light.png) |
 
-**8 lanes on 800×480 with the Z-Bolt theme:**
-
-![8 lanes](docs/screenshots/overview-800x480-zbolt.png)
+| New Spool creator + temps (800×480) | 8 lanes with Z-Bolt theme (800×480) |
+|---|---|
+| ![New spool](docs/screenshots/new-spool-800x480.png) | ![8 lanes](docs/screenshots/overview-800x480-zbolt.png) |
 
 **Portrait mode (480×800):**
 
@@ -33,16 +33,18 @@ Built specifically for **small touchscreens** (4.3"–5", from `480×272` and `4
 ## Features
 
 - **Clean Lane Cards**: Big, glanceable cards showing filament color swatch (with automatic contrast borders for black/white spools), lane name, tool map (`T0`), material, weight, and a clear color + text status badge (`LOADED`, `READY`, `EMPTY`, `ERROR`, `BUSY`).
-- **Focused Single-Lane Controls**: Tap any lane to open a dedicated screen with oversized **Load to Toolhead** / **Unload Toolhead** and **Eject Spool** buttons.
-- **Built for Low Vision & Small Screens**: Minimum `14px` text everywhere, **100% / 125% / 150%** text scaling (via `⚙` in the header), **High Contrast** mode (pure black/white with bright state colors), shape + icon status badges (`✓ LOADED`, `● READY`, `→ NEXT`, `– EMPTY`, `⚠ ERROR`, `… BUSY`), and plain-language color names (`White`, `Red`, etc.) so information never relies on color alone.
-- **Edit Color & Material Without Spoolman**: Tap **Edit Color / Material** on any lane to pick from keyboard-free material and named color presets (`SET_MATERIAL` / `SET_COLOR`).
-- **Built-in Spoolman Picker**: Assign or clear Spoolman spools directly from any lane using **1-tap material filters** (`All`, `Recent`, `PLA`, `PETG`, `ABS`, `ASA`, `TPU`, etc.) with matching materials sorted first — no tiny on-screen keyboard needed.
+- **Focused Single-Lane Controls**: Tap any lane to open a dedicated screen showing material, **extruder / bed temperatures** (`210/60°`), weight, color name, runout backup, and oversized **Load to Toolhead** / **Unload Toolhead** / **Eject Spool** buttons.
+- **Built for Low Vision & Small Screens**: Minimum `14px` text everywhere, **100% / 125% / 150%** text scaling, **High Contrast** mode, **Slide Animations** toggle (`Off` / `Auto` / `On`) via `⚙` in the header, shape + icon status badges (`✓ LOADED`, `● READY`, `→ NEXT`, `– EMPTY`, `⚠ ERROR`, `… BUSY`), and plain-language color names (`White`, `Red`, etc.) so information never relies on color alone.
+- **New Spool Creator & Auto-Prompt on Insert**: Inserting filament into an empty lane automatically opens the spool picker so you can assign an existing Spoolman spool or create a **New Spool** (Brand with **More...** & **+ Add Brand**, Material with **More...** for CF/GF/engineering filaments, Color, Weight, and editable default **Extruder / Bed** temperatures) and optionally sync it to Spoolman.
+- **Edit Without Spoolman**: Tap **Edit Color / Material** on any lane to change material (with **More...** filled/engineering options), color, **Runout Backup (Infinite Spool)**, or **Extruder / Bed temperatures** (`− 5°` / `+ 5°` touch steppers) without needing Spoolman or a keyboard.
+- **Built-in Spoolman Picker**: Assign or clear Spoolman spools directly from any lane using **1-tap material filters** (`All`, `Recent`, `PLA`, `PETG`, `ABS`, `ASA`, `TPU`, etc.) with matching materials sorted first.
+- **Editable Config Folder (`/config/AFC_Touch/`)**: `brands.csv`, `materials.csv`, `colors.csv`, and `settings.cfg` live inside your Klipper `/config/AFC_Touch/` folder so you can edit them directly in **Fluidd / Mainsail** and back them up with your printer config.
 - **Native KlipperScreen Theming**: Automatically inherits your active KlipperScreen theme (`material-dark`, `material-darker`, `z-bolt`, `material-light`, etc.), audited to pass WCAG AA (≥ 4.5:1 contrast).
 - **Accidental-Tap Protection**:
   - **Unload**, **Reset**, and **Eject Spool** all use a two-tap confirmation (`Tap Again`, auto-resets after 4s).
   - Manual filament actions are locked while a print is actively running.
-- **Live Status & Remembered State**: Shows `Next` lane during prints, active `busy` stage, and remembers your last page, Spoolman filter, and recently used spools.
-- **Responsive Small-Screen Layout**: Automatically scales spacing, typography, and pagination for 4-lane or 8+ lane setups across `480×272`, `480×400`, `800×480`, `480×800`, and `1024×600+`.
+- **Live Status & Remembered State**: Polls AFC live so spool inserts and removals update immediately, shows `Next` lane during prints and active `busy` stage, and keeps your most recently used brands, materials, and spools at the top.
+- **Responsive Small-Screen Layout**: Automatically scales spacing, typography, and pagination (hiding the pager when you have 4 or fewer lanes) across `480×272`, `480×400`, `800×480`, `480×800`, and `1024×600+`.
 
 ---
 
@@ -73,7 +75,9 @@ The installer will automatically:
 1. Link the panel (`panels/afc_lite.py`) and helper package (`ks_includes/afc_lite`) into `~/KlipperScreen/`
 2. Install the `afc-lite.svg` menu icon into your KlipperScreen theme folders
 3. Link `afc_lite_menu.conf` into `~/printer_data/config/` and add `[include afc_lite_menu.conf]` to `KlipperScreen.conf` *(a timestamped backup is created first)*
-4. Restart `KlipperScreen.service`
+4. Configure the Moonraker `update_manager` include (`moonraker_afc_touch.conf`) if `moonraker.conf` is present
+5. Seed `~/printer_data/config/AFC_Touch/` with editable `brands.csv`, `materials.csv`, `colors.csv`, and `settings.cfg`
+6. Restart `KlipperScreen.service`
 
 ### Custom Install Paths
 If KlipperScreen or your printer config is in a non-default folder, pass environment variables:
@@ -95,10 +99,27 @@ KLIPPERSCREEN_DIR=/path/to/KlipperScreen PRINTER_CONFIG_DIR=/path/to/config ./sc
    - **Unload Toolhead** (`TOOL_UNLOAD`) — unloads the active lane from the toolhead.
    - **Eject Spool** (`LANE_UNLOAD LANE=<lane>`) — tap once to arm, then tap again within 4 seconds to eject.
    - **Run Prep / Reset AFC** (`PREP` / `RESET_FAILURE`) — shown automatically when a lane is empty or AFC reports an error.
-4. **Spoolman Picker** *(when Spoolman is enabled in Moonraker)*:
-   - Inside any lane's screen, tap **Assign Spool** (or **Change Spool**).
-   - Tap a material pill (`PLA`, `PETG`, `ABS`, etc.) to filter your inventory, then tap a spool to run `SET_SPOOL_ID LANE=<lane> SPOOL_ID=<id>`.
-   - Tap **Clear** in the top bar to unlink the spool (`SET_SPOOL_ID LANE=<lane> SPOOL_ID=0`).
+4. **Spoolman Picker & New Spool Creator**:
+   - Inserting filament into an empty lane opens the picker automatically (toggleable in `⚙` Settings).
+   - Pick an existing Spoolman spool (`SET_SPOOL_ID LANE=<lane> SPOOL_ID=<id>`) or tap **+ New Spool** to set Brand, Material, Color, Weight, and default Extruder/Bed temperatures (`AFC_SET_SPOOL_TEMP`), then either **Save to Lane** or **Save & Sync Spoolman**.
+   - Tap **Clear** in the top bar to unlink a spool (`SET_SPOOL_ID LANE=<lane> SPOOL_ID=0`).
+
+---
+
+## Customizing Presets & Backups (`/config/AFC_Touch/`)
+
+AFC Touch stores its editable presets and user settings in `~/printer_data/config/AFC_Touch/` (shown as `/config/AFC_Touch/` in **Fluidd** and **Mainsail**) so you can edit them from your browser and back them up alongside your Klipper configs:
+
+| File | Format | Purpose |
+|---|---|---|
+| `brands.csv` | `brand` | Filament brand list (also updated when you use **+ Add Brand** on the touchscreen) |
+| `materials.csv` | `material,extruder_temp,bed_temp` | Filament materials and their default extruder / bed temperatures (`°C`) |
+| `colors.csv` | `name,hex` | Named color swatches (e.g., `Matte Charcoal,#2E2E2E`) |
+| `settings.cfg` | `[afc_touch]` INI | Text scale, High Contrast, Slide Animations, Auto-Prompt on Insert, and recent lists |
+
+Changes made in Fluidd/Mainsail take effect automatically the next time you open the AFC Touch panel (no KlipperScreen restart required).
+
+> **Tip (Reset to Defaults):** If you ever want to restore any file to defaults, delete it from `/config/AFC_Touch/` and reopen the AFC Touch panel — it will be regenerated automatically. Uninstalling preserves `/config/AFC_Touch/` so you don't lose your custom presets.
 
 ---
 
@@ -151,7 +172,7 @@ Want to preview the UI at exact screen dimensions before installing on your prin
 Open the [live preview](https://mysteriousrsa.github.io/KlipperScreen-AFC-Touch/) or open [`preview/index.html`](preview/index.html) locally in any desktop web browser to test:
 - Resolutions: `480×272`, `480×400`, `800×480`, `480×800`, and `1024×600`
 - KlipperScreen themes: **Material Dark**, **Material Darker**, **Z-Bolt**, and **Material Light**
-- 4-lane and 8-lane setups, printing safety lock, error states, and Spoolman spool picking
+- 4-lane and 8-lane setups, printing safety lock, error states, **+ Insert Spool / − Remove Spool** sensor simulation, New Spool creator, default temperatures, and Spoolman spool picking
 
 ---
 

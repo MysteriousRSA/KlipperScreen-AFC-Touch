@@ -174,6 +174,7 @@ def _format_cfg_text(settings: UiSettings) -> str:
     lines = [
         "# KlipperScreen AFC Touch settings",
         "# Stored in /config/AFC_Touch so it is included in Klipper config backups.",
+        "# Tip: Delete this file (or any CSV in AFC_Touch) and reopen AFC Touch to restore defaults.",
         "# Options:",
         "#   text_scale = 100 | 125 | 150",
         "#   high_contrast = true | false",

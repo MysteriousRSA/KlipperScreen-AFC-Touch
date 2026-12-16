@@ -3,6 +3,7 @@
 Creates and reads:
 - `brands.csv`    (`brand`)
 - `materials.csv` (`material,extruder_temp,bed_temp`)
+- `colors.csv`    (`name,hex`)
 
 Users can edit these files directly from Mainsail/Fluidd's `/config/AFC_Touch`
 folder, and `+ Add Brand` on the touchscreen appends to `brands.csv`.
@@ -13,17 +14,21 @@ from __future__ import annotations
 import csv
 import logging
 import os
+import re
 import tempfile
 from typing import Dict, Iterable, Optional, Tuple
 
 from ks_includes.afc_lite.presets import (
     BRAND_PRESETS,
+    COLOR_PRESETS,
     MATERIAL_DEFAULT_TEMPS,
     MATERIAL_PRESETS,
     MORE_BRAND_PRESETS,
     MORE_MATERIAL_PRESETS,
     default_temps_for_material,
 )
+
+_HEX6_RE = re.compile(r"^#?([0-9A-Fa-f]{6})$")
 
 
 def default_afc_touch_config_dir() -> str:
@@ -49,6 +54,10 @@ def brands_csv_path(config_dir: Optional[str] = None) -> str:
 
 def materials_csv_path(config_dir: Optional[str] = None) -> str:
     return os.path.join(config_dir or default_afc_touch_config_dir(), "materials.csv")
+
+
+def colors_csv_path(config_dir: Optional[str] = None) -> str:
+    return os.path.join(config_dir or default_afc_touch_config_dir(), "colors.csv")
 
 
 def _atomic_write_text(target: str, text: str) -> bool:
@@ -111,13 +120,38 @@ def _format_materials_csv(
     return "\n".join(lines) + "\n"
 
 
+def _format_colors_csv(colors: Iterable[Tuple[str, str]]) -> str:
+    lines = ["name,hex"]
+    seen = set()
+    for raw_name, raw_hex in colors:
+        name = str(raw_name).strip()[:24]
+        norm_hex = _normalize_hex(raw_hex)
+        if not name or not norm_hex or name.lower() in seen:
+            continue
+        seen.add(name.lower())
+        if "," in name or '"' in name:
+            escaped = name.replace('"', '""')
+            lines.append(f'"{escaped}",{norm_hex}')
+        else:
+            lines.append(f"{name},{norm_hex}")
+    return "\n".join(lines) + "\n"
+
+
+def _normalize_hex(raw: str) -> Optional[str]:
+    match = _HEX6_RE.match(str(raw).strip())
+    if not match:
+        return None
+    return f"#{match.group(1).upper()}"
+
+
 def ensure_config_csvs(
     extra_brands: Tuple[str, ...] = (),
     config_dir: Optional[str] = None,
-) -> Tuple[str, str]:
-    """Create `brands.csv` and `materials.csv` if they do not exist yet."""
+) -> Tuple[str, str, str]:
+    """Create `brands.csv`, `materials.csv`, and `colors.csv` if missing."""
     b_path = brands_csv_path(config_dir)
     m_path = materials_csv_path(config_dir)
+    c_path = colors_csv_path(config_dir)
 
     if not os.path.exists(b_path):
         seed_brands = BRAND_PRESETS + extra_brands + MORE_BRAND_PRESETS
@@ -127,7 +161,10 @@ def ensure_config_csvs(
         seed_materials = MATERIAL_PRESETS + MORE_MATERIAL_PRESETS
         _atomic_write_text(m_path, _format_materials_csv(seed_materials, MATERIAL_DEFAULT_TEMPS))
 
-    return b_path, m_path
+    if not os.path.exists(c_path):
+        _atomic_write_text(c_path, _format_colors_csv(COLOR_PRESETS))
+
+    return b_path, m_path, c_path
 
 
 def load_brands_csv(config_dir: Optional[str] = None) -> Tuple[str, ...]:
@@ -223,3 +260,36 @@ def _parse_temp_cell(raw: str, fallback: int, lo: int, hi: int) -> int:
     except ValueError:
         return fallback
     return max(lo, min(hi, val))
+
+
+def load_colors_csv(config_dir: Optional[str] = None) -> Tuple[Tuple[str, str], ...]:
+    """Read `(name, #RRGGBB)` pairs from `colors.csv`. Returns `()` if missing/empty."""
+    path = colors_csv_path(config_dir)
+    if not os.path.exists(path):
+        return ()
+
+    out = []
+    seen = set()
+    try:
+        with open(path, "r", encoding="utf-8", newline="") as handle:
+            reader = csv.reader(handle)
+            for idx, row in enumerate(reader):
+                if len(row) < 2:
+                    continue
+                first = row[0].strip()
+                if not first or first.startswith("#"):
+                    continue
+                if idx == 0 and first.lower() in ("name", "color", "colour", "label"):
+                    continue
+                norm_hex = _normalize_hex(row[1])
+                if not norm_hex:
+                    continue
+                cleaned = first[:24]
+                key = cleaned.lower()
+                if key not in seen:
+                    seen.add(key)
+                    out.append((cleaned, norm_hex))
+    except OSError as exc:
+        logging.warning("AFC Touch: could not read %s: %s", path, exc)
+        return ()
+    return tuple(out)
