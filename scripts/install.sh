@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# AFC Lite — KlipperScreen Addon Installer
+# AFC Touch — KlipperScreen Addon Installer
 # Safely links the simplified AFC panel, helper package, icons, and menu config.
 
 if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
@@ -18,7 +18,7 @@ KS_CONF="${CONFIG_DIR}/KlipperScreen.conf"
 MENU_CONF_NAME="afc_lite_menu.conf"
 INCLUDE_LINE="[include ${MENU_CONF_NAME}]"
 
-echo "=== AFC Lite for KlipperScreen — Installer ==="
+echo "=== AFC Touch for KlipperScreen — Installer ==="
 echo "Repository:    ${REPO_DIR}"
 echo "KlipperScreen: ${KS_DIR}"
 echo "Config Dir:    ${CONFIG_DIR}"
@@ -36,7 +36,7 @@ ln -sfn "${REPO_DIR}/panels/afc_lite.py" "${KS_DIR}/panels/afc_lite.py"
 ln -sfn "${REPO_DIR}/ks_includes/afc_lite" "${KS_DIR}/ks_includes/afc_lite"
 
 # 2. Link menu icon into available KlipperScreen theme icon folders
-echo "[2/4] Installing AFC Lite icon into KlipperScreen themes..."
+echo "[2/4] Installing AFC Touch icon into KlipperScreen themes..."
 ICON_SRC="${REPO_DIR}/assets/icons/afc-lite.svg"
 if [[ -d "${KS_DIR}/styles" ]]; then
     for img_dir in "${KS_DIR}"/styles/*/images; do
@@ -53,7 +53,7 @@ ln -sfn "${REPO_DIR}/config/${MENU_CONF_NAME}" "${CONFIG_DIR}/${MENU_CONF_NAME}"
 
 if [[ ! -f "${KS_CONF}" ]]; then
     printf "%s\n" "${INCLUDE_LINE}" > "${KS_CONF}"
-    echo "Created ${KS_CONF} with AFC Lite include."
+    echo "Created ${KS_CONF} with AFC Touch include."
 elif ! grep -Fq "${INCLUDE_LINE}" "${KS_CONF}"; then
     cp "${KS_CONF}" "${KS_CONF}.bak.$(date +%Y%m%d%H%M%S)"
     # Prepend include so KlipperScreen registers the menu cleanly before any overrides
@@ -76,4 +76,4 @@ else
 fi
 
 echo ""
-echo "Done! Tap 'AFC' on your KlipperScreen main menu to open AFC Lite."
+echo "Done! Tap 'AFC' on your KlipperScreen main menu to open AFC Touch."

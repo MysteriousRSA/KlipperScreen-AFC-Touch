@@ -1,10 +1,10 @@
-# KlipperScreen AFC Lite
+# KlipperScreen AFC Touch
 
 A simplified, uncluttered, easy-to-read **KlipperScreen** UI addon for [AFC (Automated Filament Control)](https://github.com/ArmoredTurtle/AFC-Klipper-Add-On) systems (BoxTurtle, NightOwl, HTLF, etc.).
 
 Built specifically for **small touchscreens** (4.3"–5", from `480×272` and `480×400` up to `800×480` and `480×800` portrait) with large touch targets, native KlipperScreen theme support, and built-in **Spoolman** integration.
 
-**[▶ Try the live interactive preview](https://mysteriousrsa.github.io/KlipperScreen-AFC-Lite/)** (runs in your browser, no printer needed)
+**[▶ Try the live interactive preview](https://mysteriousrsa.github.io/KlipperScreen-AFC-Touch/)** (runs in your browser, no printer needed)
 
 ## Screenshots
 
@@ -59,8 +59,8 @@ SSH into your Klipper host as your normal user (**do not run with `sudo`**) and 
 
 ```bash
 cd ~
-git clone https://github.com/MysteriousRSA/KlipperScreen-AFC-Lite.git
-cd KlipperScreen-AFC-Lite
+git clone https://github.com/MysteriousRSA/KlipperScreen-AFC-Touch.git
+cd KlipperScreen-AFC-Touch
 chmod +x scripts/install.sh scripts/uninstall.sh
 ./scripts/install.sh
 ```
@@ -82,7 +82,7 @@ KLIPPERSCREEN_DIR=/path/to/KlipperScreen PRINTER_CONFIG_DIR=/path/to/config ./sc
 
 ## How to Use
 
-1. **Open AFC Lite**: Tap **AFC** from the KlipperScreen main menu (or from the print menu while printing to check active filament).
+1. **Open AFC Touch**: Tap **AFC** from the KlipperScreen main menu (or from the print menu while printing to check active filament).
 2. **Overview Screen**:
    - The top bar shows the currently loaded lane & material, a page switcher (`◀ 1/2 ▶`) if you have more than 4 lanes on a small screen, and one contextual quick button (**Unload**, **Prep**, or **Reset**).
    - Tap any **Lane Card** to manage that lane.
@@ -102,7 +102,7 @@ KLIPPERSCREEN_DIR=/path/to/KlipperScreen PRINTER_CONFIG_DIR=/path/to/config ./sc
 
 ### Update
 ```bash
-cd ~/KlipperScreen-AFC-Lite
+cd ~/KlipperScreen-AFC-Touch
 git pull
 sudo systemctl restart KlipperScreen.service
 ```
@@ -110,17 +110,17 @@ sudo systemctl restart KlipperScreen.service
 Or add this to `moonraker.conf` for one-click updates in Mainsail / Fluidd:
 
 ```ini
-[update_manager afc_lite]
+[update_manager afc_touch]
 type: git_repo
-path: ~/KlipperScreen-AFC-Lite
-origin: https://github.com/MysteriousRSA/KlipperScreen-AFC-Lite.git
+path: ~/KlipperScreen-AFC-Touch
+origin: https://github.com/MysteriousRSA/KlipperScreen-AFC-Touch.git
 primary_branch: main
 managed_services: KlipperScreen
 ```
 
 ### Uninstall
 ```bash
-cd ~/KlipperScreen-AFC-Lite
+cd ~/KlipperScreen-AFC-Touch
 ./scripts/uninstall.sh
 ```
 
@@ -129,7 +129,7 @@ cd ~/KlipperScreen-AFC-Lite
 ## Desktop Interactive Preview
 
 Want to preview the UI at exact screen dimensions before installing on your printer?
-Open the [live preview](https://mysteriousrsa.github.io/KlipperScreen-AFC-Lite/) or open [`preview/index.html`](preview/index.html) locally in any desktop web browser to test:
+Open the [live preview](https://mysteriousrsa.github.io/KlipperScreen-AFC-Touch/) or open [`preview/index.html`](preview/index.html) locally in any desktop web browser to test:
 - Resolutions: `480×272`, `480×400`, `800×480`, `480×800`, and `1024×600`
 - KlipperScreen themes: **Material Dark**, **Material Darker**, **Z-Bolt**, and **Material Light**
 - 4-lane and 8-lane setups, printing safety lock, error states, and Spoolman spool picking
