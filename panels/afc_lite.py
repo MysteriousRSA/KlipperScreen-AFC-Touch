@@ -12,6 +12,7 @@ import logging
 import math
 import os
 import threading
+import time
 from dataclasses import replace
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -420,6 +421,7 @@ class Panel(ScreenPanel):
         self._spools: Tuple[SpoolInfo, ...] = ()
         self._spools_loaded: bool = False
         self._spools_loading: bool = False
+        self._spools_fetched_at: float = 0.0
         self._spools_error: str = ""
 
         # Root container
@@ -890,6 +892,9 @@ class Panel(ScreenPanel):
         self._reset_eject_arm()
         self._reset_header_arm()
         self._clear_feedback_timer()
+        self._selected_lane = None
+        if self._stack.get_visible_child_name() != "overview":
+            self._stack.set_visible_child_name("overview")
 
     def process_update(self, action: str, data: dict) -> None:
         if action != "notify_status_update" or not isinstance(data, dict):
@@ -906,8 +911,16 @@ class Panel(ScreenPanel):
     # ------------------------------------------------------------------
 
     def _sync_from_printer(self) -> None:
+        was_printing = self._state.is_printing
         printer_data = getattr(self._printer, "data", None)
         self._state = parse_afc_state(printer_data)
+        if not was_printing and self._state.is_printing:
+            self._reset_eject_arm()
+            self._reset_header_arm()
+            self._clear_feedback_timer()
+            self._selected_lane = None
+            if self._stack.get_visible_child_name() != "overview":
+                self._stack.set_visible_child_name("overview")
         self._render()
 
     def _apply_dynamic_css(self, layout: LayoutSpec) -> None:
@@ -1710,8 +1723,9 @@ class Panel(ScreenPanel):
         self._stack.set_visible_child_name("spoolman")
         self._root.show_all()
         self._apply_conditional_visibility()
-        if not self._spools_loaded and not self._spools_loading:
-            self._fetch_spoolman_spools(force=False)
+        stale = (time.monotonic() - self._spools_fetched_at) > 30.0
+        if not self._spools_loading and (not self._spools_loaded or stale):
+            self._fetch_spoolman_spools(force=True)
 
     def _on_clear_spool(self, widget: Gtk.Widget) -> None:
         if self._state.is_printing or self._selected_lane is None:
@@ -1798,6 +1812,7 @@ class Panel(ScreenPanel):
         else:
             self._spools = spools
             self._spools_loaded = True
+            self._spools_fetched_at = time.monotonic()
             self._spools_error = ""
 
         if self._selected_lane is not None and self._stack.get_visible_child_name() == "spoolman":

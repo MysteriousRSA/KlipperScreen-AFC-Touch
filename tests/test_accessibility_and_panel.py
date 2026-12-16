@@ -365,6 +365,18 @@ class TestPanelWithGtkStub(unittest.TestCase):
         self.panel._on_set_animations("auto")
         self.assertEqual(self.panel._stack._transition_duration, 0)
 
+        # Starting a print or deactivating returns to overview automatically
+        self.panel._on_lane_selected("lane1")
+        self.assertEqual(self.panel._stack.get_visible_child_name(), "detail")
+        self.panel._printer.data["print_stats"] = {"state": "printing"}
+        self.panel.process_update("notify_status_update", {"print_stats": {"state": "printing"}})
+        self.assertEqual(self.panel._stack.get_visible_child_name(), "overview")
+
+        self.panel._on_open_settings(self.panel._settings_btn)
+        self.assertEqual(self.panel._stack.get_visible_child_name(), "settings")
+        self.panel.deactivate()
+        self.assertEqual(self.panel._stack.get_visible_child_name(), "overview")
+
 
 if __name__ == "__main__":
     unittest.main()
