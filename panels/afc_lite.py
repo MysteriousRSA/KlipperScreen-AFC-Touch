@@ -453,6 +453,7 @@ class Panel(ScreenPanel):
         self._stack = Gtk.Stack()
         self._stack.set_hexpand(True)
         self._stack.set_vexpand(True)
+        self._stack.set_homogeneous(False)
         self._apply_stack_transition()
 
         self._overview_page = self._build_overview_page()
@@ -473,6 +474,20 @@ class Panel(ScreenPanel):
 
         self._root.pack_start(self._stack, True, True, 0)
         self.content.add(self._root)
+
+    @staticmethod
+    def _constrain_scrolled_window(scroll: Gtk.ScrolledWindow, horizontal: bool = False) -> None:
+        """Prevent ScrolledWindows from forcing Gtk.Stack/Window larger than the screen."""
+        if hasattr(scroll, "set_propagate_natural_width"):
+            scroll.set_propagate_natural_width(False)
+        if hasattr(scroll, "set_propagate_natural_height"):
+            scroll.set_propagate_natural_height(False)
+        if horizontal:
+            if hasattr(scroll, "set_min_content_width"):
+                scroll.set_min_content_width(60)
+        else:
+            if hasattr(scroll, "set_min_content_height"):
+                scroll.set_min_content_height(60)
 
     # ------------------------------------------------------------------
     # UI Construction
@@ -696,6 +711,7 @@ class Panel(ScreenPanel):
         scroll.set_vexpand(True)
         scroll.set_kinetic_scrolling(True)
         scroll.set_capture_button_press(True)
+        self._constrain_scrolled_window(scroll, horizontal=False)
 
         body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         body.set_hexpand(True)
@@ -785,6 +801,7 @@ class Panel(ScreenPanel):
         self._filter_scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
         self._filter_scroll.set_kinetic_scrolling(True)
         self._filter_scroll.set_capture_button_press(True)
+        self._constrain_scrolled_window(self._filter_scroll, horizontal=True)
 
         self._filter_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         self._filter_box.get_style_context().add_class("afc-filter-bar")
@@ -797,6 +814,7 @@ class Panel(ScreenPanel):
         self._spool_scroll.set_vexpand(True)
         self._spool_scroll.set_kinetic_scrolling(True)
         self._spool_scroll.set_capture_button_press(True)
+        self._constrain_scrolled_window(self._spool_scroll, horizontal=False)
 
         self._spool_list_grid = Gtk.Grid()
         self._spool_list_grid.set_column_homogeneous(True)
@@ -844,6 +862,7 @@ class Panel(ScreenPanel):
         scroll.set_vexpand(True)
         scroll.set_kinetic_scrolling(True)
         scroll.set_capture_button_press(True)
+        self._constrain_scrolled_window(scroll, horizontal=False)
 
         body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         body.set_hexpand(True)

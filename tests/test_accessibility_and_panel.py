@@ -272,6 +272,7 @@ def _install_gtk_stubs():
         def get_visible_child_name(self): return self._current
         def set_transition_type(self, t): self._transition_type = t
         def set_transition_duration(self, d): self._transition_duration = d
+        def set_homogeneous(self, h): self._homogeneous = h
 
     class _CssProvider:
         def load_from_path(self, _p): pass
