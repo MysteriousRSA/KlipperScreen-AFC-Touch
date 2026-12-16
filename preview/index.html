@@ -1497,7 +1497,6 @@ function render() {
     const swatchDia = layout.compactHeader ? 30 : 40;
     const subParts = [lane.material || (dimmed ? "No Filament" : "Unknown")];
     if (lane.weight && !dimmed) subParts.push(`${lane.weight}g`);
-    if (lane.spoolId) subParts.push(`Spool #${lane.spoolId}`);
     if (showUnit) subParts.push(lane.unit);
 
     let noticeHtml = "";
@@ -1555,7 +1554,7 @@ function render() {
           <button class="afc-action-btn ${sCls}" id="secondaryBtn" ${sDis ? "disabled" : ""}>${sLabel}</button>
         </div>
         <button class="afc-spool-trigger-btn" id="openSpoolmanBtn" ${locked ? "disabled" : ""}>
-          ${lane.spoolId ? `Spoolman: #${lane.spoolId} · Change Spool` : "Spoolman: Assign Spool"}
+          ${lane.spoolId ? "Change Spool" : "Assign Spool"}
         </button>
       </div>`;
 
@@ -1625,7 +1624,6 @@ function render() {
     const extras = [];
     if (layout.showWeight && !dimmed) {
       if (lane.weight) extras.push(`${lane.weight}g`);
-      if (lane.spoolId) extras.push(`#${lane.spoolId}`);
     }
     const weightHtml = extras.length
       ? `<span class="afc-lane-weight">· ${extras.join(" · ")}</span>` : "";

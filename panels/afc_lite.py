@@ -352,19 +352,10 @@ class _LaneCard(Gtk.Button):
 
         self.material_label.set_text(lane.material_display)
 
-        if layout.show_weight and not dimmed:
-            meta_extras: List[str] = []
-            if lane.weight_display:
-                meta_extras.append(lane.weight_display)
-            if lane.spool_id is not None:
-                meta_extras.append(f"#{lane.spool_id}")
-            if meta_extras:
-                self.weight_label.set_text("· " + " · ".join(meta_extras))
-                self.weight_label.set_no_show_all(False)
-                self.weight_label.show()
-            else:
-                self.weight_label.set_no_show_all(True)
-                self.weight_label.hide()
+        if layout.show_weight and lane.weight_display and not dimmed:
+            self.weight_label.set_text(f"· {lane.weight_display}")
+            self.weight_label.set_no_show_all(False)
+            self.weight_label.show()
         else:
             self.weight_label.set_no_show_all(True)
             self.weight_label.hide()
@@ -888,8 +879,6 @@ class Panel(ScreenPanel):
         sub_parts: List[str] = [lane.material_display]
         if lane.weight_display and not dimmed:
             sub_parts.append(lane.weight_display)
-        if lane.spool_id is not None:
-            sub_parts.append(f"Spool #{lane.spool_id}")
         if lane.unit and len(self._state.units) > 1:
             sub_parts.append(lane.unit.replace("_", " "))
         self._detail_subtitle.set_text(" · ".join(sub_parts))
@@ -971,9 +960,9 @@ class Panel(ScreenPanel):
 
         # Spoolman quick trigger bar
         if lane.spool_id is not None:
-            self._spool_trigger_btn.set_label(f"Spoolman: #{lane.spool_id} · Change Spool")
+            self._spool_trigger_btn.set_label("Change Spool")
         else:
-            self._spool_trigger_btn.set_label("Spoolman: Assign Spool")
+            self._spool_trigger_btn.set_label("Assign Spool")
         self._spool_trigger_btn.set_sensitive(not locked)
 
         # Notice Banner content
@@ -1022,7 +1011,7 @@ class Panel(ScreenPanel):
                 if not (
                     self._layout.show_weight
                     and lane.status != STATUS_EMPTY
-                    and (lane.weight_display or lane.spool_id is not None)
+                    and lane.weight_display
                 ):
                     card.weight_label.hide()
                 if not (show_unit and self._layout.show_unit_label and lane.unit):

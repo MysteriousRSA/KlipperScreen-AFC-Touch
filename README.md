@@ -85,7 +85,7 @@ KLIPPERSCREEN_DIR=/path/to/KlipperScreen PRINTER_CONFIG_DIR=/path/to/config ./sc
    - **Eject Spool** (`LANE_UNLOAD LANE=<lane>`) — tap once to arm, then tap again within 4 seconds to eject.
    - **Run Prep / Reset AFC** (`AFC_PREP` / `AFC_RESET`) — shown automatically when a lane is empty or AFC reports an error.
 4. **Spoolman Picker** *(when Spoolman is enabled in Moonraker)*:
-   - Inside any lane's screen, tap **Spoolman: Assign Spool** (or **Change Spool**).
+   - Inside any lane's screen, tap **Assign Spool** (or **Change Spool**).
    - Tap a material pill (`PLA`, `PETG`, `ABS`, etc.) to filter your inventory, then tap a spool to run `SET_SPOOL_ID LANE=<lane> SPOOL_ID=<id>`.
    - Tap **Clear** in the top bar to unlink the spool (`SET_SPOOL_ID LANE=<lane> SPOOL_ID=0`).
 
