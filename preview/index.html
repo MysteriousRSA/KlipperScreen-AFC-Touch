@@ -540,9 +540,9 @@
   }
 
   .afc-action-btn:active { transform: scale(0.985); background: var(--ks-btn-active); }
-  .afc-btn-primary   { border-bottom-color: var(--ks-c3); }
-  .afc-btn-warn      { border-bottom-color: var(--ks-c2); }
-  .afc-btn-secondary { border-bottom-color: var(--ks-c1); }
+  .afc-btn-primary   { background: linear-gradient(0deg, rgba(76, 175, 80, 0.16), rgba(76, 175, 80, 0.16)), var(--ks-btn-bg); border-color: rgba(76, 175, 80, 0.45); border-bottom-color: var(--ks-c3); }
+  .afc-btn-warn      { background: linear-gradient(0deg, rgba(255, 152, 0, 0.16), rgba(255, 152, 0, 0.16)), var(--ks-btn-bg); border-color: rgba(255, 152, 0, 0.45); border-bottom-color: var(--ks-c2); }
+  .afc-btn-secondary { background: linear-gradient(0deg, rgba(33, 150, 243, 0.14), rgba(33, 150, 243, 0.14)), var(--ks-btn-bg); border-color: rgba(33, 150, 243, 0.40); border-bottom-color: var(--ks-c1); }
   .afc-btn-danger    { background: #C62828; border-color: #E53935; border-bottom-color: #FF8A80; color: #FFFFFF; }
 
   .afc-detail-footer { display: flex; gap: 8px; flex: 0 0 auto; }
@@ -551,9 +551,9 @@
   .afc-edit-btn {
     flex: 1 1 0;
     appearance: none;
-    background: var(--ks-btn-bg);
+    background: linear-gradient(0deg, rgba(33, 150, 243, 0.14), rgba(33, 150, 243, 0.14)), var(--ks-btn-bg);
     color: var(--ks-text);
-    border: 1px solid var(--ks-btn-border);
+    border: 1px solid rgba(33, 150, 243, 0.40);
     border-bottom: 3px solid var(--ks-c1);
     border-radius: var(--ks-radius);
     font-weight: 700;

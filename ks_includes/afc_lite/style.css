@@ -35,9 +35,25 @@
 .afc-lite-root button.afc-back-btn,
 .afc-lite-root button.afc-filter-chip,
 .afc-lite-root button.afc-choice-btn {
+    background-image: none;
+    background-color: rgba(127, 127, 127, 0.16);
+    border: 1px solid rgba(127, 127, 127, 0.36);
     border-radius: 6px;
     font-weight: 700;
     padding: 4px 12px;
+}
+
+.afc-lite-root button.afc-quick-btn:active,
+.afc-lite-root button.afc-pager-btn:active,
+.afc-lite-root button.afc-back-btn:active,
+.afc-lite-root button.afc-filter-chip:active,
+.afc-lite-root button.afc-choice-btn:active,
+.afc-lite-root button.afc-lane-card:active,
+.afc-lite-root button.afc-action-btn:active,
+.afc-lite-root button.afc-spool-trigger-btn:active,
+.afc-lite-root button.afc-edit-btn:active,
+.afc-lite-root button.afc-spool-item:active {
+    background-color: rgba(127, 127, 127, 0.30);
 }
 
 .afc-lite-root button.afc-quick-btn.afc-quick-warn { border-bottom: 3px solid #E67E22; }
@@ -53,27 +69,35 @@
 
 /* --- Lane cards --- */
 .afc-lite-root button.afc-lane-card {
+    background-image: none;
+    background-color: rgba(127, 127, 127, 0.15);
+    border: 1px solid rgba(127, 127, 127, 0.35);
     border-radius: 6px;
-    border-width: 1px;
     border-bottom-width: 3px;
 }
 
 .afc-lite-root button.afc-lane-card.afc-card-loaded {
     border-color: #2E7D32;
     border-bottom-color: #4CAF50;
-    background-color: rgba(76, 175, 80, 0.14);
+    background-color: rgba(76, 175, 80, 0.16);
 }
-.afc-lite-root button.afc-lane-card.afc-card-ready { border-bottom-color: rgba(127, 127, 127, 0.55); }
-.afc-lite-root button.afc-lane-card.afc-card-empty { border-bottom-color: rgba(127, 127, 127, 0.3); }
+.afc-lite-root button.afc-lane-card.afc-card-ready {
+    background-color: rgba(127, 127, 127, 0.16);
+    border-bottom-color: rgba(127, 127, 127, 0.55);
+}
+.afc-lite-root button.afc-lane-card.afc-card-empty {
+    background-color: rgba(127, 127, 127, 0.09);
+    border-bottom-color: rgba(127, 127, 127, 0.35);
+}
 .afc-lite-root button.afc-lane-card.afc-card-error {
     border-color: #C62828;
     border-bottom-color: #EF5350;
-    background-color: rgba(239, 83, 80, 0.14);
+    background-color: rgba(239, 83, 80, 0.18);
 }
 .afc-lite-root button.afc-lane-card.afc-card-busy {
     border-color: #0277BD;
     border-bottom-color: #29B6F6;
-    background-color: rgba(41, 182, 246, 0.14);
+    background-color: rgba(41, 182, 246, 0.16);
 }
 
 .afc-lite-root .afc-tool-pill,
@@ -116,17 +140,31 @@
 .afc-lite-root button.afc-action-btn,
 .afc-lite-root button.afc-spool-trigger-btn,
 .afc-lite-root button.afc-edit-btn {
+    background-image: none;
+    background-color: rgba(127, 127, 127, 0.16);
+    border: 1px solid rgba(127, 127, 127, 0.36);
     border-radius: 6px;
-    border-width: 1px;
     border-bottom-width: 4px;
     font-weight: 700;
     padding: 10px 14px;
 }
-.afc-lite-root button.afc-btn-primary { border-bottom-color: #4CAF50; }
-.afc-lite-root button.afc-btn-warn { border-bottom-color: #FF9800; }
+.afc-lite-root button.afc-btn-primary {
+    background-color: rgba(76, 175, 80, 0.16);
+    border-color: rgba(76, 175, 80, 0.45);
+    border-bottom-color: #4CAF50;
+}
+.afc-lite-root button.afc-btn-warn {
+    background-color: rgba(255, 152, 0, 0.16);
+    border-color: rgba(255, 152, 0, 0.45);
+    border-bottom-color: #FF9800;
+}
 .afc-lite-root button.afc-btn-secondary,
 .afc-lite-root button.afc-spool-trigger-btn,
-.afc-lite-root button.afc-edit-btn { border-bottom-color: #2196F3; }
+.afc-lite-root button.afc-edit-btn {
+    background-color: rgba(33, 150, 243, 0.14);
+    border-color: rgba(33, 150, 243, 0.40);
+    border-bottom-color: #2196F3;
+}
 .afc-lite-root button.afc-btn-danger {
     background-image: none;
     background-color: #C62828;
@@ -145,8 +183,10 @@
 }
 
 .afc-lite-root button.afc-spool-item {
+    background-image: none;
+    background-color: rgba(127, 127, 127, 0.14);
+    border: 1px solid rgba(127, 127, 127, 0.34);
     border-radius: 6px;
-    border-width: 1px;
     border-bottom-width: 2px;
     padding: 7px 10px;
 }
