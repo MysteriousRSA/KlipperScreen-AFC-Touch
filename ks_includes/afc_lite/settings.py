@@ -13,6 +13,7 @@ from dataclasses import dataclass, replace
 from typing import Any, Optional, Tuple
 
 VALID_TEXT_SCALES = (100, 125, 150)
+VALID_ANIMATIONS = ("off", "auto", "on")
 MAX_RECENT_SPOOLS = 6
 
 
@@ -20,6 +21,7 @@ MAX_RECENT_SPOOLS = 6
 class UiSettings:
     text_scale: int = 100
     high_contrast: bool = False
+    animations: str = "off"
     last_page: int = 0
     spool_filter: str = "ALL"
     recent_spools: Tuple[int, ...] = ()
@@ -47,6 +49,10 @@ def sanitize_settings(raw: Any) -> UiSettings:
     flt = raw.get("spool_filter")
     flt = flt.strip().upper()[:16] if isinstance(flt, str) and flt.strip() else "ALL"
 
+    anim = raw.get("animations")
+    if anim not in VALID_ANIMATIONS:
+        anim = "off"
+
     recent_raw = raw.get("recent_spools")
     recent = []
     if isinstance(recent_raw, list):
@@ -56,6 +62,7 @@ def sanitize_settings(raw: Any) -> UiSettings:
     return UiSettings(
         text_scale=scale,
         high_contrast=raw.get("high_contrast") is True,
+        animations=anim,
         last_page=page,
         spool_filter=flt,
         recent_spools=tuple(recent[:MAX_RECENT_SPOOLS]),
@@ -80,6 +87,7 @@ def save_settings(settings: UiSettings, path: Optional[str] = None) -> bool:
     payload = {
         "text_scale": settings.text_scale,
         "high_contrast": settings.high_contrast,
+        "animations": settings.animations,
         "last_page": settings.last_page,
         "spool_filter": settings.spool_filter,
         "recent_spools": list(settings.recent_spools),

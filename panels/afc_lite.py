@@ -46,6 +46,7 @@ from ks_includes.afc_lite.css_builder import build_css  # noqa: E402
 from ks_includes.afc_lite.layout_math import LayoutSpec, compute_layout  # noqa: E402
 from ks_includes.afc_lite.presets import COLOR_PRESETS, MATERIAL_PRESETS  # noqa: E402
 from ks_includes.afc_lite.settings import (  # noqa: E402
+    VALID_ANIMATIONS,
     VALID_TEXT_SCALES,
     UiSettings,
     load_settings,
@@ -430,8 +431,7 @@ class Panel(ScreenPanel):
         self._stack = Gtk.Stack()
         self._stack.set_hexpand(True)
         self._stack.set_vexpand(True)
-        self._stack.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT_RIGHT)
-        self._stack.set_transition_duration(160)
+        self._apply_stack_transition()
 
         self._overview_page = self._build_overview_page()
         self._detail_page = self._build_detail_page()
@@ -829,6 +829,23 @@ class Panel(ScreenPanel):
         self._hc_on_btn.connect("clicked", lambda _w: self._on_set_high_contrast(True))
         hc_row.pack_start(self._hc_on_btn, True, True, 0)
         page.pack_start(hc_row, False, False, 0)
+
+        anim_hdr = Gtk.Label(label="Slide Animations")
+        anim_hdr.set_xalign(0.0)
+        anim_hdr.get_style_context().add_class("afc-section-title")
+        page.pack_start(anim_hdr, False, False, 0)
+
+        anim_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        anim_row.set_homogeneous(True)
+        self._anim_btns: Dict[str, Gtk.Button] = {}
+        for mode, label in (("off", "Off"), ("auto", "Auto (System)"), ("on", "On")):
+            btn = Gtk.Button(label=label)
+            btn.set_can_focus(False)
+            btn.get_style_context().add_class("afc-choice-btn")
+            btn.connect("clicked", lambda _w, m=mode: self._on_set_animations(m))
+            anim_row.pack_start(btn, True, True, 0)
+            self._anim_btns[mode] = btn
+        page.pack_start(anim_row, False, False, 0)
 
         return page
 
@@ -1485,9 +1502,38 @@ class Panel(ScreenPanel):
         save_settings(self._settings)
         self._render()
 
+    def _resolve_animations_enabled(self) -> bool:
+        if self._settings.animations == "on":
+            return True
+        if self._settings.animations == "off":
+            return False
+        try:
+            gtk_settings = Gtk.Settings.get_default()
+            if gtk_settings is not None:
+                return bool(gtk_settings.get_property("gtk-enable-animations"))
+        except Exception:
+            pass
+        return False
+
+    def _apply_stack_transition(self) -> None:
+        if self._resolve_animations_enabled():
+            self._stack.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT_RIGHT)
+            self._stack.set_transition_duration(160)
+        else:
+            self._stack.set_transition_type(Gtk.StackTransitionType.NONE)
+            self._stack.set_transition_duration(0)
+
     def _on_set_high_contrast(self, enabled: bool) -> None:
         self._settings = replace(self._settings, high_contrast=enabled)
         save_settings(self._settings)
+        self._render()
+
+    def _on_set_animations(self, mode: str) -> None:
+        if mode not in VALID_ANIMATIONS:
+            return
+        self._settings = replace(self._settings, animations=mode)
+        save_settings(self._settings)
+        self._apply_stack_transition()
         self._render()
 
     def _render_settings_view(self) -> None:
@@ -1506,6 +1552,15 @@ class Panel(ScreenPanel):
         ):
             ctx = btn.get_style_context()
             if active:
+                ctx.add_class("afc-choice-current")
+                ctx.add_class("active")
+            else:
+                ctx.remove_class("afc-choice-current")
+                ctx.remove_class("active")
+
+        for mode, btn in self._anim_btns.items():
+            ctx = btn.get_style_context()
+            if mode == self._settings.animations:
                 ctx.add_class("afc-choice-current")
                 ctx.add_class("active")
             else:

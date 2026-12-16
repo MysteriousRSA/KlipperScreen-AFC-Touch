@@ -243,8 +243,8 @@ def _install_gtk_stubs():
         def add_named(self, w, name): self._pages[name] = w
         def set_visible_child_name(self, name): self._current = name
         def get_visible_child_name(self): return self._current
-        def set_transition_type(self, _t): pass
-        def set_transition_duration(self, _d): pass
+        def set_transition_type(self, t): self._transition_type = t
+        def set_transition_duration(self, d): self._transition_duration = d
 
     class _CssProvider:
         def load_from_path(self, _p): pass
@@ -258,7 +258,8 @@ def _install_gtk_stubs():
         Align=types.SimpleNamespace(CENTER=0),
         Justification=types.SimpleNamespace(CENTER=0),
         PolicyType=types.SimpleNamespace(AUTOMATIC=0, NEVER=1),
-        StackTransitionType=types.SimpleNamespace(SLIDE_LEFT_RIGHT=0),
+        StackTransitionType=types.SimpleNamespace(NONE=0, SLIDE_LEFT_RIGHT=1),
+        Settings=types.SimpleNamespace(get_default=lambda: types.SimpleNamespace(get_property=lambda _p: False)),
         StateFlags=types.SimpleNamespace(NORMAL=0),
         STYLE_PROVIDER_PRIORITY_APPLICATION=600,
     )
@@ -356,6 +357,13 @@ class TestPanelWithGtkStub(unittest.TestCase):
         self.panel._on_set_high_contrast(True)
         self.assertIn("afc-hc", self.panel._root.get_style_context().classes)
         self.assertEqual(load_settings().text_scale, 150)
+
+        # Animations default to off (0ms) and respect on/auto/off
+        self.assertEqual(self.panel._stack._transition_duration, 0)
+        self.panel._on_set_animations("on")
+        self.assertEqual(self.panel._stack._transition_duration, 160)
+        self.panel._on_set_animations("auto")
+        self.assertEqual(self.panel._stack._transition_duration, 0)
 
 
 if __name__ == "__main__":
