@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Live Interactive UI Preview
+    url: https://mysteriousrsa.github.io/KlipperScreen-AFC-Touch/
+    about: Test screen sizes, themes, and workflows in your browser before reporting a layout issue.
+  - name: Installation & Troubleshooting Guide
+    url: https://github.com/MysteriousRSA/KlipperScreen-AFC-Touch#readme
+    about: Check setup steps, Moonraker update_manager config, and common fixes.

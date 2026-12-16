@@ -1,0 +1,38 @@
+name: Feature Request
+description: Suggest an improvement for small-screen usability or low-vision accessibility
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas that improve clarity, touch accuracy, or accessibility on small screens are especially welcome!
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem or workflow would this improve?
+      description: Describe what feels clunky, hard to read, or missing right now.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: What would you like to see?
+      description: Describe the ideal behavior or layout.
+    validations:
+      required: true
+  - type: dropdown
+    id: priority_area
+    attributes:
+      label: Primary area
+      options:
+        - "Readability / Low-vision accessibility"
+        - "Small-screen touch layout"
+        - "Spoolman integration"
+        - "AFC lane / macro controls"
+        - "Other"
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context (optional)
+      description: Screen size, AFC hardware, or mockups/screenshots if you have any.

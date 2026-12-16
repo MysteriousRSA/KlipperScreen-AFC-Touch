@@ -1,0 +1,56 @@
+name: Bug Report
+description: Report a crash, layout cutoff, or unexpected behavior on your touchscreen
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue! Fill out what you can — screenshots or log snippets help a lot.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear description of the bug or unexpected behavior.
+      placeholder: e.g., Opening New Spool cuts off the right side of the screen...
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What did you tap or do right before it happened?
+      placeholder: |
+        1. Open AFC from KlipperScreen main menu
+        2. Insert filament into Lane 3
+        3. Tap ...
+  - type: dropdown
+    id: screen_size
+    attributes:
+      label: Screen resolution & orientation
+      options:
+        - "480x272 (4.3\" landscape)"
+        - "480x400 (4.3\" compact)"
+        - "800x480 (4.3\" HD / 5\" landscape)"
+        - "480x800 (Portrait)"
+        - "1024x600 or larger"
+        - "Other / Not sure"
+    validations:
+      required: true
+  - type: input
+    id: afc_hardware
+    attributes:
+      label: Printer & AFC hardware
+      description: e.g., Creality K1 Max + CFS, Voron 2.4 + BoxTurtle, NightOwl, etc.
+      placeholder: "K1 Max + Creality CFS (4 lanes)"
+  - type: input
+    id: theme
+    attributes:
+      label: KlipperScreen theme & accessibility settings
+      placeholder: "material-dark, 100% text, High Contrast Off"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs (optional)
+      description: Any errors from ~/printer_data/logs/KlipperScreen.log or AFC.log
+      render: text
