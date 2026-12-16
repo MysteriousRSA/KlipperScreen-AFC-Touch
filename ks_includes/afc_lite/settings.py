@@ -15,6 +15,8 @@ from typing import Any, Optional, Tuple
 VALID_TEXT_SCALES = (100, 125, 150)
 VALID_ANIMATIONS = ("off", "auto", "on")
 MAX_RECENT_SPOOLS = 6
+MAX_RECENT_BRANDS = 12
+MAX_CUSTOM_BRANDS = 32
 
 
 @dataclass(frozen=True)
@@ -26,6 +28,8 @@ class UiSettings:
     last_page: int = 0
     spool_filter: str = "ALL"
     recent_spools: Tuple[int, ...] = ()
+    recent_brands: Tuple[str, ...] = ()
+    custom_brands: Tuple[str, ...] = ()
 
 
 def default_settings_path() -> str:
@@ -60,6 +64,9 @@ def sanitize_settings(raw: Any) -> UiSettings:
         for item in recent_raw:
             if isinstance(item, int) and not isinstance(item, bool) and item > 0 and item not in recent:
                 recent.append(item)
+    recent_brands = _sanitize_brand_list(raw.get("recent_brands"), MAX_RECENT_BRANDS)
+    custom_brands = _sanitize_brand_list(raw.get("custom_brands"), MAX_CUSTOM_BRANDS)
+
     return UiSettings(
         text_scale=scale,
         high_contrast=raw.get("high_contrast") is True,
@@ -68,7 +75,25 @@ def sanitize_settings(raw: Any) -> UiSettings:
         last_page=page,
         spool_filter=flt,
         recent_spools=tuple(recent[:MAX_RECENT_SPOOLS]),
+        recent_brands=recent_brands,
+        custom_brands=custom_brands,
     )
+
+
+def _sanitize_brand_list(raw_list: Any, cap: int) -> Tuple[str, ...]:
+    if not isinstance(raw_list, list):
+        return ()
+    out = []
+    seen = set()
+    for item in raw_list:
+        if isinstance(item, str):
+            name = item.strip()[:32]
+            if name and name.lower() not in seen:
+                seen.add(name.lower())
+                out.append(name)
+                if len(out) >= cap:
+                    break
+    return tuple(out)
 
 
 def load_settings(path: Optional[str] = None) -> UiSettings:
@@ -94,6 +119,8 @@ def save_settings(settings: UiSettings, path: Optional[str] = None) -> bool:
         "last_page": settings.last_page,
         "spool_filter": settings.spool_filter,
         "recent_spools": list(settings.recent_spools),
+        "recent_brands": list(settings.recent_brands),
+        "custom_brands": list(settings.custom_brands),
     }
     tmp_path = None
     try:
@@ -118,3 +145,24 @@ def push_recent_spool(settings: UiSettings, spool_id: int) -> UiSettings:
     """Move spool_id to the front of the recently-used list."""
     recent = [spool_id] + [s for s in settings.recent_spools if s != spool_id]
     return replace(settings, recent_spools=tuple(recent[:MAX_RECENT_SPOOLS]))
+
+
+def push_recent_brand(settings: UiSettings, brand_name: str) -> UiSettings:
+    """Move brand_name to the front of the recently-used brands list."""
+    cleaned = brand_name.strip()[:32]
+    if not cleaned:
+        return settings
+    recent = [cleaned] + [b for b in settings.recent_brands if b.lower() != cleaned.lower()]
+    return replace(settings, recent_brands=tuple(recent[:MAX_RECENT_BRANDS]))
+
+
+def add_custom_brand(settings: UiSettings, brand_name: str) -> UiSettings:
+    """Persist a user-entered brand name and mark it most recently used."""
+    cleaned = brand_name.strip()[:32]
+    if not cleaned:
+        return settings
+    custom = list(settings.custom_brands)
+    if cleaned.lower() not in {b.lower() for b in custom}:
+        custom.append(cleaned)
+    updated = replace(settings, custom_brands=tuple(custom[:MAX_CUSTOM_BRANDS]))
+    return push_recent_brand(updated, cleaned)

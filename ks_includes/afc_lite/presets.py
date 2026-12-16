@@ -19,6 +19,54 @@ BRAND_PRESETS: Tuple[str, ...] = (
     "3DXTech",
 )
 
+MORE_BRAND_PRESETS: Tuple[str, ...] = (
+    "Anycubic",
+    "ColorFabb",
+    "Duramic",
+    "Fiberlogy",
+    "Fillamentum",
+    "Flashforge",
+    "FormFutura",
+    "Geeetech",
+    "Jayo",
+    "MatterHackers",
+    "Proto-pasta",
+    "Qidi",
+    "Raise3D",
+    "Sainsmart",
+    "Siraya Tech",
+    "Voxelab",
+)
+
+
+def ordered_brands(
+    recent_brands: Tuple[str, ...] = (),
+    custom_brands: Tuple[str, ...] = (),
+) -> Tuple[str, ...]:
+    """Return deduplicated brands with recently used brands first."""
+    seen = set()
+    result = []
+    for pool in (recent_brands, BRAND_PRESETS, custom_brands, MORE_BRAND_PRESETS):
+        for raw in pool:
+            name = str(raw).strip()
+            if not name:
+                continue
+            key = name.lower()
+            if key not in seen:
+                seen.add(key)
+                result.append(name)
+    return tuple(result)
+
+
+def top_brand_choices(
+    recent_brands: Tuple[str, ...] = (),
+    custom_brands: Tuple[str, ...] = (),
+    slots: int = 8,
+) -> Tuple[str, ...]:
+    """Return brands for the 2-row initial grid, leaving 1 slot for 'More'."""
+    keep = max(1, int(slots) - 1)
+    return ordered_brands(recent_brands, custom_brands)[:keep]
+
 MATERIAL_PRESETS: Tuple[str, ...] = (
     "PLA", "PLA+", "PETG", "PETG-CF", "ABS", "ASA", "TPU", "PA", "PC", "HIPS", "PVA",
 )

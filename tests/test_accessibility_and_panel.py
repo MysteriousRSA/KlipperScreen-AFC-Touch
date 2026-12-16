@@ -33,9 +33,12 @@ from ks_includes.afc_lite.palettes import (
     audit_high_contrast,
     audit_palette,
 )
+from ks_includes.afc_lite.presets import ordered_brands, top_brand_choices
 from ks_includes.afc_lite.settings import (
     UiSettings,
+    add_custom_brand,
     load_settings,
+    push_recent_brand,
     push_recent_spool,
     save_settings,
 )
@@ -184,6 +187,21 @@ class TestAccessibilityAndData(unittest.TestCase):
         self.assertEqual(build_spool_payload(9, 750), {"filament_id": 9, "initial_weight": 750, "remaining_weight": 750})
         self.assertEqual(extract_created_id({"result": {"id": 42}}), 42)
 
+    def test_brand_ordering_and_custom_brand_persistence(self) -> None:
+        s = UiSettings()
+        s = add_custom_brand(s, "MyLocalBrand")
+        s = push_recent_brand(s, "Proto-pasta")
+        self.assertEqual(s.recent_brands, ("Proto-pasta", "MyLocalBrand"))
+        self.assertEqual(s.custom_brands, ("MyLocalBrand",))
+
+        top = top_brand_choices(s.recent_brands, s.custom_brands, slots=8)
+        self.assertEqual(len(top), 7)
+        self.assertEqual(top[0], "Proto-pasta")
+        self.assertEqual(top[1], "MyLocalBrand")
+        all_b = ordered_brands(s.recent_brands, s.custom_brands)
+        self.assertIn("Proto-pasta", all_b)
+        self.assertIn("MyLocalBrand", all_b)
+
     def test_layout_scaling_reduces_density(self) -> None:
         base = compute_layout(800, 480, 8, text_scale=100)
         scaled = compute_layout(800, 480, 8, text_scale=125)
@@ -253,6 +271,11 @@ def _install_gtk_stubs():
         def set_kinetic_scrolling(self, _v): pass
         def set_capture_button_press(self, _v): pass
         def set_no_show_all(self, v): self._no_show_all = v
+        def set_placeholder_text(self, _t): pass
+        def set_propagate_natural_width(self, _v): pass
+        def set_propagate_natural_height(self, _v): pass
+        def set_min_content_width(self, _v): pass
+        def set_min_content_height(self, _v): pass
         def set_orientation(self, o): self._orientation = o
         def get_orientation(self): return self._orientation
         def show(self): self._visible = True
@@ -298,7 +321,7 @@ def _install_gtk_stubs():
         def load_from_data(self, _d): pass
 
     gtk = types.SimpleNamespace(
-        Box=_Widget, Button=_Widget, Label=_Widget, Grid=_Widget,
+        Box=_Widget, Button=_Widget, Label=_Widget, Grid=_Widget, Entry=_Widget,
         DrawingArea=_Widget, ScrolledWindow=_Widget, Stack=_Stack,
         CssProvider=_CssProvider, StyleContext=_StyleCtx,
         Orientation=types.SimpleNamespace(HORIZONTAL=0, VERTICAL=1),
@@ -453,6 +476,19 @@ class TestPanelWithGtkStub(unittest.TestCase):
         self.assertIn("SET_COLOR LANE=lane2 COLOR=1A1A1A", self.sent_gcodes)
         self.assertIn("SET_WEIGHT LANE=lane2 WEIGHT=750", self.sent_gcodes)
         self.assertEqual(self.panel._stack.get_visible_child_name(), "detail")
+
+        # Open More Brands -> Add Custom Brand -> returns to New Spool with brand first
+        self.panel._on_open_new_spool_from_picker(self.panel._spool_new_btn)
+        self.panel._on_open_more_brands(self.panel._new_brand_grid)
+        self.assertEqual(self.panel._stack.get_visible_child_name(), "brands")
+        self.panel._on_open_add_brand(self.panel._brands_page)
+        self.assertEqual(self.panel._stack.get_visible_child_name(), "add_brand")
+        self.panel._brand_entry.set_text("VoxelPLA")
+        self.panel._on_save_custom_brand()
+        self.assertEqual(self.panel._stack.get_visible_child_name(), "new_spool")
+        self.assertEqual(self.panel._new_brand, "VoxelPLA")
+        self.assertIn("VoxelPLA", load_settings().custom_brands)
+        self.assertEqual(load_settings().recent_brands[0], "VoxelPLA")
 
     def test_error_state_with_active_lane_keeps_unload_available(self) -> None:
         self.sent_gcodes.clear()

@@ -47,17 +47,20 @@ from ks_includes.afc_lite.afc_data import (  # noqa: E402
 from ks_includes.afc_lite.css_builder import build_css  # noqa: E402
 from ks_includes.afc_lite.layout_math import LayoutSpec, compute_layout  # noqa: E402
 from ks_includes.afc_lite.presets import (  # noqa: E402
-    BRAND_PRESETS,
     COLOR_PRESETS,
     MATERIAL_DENSITIES,
     MATERIAL_PRESETS,
     WEIGHT_PRESETS,
+    ordered_brands,
+    top_brand_choices,
 )
 from ks_includes.afc_lite.settings import (  # noqa: E402
     VALID_ANIMATIONS,
     VALID_TEXT_SCALES,
     UiSettings,
+    add_custom_brand,
     load_settings,
+    push_recent_brand,
     push_recent_spool,
     save_settings,
 )
@@ -464,6 +467,8 @@ class Panel(ScreenPanel):
         self._edit_page = self._build_edit_page()
         self._spoolman_page = self._build_spoolman_page()
         self._new_spool_page = self._build_new_spool_page()
+        self._brands_page = self._build_brands_page()
+        self._add_brand_page = self._build_add_brand_page()
         self._settings_page = self._build_settings_page()
         self._unavailable_page = self._build_unavailable_page()
 
@@ -472,6 +477,8 @@ class Panel(ScreenPanel):
         self._stack.add_named(self._edit_page, "edit")
         self._stack.add_named(self._spoolman_page, "spoolman")
         self._stack.add_named(self._new_spool_page, "new_spool")
+        self._stack.add_named(self._brands_page, "brands")
+        self._stack.add_named(self._add_brand_page, "add_brand")
         self._stack.add_named(self._settings_page, "settings")
         self._stack.add_named(self._unavailable_page, "unavailable")
 
@@ -913,6 +920,92 @@ class Panel(ScreenPanel):
         page.pack_start(footer, False, False, 0)
         return page
 
+    def _build_brands_page(self) -> Gtk.Box:
+        """Expanded brand picker with + Add Brand button."""
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        page.set_hexpand(True)
+        page.set_vexpand(True)
+        page.get_style_context().add_class("afc-page")
+
+        top_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        top_bar.get_style_context().add_class("afc-header-bar")
+
+        back_btn = Gtk.Button(label="← Back")
+        back_btn.set_can_focus(False)
+        back_btn.get_style_context().add_class("afc-quick-btn")
+        back_btn.connect("clicked", self._on_brands_back)
+        top_bar.pack_start(back_btn, False, False, 0)
+
+        title = Gtk.Label(label="Select Brand")
+        title.set_xalign(0.0)
+        title.get_style_context().add_class("afc-header-text")
+        top_bar.pack_start(title, True, True, 0)
+
+        add_btn = Gtk.Button(label="+ Add Brand")
+        add_btn.set_can_focus(False)
+        add_btn.get_style_context().add_class("afc-quick-btn")
+        add_btn.get_style_context().add_class("color3")
+        add_btn.connect("clicked", self._on_open_add_brand)
+        top_bar.pack_end(add_btn, False, False, 0)
+
+        page.pack_start(top_bar, False, False, 0)
+
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_hexpand(True)
+        scroll.set_vexpand(True)
+        scroll.set_kinetic_scrolling(True)
+        scroll.set_capture_button_press(True)
+        self._constrain_scrolled_window(scroll, horizontal=False)
+
+        self._all_brands_grid = Gtk.Grid()
+        self._all_brands_grid.set_column_homogeneous(True)
+        self._all_brands_grid.set_column_spacing(6)
+        self._all_brands_grid.set_row_spacing(6)
+        scroll.add(self._all_brands_grid)
+
+        page.pack_start(scroll, True, True, 0)
+        return page
+
+    def _build_add_brand_page(self) -> Gtk.Box:
+        """Keyboard entry page for adding a custom brand."""
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        page.set_hexpand(True)
+        page.set_vexpand(True)
+        page.get_style_context().add_class("afc-page")
+
+        top_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        top_bar.get_style_context().add_class("afc-header-bar")
+
+        back_btn = Gtk.Button(label="← Cancel")
+        back_btn.set_can_focus(False)
+        back_btn.get_style_context().add_class("afc-quick-btn")
+        back_btn.connect("clicked", self._on_add_brand_cancel)
+        top_bar.pack_start(back_btn, False, False, 0)
+
+        title = Gtk.Label(label="Add Custom Brand")
+        title.set_xalign(0.0)
+        title.get_style_context().add_class("afc-header-text")
+        top_bar.pack_start(title, True, True, 0)
+
+        save_btn = Gtk.Button(label="Save")
+        save_btn.set_can_focus(False)
+        save_btn.get_style_context().add_class("afc-quick-btn")
+        save_btn.get_style_context().add_class("color3")
+        save_btn.connect("clicked", self._on_save_custom_brand)
+        top_bar.pack_end(save_btn, False, False, 0)
+
+        page.pack_start(top_bar, False, False, 0)
+
+        self._brand_entry = Gtk.Entry()
+        self._brand_entry.set_hexpand(True)
+        if hasattr(self._brand_entry, "set_placeholder_text"):
+            self._brand_entry.set_placeholder_text("Type brand name...")
+        self._brand_entry.connect("activate", self._on_save_custom_brand)
+        page.pack_start(self._brand_entry, False, False, 0)
+
+        return page
+
     def _build_settings_page(self) -> Gtk.Box:
         """Display accessibility settings: Text Size (100/125/150%) & High Contrast."""
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
@@ -1057,6 +1150,7 @@ class Panel(ScreenPanel):
 
     def deactivate(self) -> None:
         self._stop_poll_timer()
+        self._remove_keyboard_safe()
         self._reset_eject_arm()
         self._reset_header_arm()
         self._clear_feedback_timer()
@@ -1257,6 +1351,8 @@ class Panel(ScreenPanel):
             self._edit_page,
             self._spoolman_page,
             self._new_spool_page,
+            self._brands_page,
+            self._add_brand_page,
             self._settings_page,
         ):
             page.set_margin_top(margin)
@@ -1309,7 +1405,7 @@ class Panel(ScreenPanel):
                 self._render_detail(lane)
                 # Keep active sub-pages (spoolman/new_spool/edit) intact on background updates
                 # so GTK3/Wayland widgets are never destroyed mid-touch.
-                if active_page not in ("spoolman", "new_spool", "edit"):
+                if active_page not in ("spoolman", "new_spool", "brands", "add_brand", "edit"):
                     self._stack.set_visible_child_name("detail")
             else:
                 self._selected_lane = None
@@ -2089,7 +2185,12 @@ class Panel(ScreenPanel):
                 child.destroy()
 
         cols = max(2, min(4, self._layout.edit_columns))
-        for idx, brand in enumerate(BRAND_PRESETS):
+        brand_choices = top_brand_choices(
+            self._settings.recent_brands,
+            self._settings.custom_brands,
+            slots=cols * 2,
+        )
+        for idx, brand in enumerate(brand_choices):
             btn = Gtk.Button(label=brand)
             btn.set_can_focus(False)
             btn.set_hexpand(True)
@@ -2099,6 +2200,14 @@ class Panel(ScreenPanel):
                 btn.get_style_context().add_class("active")
             btn.connect("clicked", lambda w, b=brand: self._on_new_select_brand(w, b))
             self._new_brand_grid.attach(btn, idx % cols, idx // cols, 1, 1)
+
+        more_idx = len(brand_choices)
+        more_btn = Gtk.Button(label="More...")
+        more_btn.set_can_focus(False)
+        more_btn.set_hexpand(True)
+        more_btn.get_style_context().add_class("afc-choice-btn")
+        more_btn.connect("clicked", self._on_open_more_brands)
+        self._new_brand_grid.attach(more_btn, more_idx % cols, more_idx // cols, 1, 1)
 
         mat_cols = max(2, min(5, self._layout.edit_columns))
         for idx, mat in enumerate(MATERIAL_PRESETS):
@@ -2158,7 +2267,90 @@ class Panel(ScreenPanel):
 
     def _on_new_select_brand(self, widget: Gtk.Widget, brand: str) -> None:
         self._new_brand = brand
+        self._settings = push_recent_brand(self._settings, brand)
+        save_settings(self._settings)
         self._highlight_edit_choice(self._new_brand_grid, widget)
+
+    def _on_open_more_brands(self, _widget: Gtk.Widget) -> None:
+        self._render_brands_view()
+        self._stack.set_visible_child_name("brands")
+        self._root.show_all()
+
+    def _render_brands_view(self) -> None:
+        for child in self._all_brands_grid.get_children():
+            self._all_brands_grid.remove(child)
+            child.destroy()
+
+        cols = max(2, min(4, self._layout.edit_columns))
+        brands = ordered_brands(self._settings.recent_brands, self._settings.custom_brands)
+        for idx, brand in enumerate(brands):
+            btn = Gtk.Button(label=brand)
+            btn.set_can_focus(False)
+            btn.set_hexpand(True)
+            btn.get_style_context().add_class("afc-choice-btn")
+            if brand == self._new_brand:
+                btn.get_style_context().add_class("afc-choice-current")
+                btn.get_style_context().add_class("active")
+            btn.connect("clicked", lambda _w, b=brand: self._on_pick_brand_from_more(b))
+            self._all_brands_grid.attach(btn, idx % cols, idx // cols, 1, 1)
+
+    def _on_pick_brand_from_more(self, brand: str) -> None:
+        self._new_brand = brand
+        self._settings = push_recent_brand(self._settings, brand)
+        save_settings(self._settings)
+        self._return_to_new_spool()
+
+    def _on_brands_back(self, _widget: Gtk.Widget) -> None:
+        self._return_to_new_spool()
+
+    def _return_to_new_spool(self) -> None:
+        if self._selected_lane is not None:
+            lane = self._state.get_lane(self._selected_lane)
+            if lane is not None:
+                self._render_new_spool_view(lane)
+                self._stack.set_visible_child_name("new_spool")
+                self._root.show_all()
+                return
+        self._stack.set_visible_child_name("overview")
+
+    def _remove_keyboard_safe(self) -> None:
+        if hasattr(self._screen, "remove_keyboard"):
+            try:
+                self._screen.remove_keyboard()
+            except Exception:
+                pass
+
+    def _on_open_add_brand(self, _widget: Gtk.Widget) -> None:
+        self._brand_entry.set_text("")
+        self._stack.set_visible_child_name("add_brand")
+        self._root.show_all()
+        if hasattr(self._screen, "show_keyboard"):
+            try:
+                self._screen.show_keyboard(
+                    entry=self._brand_entry,
+                    close_cb=self._on_add_brand_cancel,
+                )
+            except Exception as exc:
+                logging.debug("AFC Touch show_keyboard failed: %s", exc)
+
+    def _on_add_brand_cancel(self, *_args) -> None:
+        self._remove_keyboard_safe()
+        self._render_brands_view()
+        self._stack.set_visible_child_name("brands")
+        self._root.show_all()
+
+    def _on_save_custom_brand(self, *_args) -> None:
+        text = self._brand_entry.get_text().strip()[:32]
+        self._remove_keyboard_safe()
+        if text:
+            self._new_brand = text
+            self._settings = add_custom_brand(self._settings, text)
+            save_settings(self._settings)
+            self._return_to_new_spool()
+        else:
+            self._render_brands_view()
+            self._stack.set_visible_child_name("brands")
+            self._root.show_all()
 
     def _on_new_select_material(self, widget: Gtk.Widget, material: str) -> None:
         self._new_material = material
@@ -2331,6 +2523,7 @@ class Panel(ScreenPanel):
             return False
 
         self._settings = push_recent_spool(self._settings, spool_id)
+        self._settings = push_recent_brand(self._settings, self._new_brand)
         save_settings(self._settings)
         self._send_gcode(widget, gcode_set_spool_id(lane_name, spool_id))
         self._spools_loaded = False
