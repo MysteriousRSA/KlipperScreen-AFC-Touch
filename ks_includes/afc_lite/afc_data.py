@@ -162,6 +162,7 @@ class LaneInfo:
     raw_status: str = ""
     is_next: bool = False
     extruder_temp: Optional[int] = None
+    bed_temp: Optional[int] = None
     loaded_to_hub: Optional[bool] = None
     runout_lane: Optional[str] = None
 
@@ -462,6 +463,7 @@ def parse_afc_state(printer_data: Optional[Dict[str, Any]]) -> AFCState:
         runout_lane = None if runout_raw.upper() in ("", "NONE") else runout_raw
         loaded_to_hub = _to_bool(data["loaded_to_hub"]) if "loaded_to_hub" in data and data["loaded_to_hub"] is not None else None
         extruder_temp = _clean_optional_int(data.get("extruder_temp"))
+        bed_temp = _clean_optional_int(data.get("bed_temp"))
 
         lanes.append(
             LaneInfo(
@@ -481,6 +483,7 @@ def parse_afc_state(printer_data: Optional[Dict[str, Any]]) -> AFCState:
                 raw_status=_clean_optional_str(data.get("status")),
                 is_next=bool(next_lane and lane_name == next_lane and not is_active),
                 extruder_temp=extruder_temp,
+                bed_temp=bed_temp,
                 loaded_to_hub=loaded_to_hub,
                 runout_lane=runout_lane,
             )
@@ -630,3 +633,11 @@ def gcode_set_weight(lane_name: str, weight_g: int) -> str:
     safe_lane = _validate_lane_name(lane_name)
     safe_w = max(0, min(10000, int(weight_g)))
     return f"SET_WEIGHT LANE={safe_lane} WEIGHT={safe_w}"
+
+
+def gcode_set_spool_temp(lane_name: str, extruder_temp: int, bed_temp: int) -> str:
+    """Build AFC G-code to set extruder and bed temperatures on a lane."""
+    safe_lane = _validate_lane_name(lane_name)
+    safe_ext = max(0, min(420, int(extruder_temp)))
+    safe_bed = max(0, min(160, int(bed_temp)))
+    return f"AFC_SET_SPOOL_TEMP LANE={safe_lane} BED_TEMP={safe_bed} EXTRUDER_TEMP={safe_ext}"

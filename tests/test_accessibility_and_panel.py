@@ -14,6 +14,7 @@ from ks_includes.afc_lite.afc_data import (
     gcode_set_color,
     gcode_set_material,
     gcode_set_runout,
+    gcode_set_spool_temp,
     gcode_set_weight,
     parse_afc_state,
 )
@@ -34,6 +35,7 @@ from ks_includes.afc_lite.palettes import (
     audit_palette,
 )
 from ks_includes.afc_lite.presets import (
+    default_temps_for_material,
     ordered_brands,
     ordered_materials,
     top_brand_choices,
@@ -581,6 +583,53 @@ class TestPanelWithGtkStub(unittest.TestCase):
         res = self.panel._spoolman_proxy_call("GET", "/v1/spool", query="allow_archived=false")
         self.assertIsInstance(res, list)
         self.assertEqual(res[0]["id"], 7)
+
+    def test_default_temps_and_spool_temp_gcode_and_steppers(self) -> None:
+        from ks_includes.afc_lite.spoolman_data import build_filament_payload
+
+        self.assertEqual(default_temps_for_material("PLA"), (210, 60))
+        self.assertEqual(default_temps_for_material("PETG"), (240, 80))
+        self.assertEqual(default_temps_for_material("ASA-CF"), (260, 100))
+        self.assertEqual(default_temps_for_material("UNKNOWN-MAT"), (210, 60))
+
+        self.assertEqual(
+            gcode_set_spool_temp("lane1", 245, 85),
+            "AFC_SET_SPOOL_TEMP LANE=lane1 BED_TEMP=85 EXTRUDER_TEMP=245",
+        )
+
+        payload = build_filament_payload(
+            "Polymaker", 3, "ASA-CF", "Black", "#1A1A1A", 1000,
+            extruder_temp=270, bed_temp=100,
+        )
+        self.assertEqual(payload["settings_extruder_temp"], 270)
+        self.assertEqual(payload["settings_bed_temp"], 100)
+
+        parsed = parse_afc_state({
+            "AFC": {"current_load": None},
+            "AFC_stepper lane1": {"prep": True, "load": True, "material": "PETG", "extruder_temp": 240, "bed_temp": 80},
+        })
+        self.assertEqual(parsed.get_lane("lane1").extruder_temp, 240)
+        self.assertEqual(parsed.get_lane("lane1").bed_temp, 80)
+
+        # New Spool auto-populates temps on material pick and steps by 5°C
+        self.panel._on_lane_selected("lane1")
+        self.panel._on_open_new_spool_from_picker(self.panel._spool_new_btn)
+        self.panel._on_new_select_material(self.panel._new_mat_grid, "ASA-CF")
+        self.assertEqual((self.panel._new_extruder_temp, self.panel._new_bed_temp), (260, 100))
+        self.panel._step_new_temp("extruder", 5)
+        self.panel._step_new_temp("bed", -5)
+        self.assertEqual((self.panel._new_extruder_temp, self.panel._new_bed_temp), (265, 95))
+        self.sent_gcodes.clear()
+        self.panel._on_save_new_spool_lane_only(self.panel._new_lane_only_btn)
+        self.assertIn("AFC_SET_SPOOL_TEMP LANE=lane1 BED_TEMP=95 EXTRUDER_TEMP=265", self.sent_gcodes)
+
+        # Edit page material pick updates temp defaults and Apply Temps sends G-code
+        self.panel._edit_trigger_btn.click()
+        self.panel._on_pick_material(self.panel._edit_trigger_btn, "TPU")
+        self.assertEqual((self.panel._edit_extruder_temp, self.panel._edit_bed_temp), (225, 50))
+        self.panel._step_edit_temp("extruder", 5)
+        self.panel._on_apply_edit_temps(self.panel._edit_trigger_btn)
+        self.assertIn("AFC_SET_SPOOL_TEMP LANE=lane1 BED_TEMP=50 EXTRUDER_TEMP=230", self.sent_gcodes)
 
 
 if __name__ == "__main__":

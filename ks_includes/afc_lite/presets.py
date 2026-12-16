@@ -151,6 +151,46 @@ MATERIAL_DENSITIES: Dict[str, float] = {
     "PVA": 1.19,
 }
 
+# Rough average (extruder_temp_c, bed_temp_c) per material; editable on screen.
+MATERIAL_DEFAULT_TEMPS: Dict[str, Tuple[int, int]] = {
+    "PLA": (210, 60),
+    "PLA+": (215, 60),
+    "PLA-CF": (220, 60),
+    "PLA-GF": (220, 60),
+    "PETG": (240, 80),
+    "PETG-CF": (250, 80),
+    "PETG-GF": (250, 80),
+    "ABS": (250, 100),
+    "ABS-CF": (255, 100),
+    "ABS-GF": (255, 100),
+    "ASA": (255, 100),
+    "ASA-CF": (260, 100),
+    "ASA-GF": (260, 100),
+    "TPU": (225, 50),
+    "PA": (270, 90),
+    "PA-CF": (280, 90),
+    "PA-GF": (280, 90),
+    "PA6-CF": (280, 90),
+    "PA12-CF": (275, 90),
+    "PAHT-CF": (290, 100),
+    "PC": (275, 110),
+    "PC-CF": (280, 110),
+    "PC-ABS": (265, 100),
+    "PET-CF": (280, 85),
+    "PP": (235, 90),
+    "PPS-CF": (315, 110),
+    "PEEK": (390, 130),
+    "PEI": (360, 130),
+    "PVDF": (260, 100),
+    "HIPS": (240, 100),
+    "PVA": (200, 60),
+}
+
+
+def default_temps_for_material(material: str) -> Tuple[int, int]:
+    """Return rough default (extruder_temp, bed_temp) in °C for a material."""
+    return MATERIAL_DEFAULT_TEMPS.get(str(material).strip().upper(), (210, 60))
+
 WEIGHT_PRESETS: Tuple[int, ...] = (1000, 750, 500, 250)
 
 # (display name, hex). Names are shown next to swatches so color is never

@@ -274,6 +274,8 @@ def build_filament_payload(
     color_hex: str,
     weight_g: int,
     density: float = 1.24,
+    extruder_temp: Optional[int] = None,
+    bed_temp: Optional[int] = None,
 ) -> Dict[str, Any]:
     norm_hex, _ = normalize_hex_color(color_hex)
     mat = material.strip().upper() or "PLA"
@@ -288,6 +290,10 @@ def build_filament_payload(
     }
     if vendor_id is not None:
         payload["vendor_id"] = vendor_id
+    if extruder_temp is not None:
+        payload["settings_extruder_temp"] = max(0, int(extruder_temp))
+    if bed_temp is not None:
+        payload["settings_bed_temp"] = max(0, int(bed_temp))
     return payload
 
 

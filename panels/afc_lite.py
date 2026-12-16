@@ -37,6 +37,7 @@ from ks_includes.afc_lite.afc_data import (  # noqa: E402
     gcode_set_color,
     gcode_set_material,
     gcode_set_runout,
+    gcode_set_spool_temp,
     gcode_set_weight,
     gcode_unload_tool,
     hex_to_rgb_float,
@@ -51,6 +52,7 @@ from ks_includes.afc_lite.presets import (  # noqa: E402
     MATERIAL_DENSITIES,
     MATERIAL_PRESETS,
     WEIGHT_PRESETS,
+    default_temps_for_material,
     ordered_brands,
     ordered_materials,
     top_brand_choices,
@@ -451,6 +453,10 @@ class Panel(ScreenPanel):
         self._new_color_name: str = "White"
         self._new_color_hex: str = "#FFFFFF"
         self._new_weight: int = 1000
+        self._new_extruder_temp: int = 210
+        self._new_bed_temp: int = 60
+        self._edit_extruder_temp: int = 210
+        self._edit_bed_temp: int = 60
         self._new_spool_syncing: bool = False
         self._materials_return_page: str = "new_spool"
 
@@ -765,6 +771,21 @@ class Panel(ScreenPanel):
         self._edit_runout_grid.set_row_spacing(6)
         body.pack_start(self._edit_runout_grid, False, False, 0)
 
+        temp_hdr = Gtk.Label(label="Temperatures")
+        temp_hdr.set_xalign(0.0)
+        temp_hdr.get_style_context().add_class("afc-section-title")
+        body.pack_start(temp_hdr, False, False, 0)
+
+        edit_temp_box, self._edit_ext_temp_lbl, self._edit_bed_temp_lbl = self._build_temp_steppers(
+            on_step=self._step_edit_temp,
+        )
+        apply_temps_btn = self._make_choice_button("Apply Temps", active=False)
+        apply_temps_btn.get_style_context().add_class("afc-btn-primary")
+        apply_temps_btn.get_style_context().add_class("color3")
+        apply_temps_btn.connect("clicked", self._on_apply_edit_temps)
+        edit_temp_box.pack_start(apply_temps_btn, False, False, 0)
+        body.pack_start(edit_temp_box, False, False, 0)
+
         scroll.add(body)
         page.pack_start(scroll, True, True, 0)
         return page
@@ -900,6 +921,16 @@ class Panel(ScreenPanel):
             grid.set_row_spacing(6)
             setattr(self, attr, grid)
             body.pack_start(grid, False, False, 0)
+
+        temp_hdr = Gtk.Label(label="Temperatures")
+        temp_hdr.set_xalign(0.0)
+        temp_hdr.get_style_context().add_class("afc-section-title")
+        body.pack_start(temp_hdr, False, False, 0)
+
+        new_temp_box, self._new_ext_temp_lbl, self._new_bed_temp_lbl = self._build_temp_steppers(
+            on_step=self._step_new_temp,
+        )
+        body.pack_start(new_temp_box, False, False, 0)
 
         scroll.add(body)
         page.pack_start(scroll, True, True, 0)
@@ -2064,6 +2095,15 @@ class Panel(ScreenPanel):
     def _render_edit_view(self, lane: LaneInfo) -> None:
         self._edit_title.set_text(f"Edit · {lane.display_name}")
 
+        default_ext, default_bed = default_temps_for_material(lane.material or "PLA")
+        self._edit_extruder_temp = (
+            lane.extruder_temp if (lane.extruder_temp and lane.extruder_temp > 0) else default_ext
+        )
+        self._edit_bed_temp = (
+            lane.bed_temp if (lane.bed_temp is not None and lane.bed_temp >= 0) else default_bed
+        )
+        self._refresh_edit_temp_labels()
+
         for grid in (self._edit_material_grid, self._edit_color_grid, self._edit_runout_grid):
             for child in grid.get_children():
                 grid.remove(child)
@@ -2165,6 +2205,8 @@ class Panel(ScreenPanel):
         save_settings(self._settings)
         self._send_gcode(widget, gcode_set_material(lane.name, material))
         self._highlight_edit_choice(self._edit_material_grid, widget)
+        self._edit_extruder_temp, self._edit_bed_temp = default_temps_for_material(material)
+        self._refresh_edit_temp_labels()
         self._show_edit_feedback(f"Set {lane.display_name} material to {material}")
 
     def _on_pick_color(self, widget: Gtk.Widget, color_hex: str, color_label: str) -> None:
@@ -2197,6 +2239,14 @@ class Panel(ScreenPanel):
             else:
                 self._new_color_name, self._new_color_hex = (lane.color_name or "Custom"), lane.color_hex
         self._new_weight = lane.weight_g if lane.weight_g in WEIGHT_PRESETS else 1000
+        default_ext, default_bed = default_temps_for_material(self._new_material)
+        self._new_extruder_temp = (
+            lane.extruder_temp if (lane.extruder_temp and lane.extruder_temp > 0) else default_ext
+        )
+        self._new_bed_temp = (
+            lane.bed_temp if (lane.bed_temp is not None and lane.bed_temp >= 0) else default_bed
+        )
+        self._refresh_new_temp_labels()
         self._new_spool_syncing = False
         self._set_new_spool_notice("", None)
         self._render_new_spool_view(lane)
@@ -2394,8 +2444,75 @@ class Panel(ScreenPanel):
             self._stack.set_visible_child_name("brands")
             self._root.show_all()
 
+    def _build_temp_steppers(self, on_step: Any) -> Tuple[Gtk.Box, Gtk.Label, Gtk.Label]:
+        """Build touch-friendly -5°C / +5°C stepper rows for extruder and bed."""
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+
+        def _make_row(kind: str, initial_text: str) -> Tuple[Gtk.Box, Gtk.Label]:
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            minus_btn = self._make_choice_button("− 5°", active=False)
+            minus_btn.set_hexpand(False)
+            minus_btn.connect("clicked", lambda _w, k=kind: on_step(k, -5))
+            row.pack_start(minus_btn, False, False, 0)
+
+            lbl = Gtk.Label(label=initial_text)
+            lbl.set_xalign(0.5)
+            lbl.set_ellipsize(Pango.EllipsizeMode.END)
+            lbl.get_style_context().add_class("afc-detail-sub")
+            row.pack_start(lbl, True, True, 0)
+
+            plus_btn = self._make_choice_button("+ 5°", active=False)
+            plus_btn.set_hexpand(False)
+            plus_btn.connect("clicked", lambda _w, k=kind: on_step(k, 5))
+            row.pack_start(plus_btn, False, False, 0)
+            return row, lbl
+
+        ext_row, ext_lbl = _make_row("extruder", "Extruder: 210°C")
+        bed_row, bed_lbl = _make_row("bed", "Bed: 60°C")
+        box.pack_start(ext_row, False, False, 0)
+        box.pack_start(bed_row, False, False, 0)
+        return box, ext_lbl, bed_lbl
+
+    def _refresh_edit_temp_labels(self) -> None:
+        self._edit_ext_temp_lbl.set_text(f"Extruder: {self._edit_extruder_temp}°C")
+        self._edit_bed_temp_lbl.set_text(f"Bed: {self._edit_bed_temp}°C")
+
+    def _refresh_new_temp_labels(self) -> None:
+        self._new_ext_temp_lbl.set_text(f"Extruder: {self._new_extruder_temp}°C")
+        self._new_bed_temp_lbl.set_text(f"Bed: {self._new_bed_temp}°C")
+
+    def _step_edit_temp(self, kind: str, delta: int) -> None:
+        if kind == "extruder":
+            self._edit_extruder_temp = max(150, min(350, self._edit_extruder_temp + delta))
+        else:
+            self._edit_bed_temp = max(0, min(150, self._edit_bed_temp + delta))
+        self._refresh_edit_temp_labels()
+
+    def _step_new_temp(self, kind: str, delta: int) -> None:
+        if kind == "extruder":
+            self._new_extruder_temp = max(150, min(350, self._new_extruder_temp + delta))
+        else:
+            self._new_bed_temp = max(0, min(150, self._new_bed_temp + delta))
+        self._refresh_new_temp_labels()
+
+    def _on_apply_edit_temps(self, widget: Gtk.Widget) -> None:
+        if self._state.is_printing or self._selected_lane is None:
+            return
+        lane = self._state.get_lane(self._selected_lane)
+        if lane is None:
+            return
+        self._send_gcode(
+            widget,
+            gcode_set_spool_temp(lane.name, self._edit_extruder_temp, self._edit_bed_temp),
+        )
+        self._show_edit_feedback(
+            f"Set {lane.display_name} temps to {self._edit_extruder_temp}°C / {self._edit_bed_temp}°C"
+        )
+
     def _on_new_select_material(self, widget: Gtk.Widget, material: str) -> None:
         self._new_material = material
+        self._new_extruder_temp, self._new_bed_temp = default_temps_for_material(material)
+        self._refresh_new_temp_labels()
         self._settings = push_recent_material(self._settings, material)
         save_settings(self._settings)
         self._highlight_edit_choice(self._new_mat_grid, widget)
@@ -2430,12 +2547,17 @@ class Panel(ScreenPanel):
             lane = self._state.get_lane(self._selected_lane)
             if lane is not None:
                 self._send_gcode(widget, gcode_set_material(lane.name, material))
+                self._edit_extruder_temp, self._edit_bed_temp = default_temps_for_material(material)
                 self._render_edit_view(lane)
+                self._edit_extruder_temp, self._edit_bed_temp = default_temps_for_material(material)
+                self._refresh_edit_temp_labels()
                 self._show_edit_feedback(f"Set {lane.display_name} material to {material}")
                 self._stack.set_visible_child_name("edit")
                 self._root.show_all()
                 return
         self._new_material = material
+        self._new_extruder_temp, self._new_bed_temp = default_temps_for_material(material)
+        self._refresh_new_temp_labels()
         self._return_to_new_spool()
 
     def _on_materials_back(self, _widget: Gtk.Widget) -> None:
@@ -2461,6 +2583,10 @@ class Panel(ScreenPanel):
         self._send_gcode(widget, gcode_set_material(lane_name, self._new_material))
         self._send_gcode(widget, gcode_set_color(lane_name, self._new_color_hex))
         self._send_gcode(widget, gcode_set_weight(lane_name, self._new_weight))
+        self._send_gcode(
+            widget,
+            gcode_set_spool_temp(lane_name, self._new_extruder_temp, self._new_bed_temp),
+        )
 
     def _on_save_new_spool_lane_only(self, widget: Gtk.Widget) -> None:
         if self._state.is_printing or self._selected_lane is None or self._new_spool_syncing:
@@ -2494,6 +2620,8 @@ class Panel(ScreenPanel):
             self._new_color_name,
             self._new_color_hex,
             self._new_weight,
+            self._new_extruder_temp,
+            self._new_bed_temp,
         )
         threading.Thread(
             target=self._spoolman_create_worker,
@@ -2563,7 +2691,7 @@ class Panel(ScreenPanel):
         return res
 
     def _spoolman_create_worker(self, widget: Gtk.Widget, params: Tuple[Any, ...]) -> None:
-        lane_name, lane_display, brand, material, cname, chex, weight_g = params
+        lane_name, lane_display, brand, material, cname, chex, weight_g, ext_temp, bed_temp = params
         try:
             vendors = self._spoolman_proxy_call("GET", "/v1/vendor")
             vendor_id = find_matching_vendor_id(vendors, brand)
@@ -2575,7 +2703,17 @@ class Panel(ScreenPanel):
             filament_id = find_matching_filament_id(filaments, vendor_id, material, chex)
             if filament_id is None:
                 density = MATERIAL_DENSITIES.get(material, 1.24)
-                f_payload = build_filament_payload(brand, vendor_id, material, cname, chex, weight_g, density)
+                f_payload = build_filament_payload(
+                    brand,
+                    vendor_id,
+                    material,
+                    cname,
+                    chex,
+                    weight_g,
+                    density,
+                    extruder_temp=ext_temp,
+                    bed_temp=bed_temp,
+                )
                 created_f = self._spoolman_proxy_call("POST", "/v1/filament", f_payload)
                 filament_id = extract_created_id(created_f)
             if filament_id is None:
