@@ -2023,19 +2023,13 @@ class Panel(ScreenPanel):
                 grid.remove(child)
                 child.destroy()
 
-        mat_cols = max(2, min(5, self._layout.edit_columns))
+        mat_cols = max(2, min(4, self._layout.edit_columns))
         for idx, mat in enumerate(MATERIAL_PRESETS):
-            btn = Gtk.Button(label=mat)
-            btn.set_can_focus(False)
-            btn.set_hexpand(True)
-            btn.get_style_context().add_class("afc-choice-btn")
-            if lane.material == mat:
-                btn.get_style_context().add_class("afc-choice-current")
-                btn.get_style_context().add_class("active")
+            btn = self._make_choice_button(mat, active=(lane.material == mat))
             btn.connect("clicked", lambda w, m=mat: self._on_pick_material(w, m))
             self._edit_material_grid.attach(btn, idx % mat_cols, idx // mat_cols, 1, 1)
 
-        col_cols = max(2, min(4, self._layout.edit_columns))
+        col_cols = max(2, min(3, self._layout.edit_columns))
         for idx, (cname, chex) in enumerate(COLOR_PRESETS):
             btn = Gtk.Button()
             btn.set_can_focus(False)
@@ -2067,16 +2061,10 @@ class Panel(ScreenPanel):
         for other in self._state.lanes:
             if other.name != lane.name:
                 runout_choices.append((other.display_name, other.name))
-        runout_cols = max(2, min(4, self._layout.edit_columns))
+        runout_cols = max(2, min(3, self._layout.edit_columns))
         for idx, (label, target) in enumerate(runout_choices):
-            btn = Gtk.Button(label=label)
-            btn.set_can_focus(False)
-            btn.set_hexpand(True)
-            btn.get_style_context().add_class("afc-choice-btn")
             is_cur = (target is None and lane.runout_lane is None) or (target == lane.runout_lane)
-            if is_cur:
-                btn.get_style_context().add_class("afc-choice-current")
-                btn.get_style_context().add_class("active")
+            btn = self._make_choice_button(label, active=is_cur)
             btn.connect("clicked", lambda w, t=target, lbl=label: self._on_pick_runout(w, t, lbl))
             self._edit_runout_grid.attach(btn, idx % runout_cols, idx // runout_cols, 1, 1)
 
@@ -2176,6 +2164,23 @@ class Panel(ScreenPanel):
             self._new_spool_notice.set_no_show_all(True)
             self._new_spool_notice.hide()
 
+    @staticmethod
+    def _make_choice_button(label: str, active: bool = False) -> Gtk.Button:
+        """Create a touch-friendly choice button whose label ellipsizes cleanly."""
+        btn = Gtk.Button()
+        btn.set_can_focus(False)
+        btn.set_hexpand(True)
+        btn.get_style_context().add_class("afc-choice-btn")
+        if active:
+            btn.get_style_context().add_class("afc-choice-current")
+            btn.get_style_context().add_class("active")
+        lbl = Gtk.Label(label=label)
+        lbl.set_xalign(0.5)
+        lbl.set_ellipsize(Pango.EllipsizeMode.END)
+        lbl.set_hexpand(True)
+        btn.add(lbl)
+        return btn
+
     def _render_new_spool_view(self, lane: LaneInfo) -> None:
         self._new_spool_title.set_text(f"New Spool · {lane.display_name}")
 
@@ -2184,40 +2189,25 @@ class Panel(ScreenPanel):
                 grid.remove(child)
                 child.destroy()
 
-        cols = max(2, min(4, self._layout.edit_columns))
+        cols = max(2, min(3, self._layout.edit_columns))
         brand_choices = top_brand_choices(
             self._settings.recent_brands,
             self._settings.custom_brands,
             slots=cols * 2,
         )
         for idx, brand in enumerate(brand_choices):
-            btn = Gtk.Button(label=brand)
-            btn.set_can_focus(False)
-            btn.set_hexpand(True)
-            btn.get_style_context().add_class("afc-choice-btn")
-            if brand == self._new_brand:
-                btn.get_style_context().add_class("afc-choice-current")
-                btn.get_style_context().add_class("active")
+            btn = self._make_choice_button(brand, active=(brand == self._new_brand))
             btn.connect("clicked", lambda w, b=brand: self._on_new_select_brand(w, b))
             self._new_brand_grid.attach(btn, idx % cols, idx // cols, 1, 1)
 
         more_idx = len(brand_choices)
-        more_btn = Gtk.Button(label="More...")
-        more_btn.set_can_focus(False)
-        more_btn.set_hexpand(True)
-        more_btn.get_style_context().add_class("afc-choice-btn")
+        more_btn = self._make_choice_button("More...", active=False)
         more_btn.connect("clicked", self._on_open_more_brands)
         self._new_brand_grid.attach(more_btn, more_idx % cols, more_idx // cols, 1, 1)
 
-        mat_cols = max(2, min(5, self._layout.edit_columns))
+        mat_cols = max(2, min(4, self._layout.edit_columns))
         for idx, mat in enumerate(MATERIAL_PRESETS):
-            btn = Gtk.Button(label=mat)
-            btn.set_can_focus(False)
-            btn.set_hexpand(True)
-            btn.get_style_context().add_class("afc-choice-btn")
-            if mat == self._new_material:
-                btn.get_style_context().add_class("afc-choice-current")
-                btn.get_style_context().add_class("active")
+            btn = self._make_choice_button(mat, active=(mat == self._new_material))
             btn.connect("clicked", lambda w, m=mat: self._on_new_select_material(w, m))
             self._new_mat_grid.attach(btn, idx % mat_cols, idx // mat_cols, 1, 1)
 
@@ -2281,16 +2271,10 @@ class Panel(ScreenPanel):
             self._all_brands_grid.remove(child)
             child.destroy()
 
-        cols = max(2, min(4, self._layout.edit_columns))
+        cols = max(2, min(3, self._layout.edit_columns))
         brands = ordered_brands(self._settings.recent_brands, self._settings.custom_brands)
         for idx, brand in enumerate(brands):
-            btn = Gtk.Button(label=brand)
-            btn.set_can_focus(False)
-            btn.set_hexpand(True)
-            btn.get_style_context().add_class("afc-choice-btn")
-            if brand == self._new_brand:
-                btn.get_style_context().add_class("afc-choice-current")
-                btn.get_style_context().add_class("active")
+            btn = self._make_choice_button(brand, active=(brand == self._new_brand))
             btn.connect("clicked", lambda _w, b=brand: self._on_pick_brand_from_more(b))
             self._all_brands_grid.attach(btn, idx % cols, idx // cols, 1, 1)
 
