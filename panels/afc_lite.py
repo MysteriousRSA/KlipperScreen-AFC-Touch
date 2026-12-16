@@ -660,6 +660,14 @@ class Panel(ScreenPanel):
 
         page.pack_start(top_bar, False, False, 0)
 
+        self._edit_notice = Gtk.Label()
+        self._edit_notice.set_xalign(0.5)
+        self._edit_notice.set_line_wrap(True)
+        self._edit_notice.set_no_show_all(True)
+        self._edit_notice.get_style_context().add_class("afc-notice-banner")
+        self._edit_notice.get_style_context().add_class("afc-notice-ok")
+        page.pack_start(self._edit_notice, False, False, 0)
+
         scroll = Gtk.ScrolledWindow()
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         scroll.set_hexpand(True)
@@ -1591,6 +1599,8 @@ class Panel(ScreenPanel):
         if lane is None:
             return
         self._reset_eject_arm()
+        self._edit_notice.set_text("")
+        self._edit_notice.hide()
         self._render_edit_view(lane)
         self._stack.set_visible_child_name("edit")
         self._root.show_all()
@@ -1669,6 +1679,21 @@ class Panel(ScreenPanel):
         self._send_gcode(widget, gcode_preheat(temp))
         self._show_temporary_feedback(f"Heating nozzle to {temp}°C...")
 
+    def _highlight_edit_choice(self, grid: Gtk.Grid, selected_btn: Gtk.Widget) -> None:
+        for child in grid.get_children():
+            ctx = child.get_style_context()
+            if child is selected_btn:
+                ctx.add_class("afc-choice-current")
+                ctx.add_class("active")
+            else:
+                ctx.remove_class("afc-choice-current")
+                ctx.remove_class("active")
+
+    def _show_edit_feedback(self, text: str) -> None:
+        self._edit_notice.set_text(text)
+        self._edit_notice.set_no_show_all(False)
+        self._edit_notice.show()
+
     def _on_pick_runout(self, widget: Gtk.Widget, target: Optional[str], label: str) -> None:
         if self._state.is_printing or self._selected_lane is None:
             return
@@ -1676,9 +1701,9 @@ class Panel(ScreenPanel):
         if lane is None:
             return
         self._send_gcode(widget, gcode_set_runout(lane.name, target))
+        self._highlight_edit_choice(self._edit_runout_grid, widget)
         msg = f"Cleared backup for {lane.display_name}" if target is None else f"Set {lane.display_name} backup to {label}"
-        self._show_temporary_feedback(msg)
-        self._on_subpage_back_to_detail(widget)
+        self._show_edit_feedback(msg)
 
     def _on_pick_material(self, widget: Gtk.Widget, material: str) -> None:
         if self._state.is_printing or self._selected_lane is None:
@@ -1687,8 +1712,8 @@ class Panel(ScreenPanel):
         if lane is None:
             return
         self._send_gcode(widget, gcode_set_material(lane.name, material))
-        self._show_temporary_feedback(f"Set {lane.display_name} to {material}")
-        self._on_subpage_back_to_detail(widget)
+        self._highlight_edit_choice(self._edit_material_grid, widget)
+        self._show_edit_feedback(f"Set {lane.display_name} material to {material}")
 
     def _on_pick_color(self, widget: Gtk.Widget, color_hex: str, color_label: str) -> None:
         if self._state.is_printing or self._selected_lane is None:
@@ -1697,8 +1722,8 @@ class Panel(ScreenPanel):
         if lane is None:
             return
         self._send_gcode(widget, gcode_set_color(lane.name, color_hex))
-        self._show_temporary_feedback(f"Set {lane.display_name} color to {color_label}")
-        self._on_subpage_back_to_detail(widget)
+        self._highlight_edit_choice(self._edit_color_grid, widget)
+        self._show_edit_feedback(f"Set {lane.display_name} color to {color_label}")
 
     # ------------------------------------------------------------------
     # Spoolman Integration

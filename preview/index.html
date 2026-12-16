@@ -1292,6 +1292,7 @@ function render() {
           <button class="afc-quick-btn" id="editBackBtn">← Back</button>
           <div class="afc-header-text" style="flex:1 1 auto;">Edit · ${lane.display}</div>
         </div>
+        ${sim.feedbackText ? `<div class="afc-notice-banner afc-notice-ok">${sim.feedbackText}</div>` : ""}
         <div class="afc-spool-scroll">
           <div style="display:flex; flex-direction:column; gap:8px;">
             <div class="afc-section-title">Material</div>
@@ -1319,14 +1320,13 @@ function render() {
         </div>
       </div>`;
 
-    document.getElementById("editBackBtn").onclick = () => { sim.subpage = "detail"; render(); };
+    document.getElementById("editBackBtn").onclick = () => { clearFeedback(); sim.subpage = "detail"; render(); };
     root.querySelectorAll("[data-pick-runout]").forEach(btn => {
       btn.onclick = () => {
         const val = btn.dataset.pickRunout;
         lane.runout = val === "NONE" ? null : val;
         logGcode(`SET_RUNOUT LANE=${lane.name} RUNOUT=${val}`, "Infinite spool backup");
         showFeedback(lane.runout ? `Set ${lane.display} backup to ${btn.dataset.runoutLabel}` : `Cleared backup for ${lane.display}`);
-        sim.subpage = "detail";
         render();
       };
     });
@@ -1337,7 +1337,6 @@ function render() {
         if (lane.status === "empty") lane.status = "ready";
         logGcode(`SET_MATERIAL LANE=${lane.name} MATERIAL=${mat}`, "Manual edit");
         showFeedback(`Set ${lane.display} to ${mat}`);
-        sim.subpage = "detail";
         render();
       };
     });
@@ -1349,7 +1348,6 @@ function render() {
         if (lane.status === "empty") lane.status = "ready";
         logGcode(`SET_COLOR LANE=${lane.name} COLOR=${hex.slice(1)}`, cname);
         showFeedback(`Set ${lane.display} color to ${cname}`);
-        sim.subpage = "detail";
         render();
       };
     });
