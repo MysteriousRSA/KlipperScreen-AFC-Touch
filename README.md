@@ -4,6 +4,22 @@ A simplified, uncluttered, easy-to-read **KlipperScreen** UI addon for [AFC (Aut
 
 Built specifically for **small touchscreens** (4.3"–5", from `480×272` and `480×400` up to `800×480` and `480×800` portrait) with large touch targets, native KlipperScreen theme support, and built-in **Spoolman** integration.
 
+**[▶ Try the live interactive preview](https://mysteriousrsa.github.io/KlipperScreen-AFC-Lite/)** (runs in your browser, no printer needed)
+
+## Screenshots
+
+| Overview (480×272) | Lane actions (480×400) |
+|---|---|
+| ![Overview](docs/screenshots/overview-480x272.png) | ![Lane detail](docs/screenshots/lane-detail-480x400.png) |
+
+| Spoolman picker (480×272) | Error state, light theme (480×400) |
+|---|---|
+| ![Spoolman](docs/screenshots/spoolman-480x272.png) | ![Error](docs/screenshots/error-480x400-light.png) |
+
+**8 lanes on 800×480 with the Z-Bolt theme:**
+
+![8 lanes](docs/screenshots/overview-800x480-zbolt.png)
+
 ---
 
 ## Features
@@ -95,7 +111,7 @@ cd ~/KlipperScreen-AFC-Lite
 ## Desktop Interactive Preview
 
 Want to preview the UI at exact screen dimensions before installing on your printer?
-Open [`preview/index.html`](preview/index.html) in any desktop web browser to test:
+Open the [live preview](https://mysteriousrsa.github.io/KlipperScreen-AFC-Lite/) or open [`preview/index.html`](preview/index.html) locally in any desktop web browser to test:
 - Resolutions: `480×272`, `480×400`, `800×480`, `480×800`, and `1024×600`
 - KlipperScreen themes: **Material Dark**, **Material Darker**, **Z-Bolt**, and **Material Light**
 - 4-lane and 8-lane setups, printing safety lock, error states, and Spoolman spool picking

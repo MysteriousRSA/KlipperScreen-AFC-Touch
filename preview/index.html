@@ -1748,6 +1748,38 @@ document.getElementById("ksEstopBtn").onclick = () => {
 };
 
 logGcode("# Ready", "KlipperScreen theme simulator initialized");
+
+// Optional URL parameters (used for README screenshots and shareable links):
+// ?theme=z-bolt&w=800&h=480&lanes=8&scenario=error&lane=lane2&spoolman=1&shot=1
+(function applyUrlParams() {
+  const q = new URLSearchParams(location.search);
+  const setActive = (groupId, attr, val) => {
+    document.querySelectorAll(`#${groupId} .chip-btn`).forEach(b =>
+      b.classList.toggle("active", b.dataset[attr] === String(val)));
+  };
+  if (q.get("theme")) { sim.theme = q.get("theme"); setActive("themeControls", "theme", sim.theme); }
+  if (q.get("w") && q.get("h")) {
+    sim.width = parseInt(q.get("w"), 10);
+    sim.height = parseInt(q.get("h"), 10);
+    document.querySelectorAll("#resControls .chip-btn").forEach(b =>
+      b.classList.toggle("active", b.dataset.w === String(sim.width) && b.dataset.h === String(sim.height)));
+  }
+  if (q.get("lanes")) { sim.laneCount = parseInt(q.get("lanes"), 10); setActive("laneCountControls", "lanes", sim.laneCount); }
+  const scenario = q.get("scenario") || sim.scenario;
+  setActive("scenarioControls", "scenario", scenario);
+  applyScenario(scenario);
+  if (q.get("lane")) {
+    sim.selectedLane = q.get("lane");
+    if (q.get("spoolman") === "1") sim.spoolmanOpen = true;
+    render();
+  }
+  if (q.get("shot") === "1") {
+    document.querySelectorAll(".studio-header, .toolbar, .inspector, .meta-caption").forEach(e => e.style.display = "none");
+    document.body.style.padding = "0";
+    document.body.style.background = "#0A0A0C";
+    document.querySelector(".workspace-stage").style.margin = "0";
+  }
+})();
 render();
 </script>
 </body>
