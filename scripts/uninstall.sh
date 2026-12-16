@@ -19,6 +19,13 @@ echo "=== AFC Touch for KlipperScreen — Uninstaller ==="
 rm -f "${KS_DIR}/panels/afc_lite.py"
 rm -rf "${KS_DIR}/ks_includes/afc_lite"
 
+KS_EXCLUDE="${KS_DIR}/.git/info/exclude"
+if [[ -f "${KS_EXCLUDE}" ]]; then
+    cp "${KS_EXCLUDE}" "${KS_EXCLUDE}.bak.$(date +%Y%m%d%H%M%S)"
+    grep -Fxv -e "panels/afc_lite.py" -e "ks_includes/afc_lite" -e "styles/*/images/afc-lite.svg" "${KS_EXCLUDE}" > "${KS_EXCLUDE}.tmp" || true
+    mv "${KS_EXCLUDE}.tmp" "${KS_EXCLUDE}"
+fi
+
 if [[ -d "${KS_DIR}/styles" ]]; then
     for img_dir in "${KS_DIR}"/styles/*/images; do
         rm -f "${img_dir}/afc-lite.svg"

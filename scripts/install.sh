@@ -31,9 +31,21 @@ if [[ ! -d "${KS_DIR}/panels" || ! -d "${KS_DIR}/ks_includes" ]]; then
 fi
 
 # 1. Symlink Python panel and helper package
-echo "[1/4] Linking panel and helper modules into KlipperScreen..."
+echo "[1/5] Linking panel and helper modules into KlipperScreen..."
 ln -sfn "${REPO_DIR}/panels/afc_lite.py" "${KS_DIR}/panels/afc_lite.py"
 ln -sfn "${REPO_DIR}/ks_includes/afc_lite" "${KS_DIR}/ks_includes/afc_lite"
+
+# Exclude our symlinks from KlipperScreen's local git status so Moonraker
+# update_manager does not report untracked source files.
+KS_EXCLUDE="${KS_DIR}/.git/info/exclude"
+if [[ -d "${KS_DIR}/.git/info" ]]; then
+    touch "${KS_EXCLUDE}"
+    for pattern in "panels/afc_lite.py" "ks_includes/afc_lite" "styles/*/images/afc-lite.svg"; do
+        if ! grep -Fqx "${pattern}" "${KS_EXCLUDE}"; then
+            printf "%s\n" "${pattern}" >> "${KS_EXCLUDE}"
+        fi
+    done
+fi
 
 # 2. Link menu icon into available KlipperScreen theme icon folders
 echo "[2/4] Installing AFC Touch icon into KlipperScreen themes..."

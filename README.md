@@ -125,6 +125,14 @@ git pull
 sudo systemctl restart KlipperScreen.service
 ```
 
+### Troubleshooting: `Repo has untracked source files: ['panels/afc_lite.py']`
+Moonraker flags symlinks inside `~/KlipperScreen` unless they are ignored locally. `install.sh` adds them to `~/KlipperScreen/.git/info/exclude` automatically (without modifying KlipperScreen's tracked files). If you see this warning, update and re-run the installer (or run these lines once):
+
+```bash
+printf "panels/afc_lite.py\nks_includes/afc_lite\nstyles/*/images/afc-lite.svg\n" >> ~/KlipperScreen/.git/info/exclude
+sudo systemctl restart moonraker.service
+```
+
 ### Uninstall
 ```bash
 cd ~/KlipperScreen-AFC-Touch
