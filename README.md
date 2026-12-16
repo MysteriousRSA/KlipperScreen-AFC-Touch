@@ -113,3 +113,8 @@ python3 -m unittest discover -s tests -v
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+---
+
+I am not a developer, this isn't even vibe-coded, its full on cuck-coded.
+Any and all help or feedback is appreciated
