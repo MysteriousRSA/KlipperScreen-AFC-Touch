@@ -494,6 +494,36 @@ class TestPanelWithGtkStub(unittest.TestCase):
         self.assertEqual(lane1.status, "empty")
         self.assertEqual(lane1.material_display, "No Filament")
 
+    def test_spoolman_proxy_over_ws_send_method(self) -> None:
+        def _fake_send(method, params, callback=None):
+            if method == "server.spoolman.proxy" and callback is not None:
+                callback(
+                    {
+                        "result": {
+                            "error": None,
+                            "response": [
+                                {
+                                    "id": 7,
+                                    "archived": False,
+                                    "remaining_weight": 500,
+                                    "filament": {
+                                        "name": "Test PLA",
+                                        "material": "PLA",
+                                        "color_hex": "FF0000",
+                                        "vendor": {"name": "Bambu"},
+                                    },
+                                }
+                            ],
+                        }
+                    }
+                )
+            return True
+
+        self.panel._screen._ws = types.SimpleNamespace(send_method=_fake_send)
+        res = self.panel._spoolman_proxy_call("GET", "/v1/spool", query="allow_archived=false")
+        self.assertIsInstance(res, list)
+        self.assertEqual(res[0]["id"], 7)
+
 
 if __name__ == "__main__":
     unittest.main()

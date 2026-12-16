@@ -2210,11 +2210,55 @@ class Panel(ScreenPanel):
             daemon=True,
         ).start()
 
-    def _spoolman_proxy_call(self, method: str, path: str, body: Optional[Dict[str, Any]] = None) -> Any:
+    def _spoolman_proxy_call(
+        self,
+        method: str,
+        path: str,
+        body: Optional[Dict[str, Any]] = None,
+        query: Optional[str] = None,
+    ) -> Any:
+        ws = getattr(self._screen, "_ws", None)
+        if ws is not None and hasattr(ws, "send_method"):
+            params: Dict[str, Any] = {
+                "use_v2_response": True,
+                "request_method": method,
+                "path": path,
+            }
+            if body is not None:
+                params["body"] = body
+            if query:
+                params["query"] = query
+
+            done = threading.Event()
+            box: Dict[str, Any] = {}
+
+            def _on_reply(response: Any, *_args) -> None:
+                box["response"] = response
+                done.set()
+
+            sent = ws.send_method("server.spoolman.proxy", params, _on_reply)
+            if sent is False:
+                raise RuntimeError("Moonraker socket not connected")
+            if not done.wait(timeout=10.0):
+                raise RuntimeError(f"Spoolman {method} {path} timed out")
+
+            resp = box.get("response")
+            if not isinstance(resp, dict):
+                raise RuntimeError(f"Spoolman {method} {path} returned invalid response")
+            if resp.get("error"):
+                raise RuntimeError(str(resp["error"]))
+            result = resp.get("result")
+            if isinstance(result, dict) and ("response" in result or "error" in result):
+                if result.get("error"):
+                    raise RuntimeError(str(result["error"]))
+                return result.get("response")
+            return result
+
         apiclient = getattr(self._screen, "apiclient", None)
         if apiclient is None:
             raise RuntimeError("Moonraker apiclient unavailable")
-        payload_body: Dict[str, Any] = {"request_method": method, "path": path}
+        full_path = f"{path}?{query}" if query else path
+        payload_body: Dict[str, Any] = {"request_method": method, "path": full_path}
         if body is not None:
             payload_body["body"] = body
         if hasattr(apiclient, "post_request"):
@@ -2365,23 +2409,8 @@ class Panel(ScreenPanel):
         thread.start()
 
     def _spoolman_fetch_worker(self) -> None:
-        payload_body = {
-            "request_method": "GET",
-            "path": "/v1/spool?archived=false",
-        }
         try:
-            apiclient = getattr(self._screen, "apiclient", None)
-            response: Any = None
-            if apiclient is not None and hasattr(apiclient, "post_request"):
-                response = apiclient.post_request("server/spoolman/proxy", json=payload_body)
-            elif apiclient is not None and hasattr(apiclient, "send_request"):
-                response = apiclient.send_request("server/spoolman/proxy", payload=payload_body)
-            else:
-                raise RuntimeError("Moonraker apiclient unavailable")
-
-            if response is False or response is None:
-                raise RuntimeError("Spoolman proxy returned no data")
-
+            response = self._spoolman_proxy_call("GET", "/v1/spool", query="allow_archived=false")
             spools = parse_spoolman_spools(response)
             GLib.idle_add(self._on_spoolman_fetch_done, spools, "")
         except Exception as exc:
