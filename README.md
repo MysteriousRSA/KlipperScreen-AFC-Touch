@@ -116,11 +116,69 @@ AFC Touch stores its editable presets and user settings in `~/printer_data/confi
 | `brands.csv` | `brand` | Filament brand list (also updated when you use **+ Add Brand** on the touchscreen) |
 | `materials.csv` | `material,extruder_temp,bed_temp` | Filament materials and their default extruder / bed temperatures (`°C`) |
 | `colors.csv` | `name,hex` | Named color swatches (e.g., `Matte Charcoal,#2E2E2E`) |
-| `settings.cfg` | `[afc_touch]` INI | Text scale, High Contrast, Slide Animations, Auto-Prompt on Insert, and recent lists |
+| `settings.cfg` | `[afc_touch]` INI | User display preferences and recently used lists |
 
-Changes made in Fluidd/Mainsail take effect automatically the next time you open the AFC Touch panel (no KlipperScreen restart required).
+Changes made in Fluidd/Mainsail take effect automatically the next time you open the AFC Touch panel (no KlipperScreen restart required). Lines starting with `#` are ignored in all CSV files.
 
-> **Tip (Reset to Defaults):** If you ever want to restore any file to defaults, delete it from `/config/AFC_Touch/` and reopen the AFC Touch panel — it will be regenerated automatically. Uninstalling preserves `/config/AFC_Touch/` so you don't lose your custom presets.
+### `brands.csv`
+One brand per line (first 32 characters kept, case-insensitive deduplication). Removing a brand from `brands.csv` removes it from the UI; adding a brand via **+ Add Brand** on the touchscreen appends it here automatically.
+```csv
+brand
+Generic
+Bambu
+Polymaker
+```
+
+### `materials.csv`
+Columns: `material,extruder_temp,bed_temp` (material names are uppercased; extruder temp is clamped `150–450°C`, bed temp `0–160°C`, or falls back to built-in defaults if omitted).
+```csv
+material,extruder_temp,bed_temp
+PLA,210,60
+PETG,240,80
+ASA-CF,260,100
+```
+
+### `colors.csv`
+Columns: `name,hex` (`#RRGGBB` or `RRGGBB`, up to 24 characters for the color label).
+```csv
+name,hex
+White,#FFFFFF
+Black,#1A1A1A
+Matte Charcoal,#2E2E2E
+```
+
+### `settings.cfg` (`[afc_touch]`)
+All user preferences are stored under the `[afc_touch]` section:
+
+| Parameter | Accepted Values | Default | Description |
+|---|---|---|---|
+| `text_scale` | `100`, `125`, `150` | `100` | UI font and touch-target scale percentage |
+| `high_contrast` | `true` / `false` *(or `1`/`0`, `yes`/`no`, `on`/`off`)* | `false` | Pure black/white high-contrast accessibility palette |
+| `animations` | `off`, `auto`, `on` | `off` | Page slide transitions (`auto` follows GTK desktop `gtk-enable-animations`) |
+| `auto_prompt_insert` | `true` / `false` | `true` | Auto-open Spoolman / New Spool picker when filament is inserted into an empty lane |
+| `last_page` | Integer `>= 0` | `0` | Last viewed lane page index (for setups with >4 lanes) |
+| `spool_filter` | `ALL`, `RECENT`, or material name (max 16 chars) | `ALL` | Active material filter chip in the Spoolman picker |
+| `recent_spools` | Comma-separated positive integers *(up to 6)* | *(empty)* | Recently assigned Spoolman spool IDs shown under **Recent** |
+| `recent_brands` | Comma-separated brand names *(up to 12)* | *(empty)* | Most recently selected brands shown at the top of the **Brand** grid |
+| `custom_brands` | Comma-separated brand names *(up to 32)* | *(empty)* | Legacy/fallback custom brands (synced with `brands.csv`) |
+| `recent_materials` | Comma-separated material names *(up to 12)* | *(empty)* | Most recently used materials shown at the top of the **Material** grid |
+
+Example `settings.cfg`:
+```ini
+[afc_touch]
+text_scale = 125
+high_contrast = false
+animations = off
+auto_prompt_insert = true
+last_page = 0
+spool_filter = ALL
+recent_spools = 4, 3, 2
+recent_brands = Polymaker, Bambu, eSUN
+custom_brands =
+recent_materials = ASA-CF, PETG, PLA
+```
+
+> **Tip (Reset to Defaults):** If you ever want to restore any file to defaults, delete it from `/config/AFC_Touch/` and reopen the AFC Touch panel — it will be regenerated automatically. Uninstalling moves a backup to `/config/AFC_Touch_backup_<timestamp>/` so you never lose custom presets.
 
 ---
 
@@ -172,7 +230,7 @@ Uninstalling automatically creates a timestamped backup of `~/printer_data/confi
 
 Want to preview the UI at exact screen dimensions before installing on your printer?
 Open the [live preview](https://mysteriousrsa.github.io/KlipperScreen-AFC-Touch/) or open [`preview/index.html`](preview/index.html) locally in any desktop web browser to test:
-- Resolutions: `480×272`, `480×400`, `800×480`, `480×800`, and `1024×600`
+- Resolutions: `320×480`, `480×272`, `480×400`, `800×320`, `720×720`, `800×480`, `480×800`, `1024×600`, and `1280×800`
 - KlipperScreen themes: **Material Dark**, **Material Darker**, **Z-Bolt**, and **Material Light**
 - 4-lane and 8-lane setups, printing safety lock, error states, **+ Insert Spool / − Remove Spool** sensor simulation, New Spool creator, default temperatures, and Spoolman spool picking
 
