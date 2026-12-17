@@ -567,7 +567,16 @@
     font-weight: 700;
     padding: 10px 14px;
     cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
     transition: transform 0.08s ease, background 0.12s ease;
+  }
+  .afc-action-btn.inline-icon {
+    flex-direction: row;
+    gap: 8px;
   }
 
   .afc-action-btn:active { transform: scale(0.985); background: var(--ks-btn-active); }
@@ -934,6 +943,37 @@ const COLOR_PRESETS = [
 ];
 
 const STATUS_ICONS = { loaded: "✓", ready: "●", empty: "–", error: "⚠", busy: "…" };
+
+function actionIconSvg(kind, size, accent) {
+  const nozzle = `
+    <polygon points="6,14.5 18,14.5 15.2,18.2 13.2,21.5 10.8,21.5 8.8,18.2"
+      fill="rgba(148,163,184,0.28)" stroke="rgba(148,163,184,0.92)" stroke-width="1.6" stroke-linejoin="round"/>`;
+  let body = "";
+  if (kind === "load") {
+    body = `
+      <line x1="12" y1="2.5" x2="12" y2="12" stroke="${accent}" stroke-width="2.4" stroke-linecap="round"/>
+      <polygon points="7.8,8.2 12,12.8 16.2,8.2" fill="${accent}"/>
+      ${nozzle}`;
+  } else if (kind === "unload") {
+    body = `
+      ${nozzle}
+      <line x1="12" y1="13" x2="12" y2="3.8" stroke="${accent}" stroke-width="2.4" stroke-linecap="round"/>
+      <polygon points="7.8,7.6 12,2.5 16.2,7.6" fill="${accent}"/>`;
+  } else if (kind === "eject") {
+    body = `
+      <polygon points="12,3.5 19.5,13.5 4.5,13.5" fill="${accent}"/>
+      <rect x="4.5" y="16.5" width="15" height="3.5" rx="0.8" fill="${accent}"/>`;
+  } else if (kind === "reset") {
+    body = `
+      <path d="M18.3,8.5 A6.8,6.8 0 1,1 12,5.7" fill="none" stroke="${accent}" stroke-width="2.4" stroke-linecap="round"/>
+      <polygon points="18.8,4.5 19.5,10.2 13.8,9.5" fill="${accent}"/>`;
+  } else {
+    body = `
+      <circle cx="12" cy="12" r="8.2" fill="none" stroke="${accent}" stroke-width="2"/>
+      <polyline points="7.8,12.2 10.8,15.2 16.4,9" fill="none" stroke="${accent}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`;
+  }
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" style="flex:0 0 auto;">${body}</svg>`;
+}
 
 function fontScaleRatio(fontPt) {
   const pt = fontPt || 12;
@@ -2107,30 +2147,36 @@ function render() {
       noticeHtml = `<div class="afc-notice-banner afc-notice-warn">Tap Eject again to pull filament out of ${lane.display}.</div>`;
     }
 
-    let pLabel, pCls, pDis, sLabel, sCls, sDis;
+    let pLabel, pCls, pDis, pIcon, pHex, sLabel, sCls, sDis, sIcon, sHex;
     const locked = sim.isPrinting;
     if (lane.active) {
-      pLabel = "Unload Toolhead"; pCls = "afc-btn-warn"; pDis = locked;
+      pLabel = "Unload Toolhead"; pCls = "afc-btn-warn"; pDis = locked; pIcon = "unload"; pHex = "#FB8C00";
       if (lane.status === "error" || sim.errorState) {
-        sLabel = "Reset AFC"; sCls = "afc-btn-danger"; sDis = locked;
+        sLabel = "Reset AFC"; sCls = "afc-btn-danger"; sDis = locked; sIcon = "reset"; sHex = "#FFFFFF";
       } else {
         sLabel = sim.ejectArmed ? "Tap Again to Eject" : "Eject Spool";
         sCls = sim.ejectArmed ? "afc-btn-danger" : "afc-btn-secondary"; sDis = locked;
+        sIcon = "eject"; sHex = sim.ejectArmed ? "#FFFFFF" : "#2196F3";
       }
     } else if (lane.status === "error" || sim.errorState) {
-      pLabel = "Reset AFC"; pCls = "afc-btn-danger"; pDis = locked;
+      pLabel = "Reset AFC"; pCls = "afc-btn-danger"; pDis = locked; pIcon = "reset"; pHex = "#FFFFFF";
       sLabel = sim.ejectArmed ? "Tap Again to Eject" : "Eject Spool";
       sCls = sim.ejectArmed ? "afc-btn-danger" : "afc-btn-secondary"; sDis = locked;
+      sIcon = "eject"; sHex = sim.ejectArmed ? "#FFFFFF" : "#2196F3";
     } else if (lane.status === "empty") {
-      pLabel = "Run Prep"; pCls = "afc-btn-primary"; pDis = locked;
-      sLabel = "Force Load"; sCls = "afc-btn-secondary"; sDis = locked;
+      pLabel = "Run Prep"; pCls = "afc-btn-primary"; pDis = locked; pIcon = "prep"; pHex = "#4CAF50";
+      sLabel = "Force Load"; sCls = "afc-btn-secondary"; sDis = locked; sIcon = "load"; sHex = "#2196F3";
     } else {
       pLabel = lane.status === "busy" ? "Loading..." : "Load to Toolhead";
-      pCls = "afc-btn-primary"; pDis = locked || lane.status === "busy";
+      pCls = "afc-btn-primary"; pDis = locked || lane.status === "busy"; pIcon = "load"; pHex = "#4CAF50";
       sLabel = sim.ejectArmed ? "Tap Again to Eject" : "Eject Spool";
       sCls = sim.ejectArmed ? "afc-btn-danger" : "afc-btn-secondary";
       sDis = locked || lane.status === "busy";
+      sIcon = "eject"; sHex = sim.ejectArmed ? "#FFFFFF" : "#2196F3";
     }
+    const compactInline = layout.stackDetailActions && (layout.tier === "ultra_compact" || layout.tier === "compact") && sim.height < 420;
+    const iconPx = compactInline ? 26 : ((layout.tier === "ultra_compact" || layout.tier === "compact") ? 36 : ((layout.tier === "large" || layout.tier === "xlarge") ? 52 : 44));
+    const inlineCls = compactInline ? "inline-icon" : "";
 
     root.innerHTML = `
       <div class="afc-page" style="padding:${layout.outerMargin}px; gap:${layout.cardSpacing}px;">
@@ -2148,8 +2194,8 @@ function render() {
         ${noticeHtml}
         ${showPreheat ? `<button class="afc-edit-btn afc-btn-warn" id="preheatBtn">Heat Nozzle to ${preheatTemp}°C</button>` : ""}
         <div class="afc-action-box ${layout.stackDetailActions ? "vertical" : ""}" style="gap:${layout.cardSpacing}px;">
-          <button class="afc-action-btn ${pCls}" id="primaryBtn" ${pDis ? "disabled" : ""}>${pLabel}</button>
-          <button class="afc-action-btn ${sCls}" id="secondaryBtn" ${sDis ? "disabled" : ""}>${sLabel}</button>
+          <button class="afc-action-btn ${inlineCls} ${pCls}" id="primaryBtn" ${pDis ? "disabled" : ""}>${actionIconSvg(pIcon, iconPx, pHex)}<span>${pLabel}</span></button>
+          <button class="afc-action-btn ${inlineCls} ${sCls}" id="secondaryBtn" ${sDis ? "disabled" : ""}>${actionIconSvg(sIcon, iconPx, sHex)}<span>${sLabel}</span></button>
         </div>
         <div class="afc-detail-footer">
           <button class="afc-edit-btn" id="openEditBtn" ${locked ? "disabled" : ""}>Edit Color / Material</button>

@@ -526,6 +526,142 @@ class _StatusDot(Gtk.DrawingArea):
         return False
 
 
+class _ActionIcon(Gtk.DrawingArea):
+    """Crisp vector icon for Load/Unload/Eject/Reset/Prep touch action tiles."""
+
+    _DEFAULT_HEX = {
+        "load": "#4CAF50",
+        "unload": "#FB8C00",
+        "eject": "#2196F3",
+        "reset": "#EF5350",
+        "prep": "#4CAF50",
+    }
+
+    def __init__(self, kind: str = "load", size: int = 44) -> None:
+        super().__init__()
+        self.kind = kind
+        self._hex = self._DEFAULT_HEX.get(kind, "#2196F3")
+        self._size = size
+        self.set_size_request(size, size)
+        self.set_valign(Gtk.Align.CENTER)
+        self.set_halign(Gtk.Align.CENTER)
+        self.connect("draw", self._on_draw)
+
+    def set_kind(self, kind: str, accent_hex: Optional[str] = None) -> None:
+        new_hex = accent_hex or self._DEFAULT_HEX.get(kind, "#2196F3")
+        if self.kind != kind or self._hex != new_hex:
+            self.kind = kind
+            self._hex = new_hex
+            self.queue_draw()
+
+    def set_icon_size(self, size: int) -> None:
+        if size != self._size:
+            self._size = size
+            self.set_size_request(size, size)
+            self.queue_draw()
+
+    def _on_draw(self, widget: Gtk.Widget, cr) -> bool:
+        alloc = widget.get_allocation()
+        s = max(16.0, float(min(alloc.width, alloc.height)))
+        ox = (alloc.width - s) / 2.0
+        oy = (alloc.height - s) / 2.0
+
+        cr.save()
+        cr.translate(ox, oy)
+        cr.scale(s / 24.0, s / 24.0)
+        if cairo is not None and hasattr(cairo, "LINE_CAP_ROUND"):
+            cr.set_line_cap(cairo.LINE_CAP_ROUND)
+            cr.set_line_join(cairo.LINE_JOIN_ROUND)
+
+        r, g, b = hex_to_rgb_float(self._hex)
+        # Subtle muted nozzle/slate accent reads well on both light & dark button themes.
+        nr, ng, nb = 0.58, 0.64, 0.72
+
+        if self.kind == "load":
+            # Arrow feeding straight down into a hotend nozzle tip
+            cr.set_source_rgba(r, g, b, 1.0)
+            cr.set_line_width(2.4)
+            cr.move_to(12.0, 2.5)
+            cr.line_to(12.0, 12.0)
+            cr.stroke()
+            cr.move_to(7.8, 8.2)
+            cr.line_to(12.0, 12.8)
+            cr.line_to(16.2, 8.2)
+            cr.close_path()
+            cr.fill()
+            # Nozzle silhouette below
+            cr.move_to(6.0, 14.5)
+            cr.line_to(18.0, 14.5)
+            cr.line_to(15.2, 18.2)
+            cr.line_to(13.2, 21.5)
+            cr.line_to(10.8, 21.5)
+            cr.line_to(8.8, 18.2)
+            cr.close_path()
+            cr.set_source_rgba(nr, ng, nb, 0.28)
+            cr.fill_preserve()
+            cr.set_source_rgba(nr, ng, nb, 0.92)
+            cr.set_line_width(1.6)
+            cr.stroke()
+        elif self.kind == "unload":
+            # Hotend nozzle at bottom + arrow pulling up out of it
+            cr.move_to(6.0, 14.5)
+            cr.line_to(18.0, 14.5)
+            cr.line_to(15.2, 18.2)
+            cr.line_to(13.2, 21.5)
+            cr.line_to(10.8, 21.5)
+            cr.line_to(8.8, 18.2)
+            cr.close_path()
+            cr.set_source_rgba(nr, ng, nb, 0.28)
+            cr.fill_preserve()
+            cr.set_source_rgba(nr, ng, nb, 0.92)
+            cr.set_line_width(1.6)
+            cr.stroke()
+            cr.set_source_rgba(r, g, b, 1.0)
+            cr.set_line_width(2.4)
+            cr.move_to(12.0, 13.0)
+            cr.line_to(12.0, 3.8)
+            cr.stroke()
+            cr.move_to(7.8, 7.6)
+            cr.line_to(12.0, 2.5)
+            cr.line_to(16.2, 7.6)
+            cr.close_path()
+            cr.fill()
+        elif self.kind == "eject":
+            # Classic eject symbol: bold upward triangle over spool-bay tray bar
+            cr.set_source_rgba(r, g, b, 1.0)
+            cr.move_to(12.0, 3.5)
+            cr.line_to(19.5, 13.5)
+            cr.line_to(4.5, 13.5)
+            cr.close_path()
+            cr.fill()
+            cr.rectangle(4.5, 16.5, 15.0, 3.5)
+            cr.fill()
+        elif self.kind == "reset":
+            cr.set_source_rgba(r, g, b, 1.0)
+            cr.set_line_width(2.4)
+            cr.arc(12.0, 12.5, 6.8, -math.pi * 0.2, math.pi * 1.45)
+            cr.stroke()
+            cr.move_to(18.8, 4.5)
+            cr.line_to(19.5, 10.2)
+            cr.line_to(13.8, 9.5)
+            cr.close_path()
+            cr.fill()
+        else:
+            # "prep": circular feed wheel + checkmark
+            cr.set_source_rgba(r, g, b, 1.0)
+            cr.set_line_width(2.0)
+            cr.arc(12.0, 12.0, 8.2, 0.0, 2.0 * math.pi)
+            cr.stroke()
+            cr.set_line_width(2.4)
+            cr.move_to(7.8, 12.2)
+            cr.line_to(10.8, 15.2)
+            cr.line_to(16.4, 9.0)
+            cr.stroke()
+
+        cr.restore()
+        return False
+
+
 class _LaneCard(Gtk.Button):
     """Touch-friendly lane overview card with in-place state updates."""
 
@@ -828,6 +964,42 @@ class Panel(ScreenPanel):
                 child.set_single_line_mode(True)
         return btn
 
+    @staticmethod
+    def _build_action_button(
+        label: str, icon_kind: str, on_clicked
+    ) -> Tuple[Gtk.Button, Gtk.Box, _ActionIcon, Gtk.Label]:
+        """Create a large touch tile containing a centered vector icon and label."""
+        btn = Gtk.Button()
+        btn.set_can_focus(False)
+        btn.set_hexpand(True)
+        btn.set_vexpand(True)
+        btn.get_style_context().add_class("afc-action-btn")
+        btn.connect("clicked", on_clicked)
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        box.set_halign(Gtk.Align.CENTER)
+        box.set_valign(Gtk.Align.CENTER)
+
+        icon = _ActionIcon(kind=icon_kind, size=44)
+        lbl = Gtk.Label(label=label)
+        lbl.set_xalign(0.5)
+        lbl.set_ellipsize(Pango.EllipsizeMode.END)
+        if hasattr(lbl, "set_single_line_mode"):
+            lbl.set_single_line_mode(True)
+        lbl.get_style_context().add_class("afc-action-label")
+
+        box.pack_start(icon, False, False, 0)
+        box.pack_start(lbl, False, False, 0)
+        btn.add(box)
+        return btn, box, icon, lbl
+
+    @staticmethod
+    def _set_action_button(
+        icon: _ActionIcon, label: Gtk.Label, kind: str, text: str, accent_hex: str
+    ) -> None:
+        icon.set_kind(kind, accent_hex)
+        label.set_text(text)
+
     # ------------------------------------------------------------------
     # UI Construction
     # ------------------------------------------------------------------
@@ -981,22 +1153,22 @@ class Panel(ScreenPanel):
         self._action_box.set_hexpand(True)
         self._action_box.set_vexpand(True)
 
-        self._primary_action_btn = Gtk.Button(label="Load to Toolhead")
-        self._primary_action_btn.set_can_focus(False)
-        self._primary_action_btn.set_hexpand(True)
-        self._primary_action_btn.set_vexpand(True)
-        self._primary_action_btn.get_style_context().add_class("afc-action-btn")
+        (
+            self._primary_action_btn,
+            self._primary_action_box,
+            self._primary_action_icon,
+            self._primary_action_label,
+        ) = self._build_action_button("Load to Toolhead", "load", self._on_primary_lane_action)
         self._primary_action_btn.get_style_context().add_class("afc-btn-primary")
-        self._primary_action_btn.connect("clicked", self._on_primary_lane_action)
         self._action_box.pack_start(self._primary_action_btn, True, True, 0)
 
-        self._secondary_action_btn = Gtk.Button(label="Eject Spool")
-        self._secondary_action_btn.set_can_focus(False)
-        self._secondary_action_btn.set_hexpand(True)
-        self._secondary_action_btn.set_vexpand(True)
-        self._secondary_action_btn.get_style_context().add_class("afc-action-btn")
+        (
+            self._secondary_action_btn,
+            self._secondary_action_box,
+            self._secondary_action_icon,
+            self._secondary_action_label,
+        ) = self._build_action_button("Eject Spool", "eject", self._on_secondary_lane_action)
         self._secondary_action_btn.get_style_context().add_class("afc-btn-secondary")
-        self._secondary_action_btn.connect("clicked", self._on_secondary_lane_action)
         self._action_box.pack_start(self._secondary_action_btn, True, True, 0)
 
         page.pack_start(self._action_box, True, True, 0)
@@ -1832,6 +2004,21 @@ class Panel(ScreenPanel):
         if self._new_spool_footer.get_orientation() != target_orient:
             self._new_spool_footer.set_orientation(target_orient)
 
+        _w, vh = self._effective_viewport_size()
+        compact_inline = layout.stack_detail_actions and layout.tier in ("ultra_compact", "compact") and vh < 420
+        inner_orient = Gtk.Orientation.HORIZONTAL if compact_inline else Gtk.Orientation.VERTICAL
+        icon_px = 26 if compact_inline else (
+            36 if layout.tier in ("ultra_compact", "compact") else (52 if layout.tier in ("large", "xlarge") else 44)
+        )
+        for box, icon in (
+            (self._primary_action_box, self._primary_action_icon),
+            (self._secondary_action_box, self._secondary_action_icon),
+        ):
+            if box.get_orientation() != inner_orient:
+                box.set_orientation(inner_orient)
+            box.set_spacing(8 if compact_inline else 6)
+            icon.set_icon_size(icon_px)
+
     def _effective_viewport_size(self) -> Tuple[int, int]:
         if self._alloc_width >= 160 and self._alloc_height >= 160:
             return self._alloc_width, self._alloc_height
@@ -2093,54 +2280,100 @@ class Panel(ScreenPanel):
         locked = self._state.is_printing
 
         if lane.is_active:
-            self._primary_action_btn.set_label("Unload Toolhead")
+            self._set_action_button(
+                self._primary_action_icon,
+                self._primary_action_label,
+                "unload",
+                "Unload Toolhead",
+                "#FB8C00",
+            )
             p_ctx.add_class("afc-btn-warn")
             p_ctx.add_class("color2")
             self._primary_action_btn.set_sensitive(not locked)
 
             if lane.status == STATUS_ERROR or self._state.error_state:
-                self._secondary_action_btn.set_label("Reset AFC")
+                self._set_action_button(
+                    self._secondary_action_icon,
+                    self._secondary_action_label,
+                    "reset",
+                    "Reset AFC",
+                    "#FFFFFF",
+                )
                 s_ctx.add_class("afc-btn-danger")
                 s_ctx.add_class("color4")
             else:
-                self._secondary_action_btn.set_label(
-                    "Tap Again to Eject" if self._eject_armed else "Eject Spool"
+                self._set_action_button(
+                    self._secondary_action_icon,
+                    self._secondary_action_label,
+                    "eject",
+                    "Tap Again to Eject" if self._eject_armed else "Eject Spool",
+                    "#FFFFFF" if self._eject_armed else "#2196F3",
                 )
                 s_ctx.add_class("afc-btn-danger" if self._eject_armed else "afc-btn-secondary")
                 s_ctx.add_class("color4" if self._eject_armed else "color1")
             self._secondary_action_btn.set_sensitive(not locked)
         elif lane.status == STATUS_ERROR or self._state.error_state:
-            self._primary_action_btn.set_label("Reset AFC")
+            self._set_action_button(
+                self._primary_action_icon,
+                self._primary_action_label,
+                "reset",
+                "Reset AFC",
+                "#FFFFFF",
+            )
             p_ctx.add_class("afc-btn-danger")
             p_ctx.add_class("color4")
             self._primary_action_btn.set_sensitive(not locked)
 
-            self._secondary_action_btn.set_label(
-                "Tap Again to Eject" if self._eject_armed else "Eject Spool"
+            self._set_action_button(
+                self._secondary_action_icon,
+                self._secondary_action_label,
+                "eject",
+                "Tap Again to Eject" if self._eject_armed else "Eject Spool",
+                "#FFFFFF" if self._eject_armed else "#2196F3",
             )
             s_ctx.add_class("afc-btn-danger" if self._eject_armed else "afc-btn-secondary")
             s_ctx.add_class("color4" if self._eject_armed else "color1")
             self._secondary_action_btn.set_sensitive(not locked)
         elif lane.status == STATUS_EMPTY:
-            self._primary_action_btn.set_label("Run Prep")
+            self._set_action_button(
+                self._primary_action_icon,
+                self._primary_action_label,
+                "prep",
+                "Run Prep",
+                "#4CAF50",
+            )
             p_ctx.add_class("afc-btn-primary")
             p_ctx.add_class("color3")
             self._primary_action_btn.set_sensitive(not locked)
 
-            self._secondary_action_btn.set_label("Force Load")
+            self._set_action_button(
+                self._secondary_action_icon,
+                self._secondary_action_label,
+                "load",
+                "Force Load",
+                "#2196F3",
+            )
             s_ctx.add_class("afc-btn-secondary")
             s_ctx.add_class("color1")
             self._secondary_action_btn.set_sensitive(not locked)
         else:
-            self._primary_action_btn.set_label(
-                "Loading..." if lane.status == STATUS_BUSY else "Load to Toolhead"
+            self._set_action_button(
+                self._primary_action_icon,
+                self._primary_action_label,
+                "load",
+                "Loading..." if lane.status == STATUS_BUSY else "Load to Toolhead",
+                "#4CAF50",
             )
             p_ctx.add_class("afc-btn-primary")
             p_ctx.add_class("color3")
             self._primary_action_btn.set_sensitive(not locked and lane.status != STATUS_BUSY)
 
-            self._secondary_action_btn.set_label(
-                "Tap Again to Eject" if self._eject_armed else "Eject Spool"
+            self._set_action_button(
+                self._secondary_action_icon,
+                self._secondary_action_label,
+                "eject",
+                "Tap Again to Eject" if self._eject_armed else "Eject Spool",
+                "#FFFFFF" if self._eject_armed else "#2196F3",
             )
             s_ctx.add_class("afc-btn-danger" if self._eject_armed else "afc-btn-secondary")
             s_ctx.add_class("color4" if self._eject_armed else "color1")
@@ -2888,6 +3121,42 @@ class Panel(ScreenPanel):
         lbl.set_hexpand(True)
         btn.add(lbl)
         return btn
+
+    @staticmethod
+    def _build_action_button(
+        label: str, icon_kind: str, on_clicked
+    ) -> Tuple[Gtk.Button, Gtk.Box, _ActionIcon, Gtk.Label]:
+        """Create a large touch tile containing a centered vector icon and label."""
+        btn = Gtk.Button()
+        btn.set_can_focus(False)
+        btn.set_hexpand(True)
+        btn.set_vexpand(True)
+        btn.get_style_context().add_class("afc-action-btn")
+        btn.connect("clicked", on_clicked)
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        box.set_halign(Gtk.Align.CENTER)
+        box.set_valign(Gtk.Align.CENTER)
+
+        icon = _ActionIcon(kind=icon_kind, size=44)
+        lbl = Gtk.Label(label=label)
+        lbl.set_xalign(0.5)
+        lbl.set_ellipsize(Pango.EllipsizeMode.END)
+        if hasattr(lbl, "set_single_line_mode"):
+            lbl.set_single_line_mode(True)
+        lbl.get_style_context().add_class("afc-action-label")
+
+        box.pack_start(icon, False, False, 0)
+        box.pack_start(lbl, False, False, 0)
+        btn.add(box)
+        return btn, box, icon, lbl
+
+    @staticmethod
+    def _set_action_button(
+        icon: _ActionIcon, label: Gtk.Label, kind: str, text: str, accent_hex: str
+    ) -> None:
+        icon.set_kind(kind, accent_hex)
+        label.set_text(text)
 
     def _render_new_spool_view(self, lane: LaneInfo) -> None:
         self._reload_csv_presets()

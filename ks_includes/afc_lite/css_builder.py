@@ -32,7 +32,7 @@ FONT_ROLES: Dict[str, Tuple[str, Tuple[int, int, int, int, int, int]]] = {
     "detail_title": (".afc-detail-title",                (16, 17, 18, 18, 20, 24)),
     "detail_sub":   (".afc-detail-subtitle",             (14, 14, 15, 15, 16, 19)),
     "notice":       (".afc-notice-banner",               (14, 14, 14, 14, 15, 17)),
-    "action":       ("button.afc-action-btn",            (16, 17, 20, 20, 22, 26)),
+    "action":       ("button.afc-action-btn, .afc-action-label", (16, 17, 20, 20, 22, 26)),
     "trigger":      ("button.afc-spool-trigger-btn, button.afc-edit-btn", (14, 15, 16, 16, 17, 19)),
     "spool_name":   (".afc-spool-name",                  (15, 15, 16, 16, 17, 20)),
     "spool_meta":   (".afc-spool-meta",                  (14, 14, 14, 14, 15, 17)),

@@ -553,10 +553,22 @@ class TestPanelWithGtkStub(unittest.TestCase):
         self.panel._quick_action_btn.click()
         self.assertEqual(self.sent_gcodes[-1], "TOOL_UNLOAD")
 
-        # Detail view must keep Unload Toolhead primary and Reset AFC secondary
+        # Detail view must keep Unload Toolhead primary and Reset AFC secondary with icons
         self.panel._on_lane_selected("lane2")
-        self.assertEqual(self.panel._primary_action_btn.get_text(), "Unload Toolhead")
-        self.assertEqual(self.panel._secondary_action_btn.get_text(), "Reset AFC")
+        self.assertEqual(self.panel._primary_action_label.get_text(), "Unload Toolhead")
+        self.assertEqual(self.panel._primary_action_icon.kind, "unload")
+        self.assertEqual(self.panel._secondary_action_label.get_text(), "Reset AFC")
+        self.assertEqual(self.panel._secondary_action_icon.kind, "reset")
+
+        # Verify Ready lane shows Load to Toolhead (load) and Eject Spool (eject) icons
+        self.panel._printer.data["AFC"]["error_state"] = False
+        self.panel._printer.data["AFC"]["message"] = ""
+        self.panel._sync_from_printer()
+        self.panel._on_lane_selected("lane1")
+        self.assertEqual(self.panel._primary_action_label.get_text(), "Load to Toolhead")
+        self.assertEqual(self.panel._primary_action_icon.kind, "load")
+        self.assertEqual(self.panel._secondary_action_label.get_text(), "Eject Spool")
+        self.assertEqual(self.panel._secondary_action_icon.kind, "eject")
 
     def test_live_poll_updates_spool_removal_immediately(self) -> None:
         # Simulate Moonraker printer.objects.query response removing lane1 spool
