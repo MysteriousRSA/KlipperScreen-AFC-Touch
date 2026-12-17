@@ -79,7 +79,7 @@ from ks_includes.afc_lite.presets import (  # noqa: E402
 )
 from ks_includes.afc_lite.settings import (  # noqa: E402
     VALID_ANIMATIONS,
-    VALID_TEXT_SCALES,
+    VALID_FONT_PTS,
     UiSettings,
     add_custom_brand,
     ensure_settings_file,
@@ -729,7 +729,7 @@ class Panel(ScreenPanel):
             getattr(self._screen, "width", 800),
             getattr(self._screen, "height", 480),
             4,
-            self._settings.text_scale,
+            self._settings.font_size,
         )
         self._current_page: int = self._settings.last_page
         self._selected_lane: Optional[str] = None
@@ -1417,8 +1417,8 @@ class Panel(ScreenPanel):
         top_bar.pack_start(title, True, True, 0)
         page.pack_start(top_bar, False, False, 0)
 
-        # Text Size Section
-        size_hdr = Gtk.Label(label="Text Size")
+        # Font Size Section
+        size_hdr = Gtk.Label(label="Font Size")
         size_hdr.set_xalign(0.0)
         size_hdr.get_style_context().add_class("afc-section-title")
         page.pack_start(size_hdr, False, False, 0)
@@ -1426,13 +1426,13 @@ class Panel(ScreenPanel):
         size_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         size_row.set_homogeneous(True)
         self._scale_btns: Dict[int, Gtk.Button] = {}
-        for scale in VALID_TEXT_SCALES:
-            btn = Gtk.Button(label=f"{scale}%")
+        for pt in VALID_FONT_PTS:
+            btn = Gtk.Button(label=f"{pt}pt")
             btn.set_can_focus(False)
             btn.get_style_context().add_class("afc-choice-btn")
-            btn.connect("clicked", lambda _w, s=scale: self._on_set_text_scale(s))
+            btn.connect("clicked", lambda _w, s=pt: self._on_set_text_scale(s))
             size_row.pack_start(btn, True, True, 0)
-            self._scale_btns[scale] = btn
+            self._scale_btns[pt] = btn
         page.pack_start(size_row, False, False, 0)
 
         # High Contrast Section
@@ -1703,7 +1703,7 @@ class Panel(ScreenPanel):
         self._render()
 
     def _apply_dynamic_css(self, layout: LayoutSpec) -> None:
-        key = (layout.tier, layout.text_scale)
+        key = (layout.tier, layout.font_size)
         if key == self._dynamic_css_key:
             return
         screen = Gdk.Screen.get_default()
@@ -1718,7 +1718,7 @@ class Panel(ScreenPanel):
                 Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1,
             )
 
-        css_text = build_css(layout.tier, layout.text_scale)
+        css_text = build_css(layout.tier, layout.font_size)
         try:
             self._dynamic_css_provider.load_from_data(css_text.encode("utf-8"))
             self._dynamic_css_key = key
@@ -1791,7 +1791,7 @@ class Panel(ScreenPanel):
             return
         self._alloc_width = w
         self._alloc_height = h
-        new_layout = compute_layout(w, h, len(self._state.lanes), self._settings.text_scale)
+        new_layout = compute_layout(w, h, len(self._state.lanes), self._settings.font_size)
         if new_layout != self._layout and not self._relayout_pending:
             self._relayout_pending = True
             GLib.idle_add(self._relayout_after_allocate)
@@ -1821,7 +1821,7 @@ class Panel(ScreenPanel):
         width, height = self._effective_viewport_size()
         lane_count = len(self._state.lanes)
         self._layout = compute_layout(
-            width, height, lane_count, self._settings.text_scale
+            width, height, lane_count, self._settings.font_size
         )
         self._apply_layout_metrics(self._layout)
 
@@ -1947,7 +1947,7 @@ class Panel(ScreenPanel):
             lane_names,
             self._layout.columns,
             self._layout.tier,
-            self._layout.text_scale,
+            self._layout.font_size,
             self._layout.vertical_cards,
         )
 
@@ -2367,10 +2367,10 @@ class Panel(ScreenPanel):
         self._render()
         self._stack.set_visible_child_name("overview")
 
-    def _on_set_text_scale(self, scale: int) -> None:
-        if scale not in VALID_TEXT_SCALES:
+    def _on_set_text_scale(self, font_pt: int) -> None:
+        if font_pt not in VALID_FONT_PTS:
             return
-        self._settings = replace(self._settings, text_scale=scale)
+        self._settings = replace(self._settings, font_size=font_pt)
         save_settings(self._settings)
         self._render()
 
@@ -2412,9 +2412,9 @@ class Panel(ScreenPanel):
         self._render()
 
     def _render_settings_view(self) -> None:
-        for scale, btn in self._scale_btns.items():
+        for pt, btn in self._scale_btns.items():
             ctx = btn.get_style_context()
-            if scale == self._settings.text_scale:
+            if pt == self._settings.font_size:
                 ctx.add_class("afc-choice-current")
                 ctx.add_class("active")
             else:
@@ -2521,8 +2521,8 @@ class Panel(ScreenPanel):
                 btn.get_style_context().add_class("afc-choice-current")
                 btn.get_style_context().add_class("active")
 
-            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-            swatch = _SpoolSwatch(size=20)
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            swatch = _SpoolSwatch(size=self._layout.color_swatch_size)
             swatch.set_swatch(chex, dimmed=False, active=False)
             row.pack_start(swatch, False, False, 0)
 
@@ -2728,8 +2728,8 @@ class Panel(ScreenPanel):
             if chex.upper() == self._new_color_hex.upper():
                 btn.get_style_context().add_class("afc-choice-current")
                 btn.get_style_context().add_class("active")
-            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-            swatch = _SpoolSwatch(size=20)
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            swatch = _SpoolSwatch(size=self._layout.color_swatch_size)
             swatch.set_swatch(chex, dimmed=False, active=False)
             row.pack_start(swatch, False, False, 0)
             lbl = Gtk.Label(label=cname)

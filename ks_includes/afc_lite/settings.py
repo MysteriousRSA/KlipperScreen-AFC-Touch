@@ -1,4 +1,4 @@
-"""Persistent UI settings (text size, contrast, remembered view state).
+"""Persistent UI settings (font size in pt, contrast, remembered view state).
 
 Stored by default in `<klipper_config>/AFC_Touch/settings.cfg` so users can
 back up and edit their settings alongside `brands.csv` and `materials.csv` in
@@ -19,7 +19,10 @@ from typing import Any, Dict, Optional, Tuple
 
 from ks_includes.afc_lite.config_csv import default_afc_touch_config_dir
 
-VALID_TEXT_SCALES = (100, 125, 150)
+VALID_FONT_PTS = (12, 14, 16, 18)
+DEFAULT_FONT_PT = 12
+_LEGACY_SCALE_TO_PT = {100: 12, 125: 14, 150: 18}
+
 VALID_ANIMATIONS = ("off", "auto", "on")
 MAX_RECENT_SPOOLS = 6
 MAX_RECENT_BRANDS = 12
@@ -29,9 +32,35 @@ MAX_RECENT_MATERIALS = 12
 CFG_SECTION = "afc_touch"
 
 
+def normalize_font_pt(raw: Any) -> int:
+    """Coerce a `font_size` (pt) or legacy `text_scale` (%) into `VALID_FONT_PTS`."""
+    if isinstance(raw, bool) or raw is None:
+        return DEFAULT_FONT_PT
+    if isinstance(raw, str):
+        cleaned = raw.strip().lower().rstrip("pt").strip()
+        try:
+            val = int(round(float(cleaned)))
+        except ValueError:
+            return DEFAULT_FONT_PT
+    elif isinstance(raw, (int, float)):
+        val = int(round(raw))
+    else:
+        return DEFAULT_FONT_PT
+
+    if val in _LEGACY_SCALE_TO_PT:
+        return _LEGACY_SCALE_TO_PT[val]
+    if val in VALID_FONT_PTS:
+        return val
+    # Snap legacy arbitrary percentages (>= 80) proportionally, or nearest pt.
+    if val >= 80:
+        approx_pt = round(DEFAULT_FONT_PT * (val / 100.0))
+        return min(VALID_FONT_PTS, key=lambda p: abs(p - approx_pt))
+    return min(VALID_FONT_PTS, key=lambda p: abs(p - val))
+
+
 @dataclass(frozen=True)
 class UiSettings:
-    text_scale: int = 100
+    font_size: int = DEFAULT_FONT_PT
     high_contrast: bool = False
     animations: str = "off"
     auto_prompt_insert: bool = True
@@ -59,9 +88,10 @@ def sanitize_settings(raw: Any) -> UiSettings:
     if not isinstance(raw, dict):
         return UiSettings()
 
-    scale = raw.get("text_scale")
-    if scale not in VALID_TEXT_SCALES:
-        scale = 100
+    raw_size = raw.get("font_size")
+    if raw_size is None:
+        raw_size = raw.get("text_scale")
+    font_size = normalize_font_pt(raw_size)
 
     page = raw.get("last_page")
     page = page if isinstance(page, int) and not isinstance(page, bool) and page >= 0 else 0
@@ -86,7 +116,7 @@ def sanitize_settings(raw: Any) -> UiSettings:
     )
 
     return UiSettings(
-        text_scale=scale,
+        font_size=font_size,
         high_contrast=raw.get("high_contrast") is True,
         animations=anim,
         auto_prompt_insert=raw.get("auto_prompt_insert") is not False,
@@ -153,8 +183,11 @@ def _parse_cfg_text(text: str) -> Dict[str, Any]:
             recent_spools.append(int(item))
         except ValueError:
             continue
+    raw_font = sec.get("font_size")
+    if raw_font is None:
+        raw_font = sec.get("text_scale", str(DEFAULT_FONT_PT))
     return {
-        "text_scale": _parse_int(sec.get("text_scale"), 100),
+        "font_size": raw_font,
         "high_contrast": _parse_bool(sec.get("high_contrast"), False),
         "animations": sec.get("animations", "off").strip().lower(),
         "auto_prompt_insert": _parse_bool(sec.get("auto_prompt_insert"), True),
@@ -176,12 +209,12 @@ def _format_cfg_text(settings: UiSettings) -> str:
         "# Stored in /config/AFC_Touch so it is included in Klipper config backups.",
         "# Tip: Delete this file (or any CSV in AFC_Touch) and reopen AFC Touch to restore defaults.",
         "# Options:",
-        "#   text_scale = 100 | 125 | 150",
+        "#   font_size = 12 | 14 | 16 | 18  (pt)",
         "#   high_contrast = true | false",
         "#   animations = off | auto | on",
         "#   auto_prompt_insert = true | false",
         f"[{CFG_SECTION}]",
-        f"text_scale = {settings.text_scale}",
+        f"font_size = {settings.font_size}",
         f"high_contrast = {'true' if settings.high_contrast else 'false'}",
         f"animations = {settings.animations}",
         f"auto_prompt_insert = {'true' if settings.auto_prompt_insert else 'false'}",
@@ -246,7 +279,7 @@ def save_settings(settings: UiSettings, path: Optional[str] = None) -> bool:
         with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
             if _is_json_path(target):
                 payload = {
-                    "text_scale": settings.text_scale,
+                    "font_size": settings.font_size,
                     "high_contrast": settings.high_contrast,
                     "animations": settings.animations,
                     "auto_prompt_insert": settings.auto_prompt_insert,

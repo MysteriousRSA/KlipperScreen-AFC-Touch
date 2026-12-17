@@ -742,10 +742,11 @@
   </div>
 
   <div class="control-group" id="scaleControls">
-    <span class="control-label">Text</span>
-    <button class="chip-btn active" data-scale="100">100%</button>
-    <button class="chip-btn" data-scale="125">125%</button>
-    <button class="chip-btn" data-scale="150">150%</button>
+    <span class="control-label">Font</span>
+    <button class="chip-btn active" data-scale="12">12pt</button>
+    <button class="chip-btn" data-scale="14">14pt</button>
+    <button class="chip-btn" data-scale="16">16pt</button>
+    <button class="chip-btn" data-scale="18">18pt</button>
   </div>
 
   <div class="control-group" id="hcControls">
@@ -903,14 +904,20 @@ const COLOR_PRESETS = [
 
 const STATUS_ICONS = { loaded: "✓", ready: "●", empty: "–", error: "⚠", busy: "…" };
 
-function buildDynamicCss(tier, textScale) {
+function fontScaleRatio(fontPt) {
+  const pt = fontPt || 12;
+  return pt >= 80 ? (pt / 100) : (pt / 12);
+}
+
+function buildDynamicCss(tier, fontPt) {
   const idx = Math.max(0, TIER_ORDER.indexOf(tier));
+  const ratio = fontScaleRatio(fontPt);
   const lines = [];
   for (const [sel, sizes] of Object.values(FONT_ROLES)) {
-    const px = Math.max(14, Math.round(sizes[idx] * textScale / 100));
+    const px = Math.max(14, Math.round(sizes[idx] * ratio));
     lines.push(`${sel} { font-size: ${px}px; }`);
   }
-  const extra = textScale >= 125 ? 4 : 0;
+  const extra = ratio >= 1.45 ? 6 : (ratio >= 1.15 ? 4 : 0);
   const compact = tier === "ultra_compact";
   const xlarge = tier === "xlarge";
   const btnH = (compact ? 40 : (xlarge ? 52 : 44)) + extra;
@@ -923,11 +930,20 @@ function buildDynamicCss(tier, textScale) {
   return lines.join("\n");
 }
 
-function computeLayout(width, height, laneCount, textScale = 100) {
+function normalizeFontPt(raw) {
+  const n = Math.round(Number(raw) || 12);
+  if (n >= 145) return 18;
+  if (n >= 120) return 14;
+  if (n >= 80) return 12;
+  return [12, 14, 16, 18].includes(n) ? n : 12;
+}
+
+function computeLayout(width, height, laneCount, fontSize = 12) {
   const w = Math.max(240, width);
   const h = Math.max(200, height);
   const count = Math.max(1, laneCount);
-  const scale = [100, 125, 150].includes(textScale) ? textScale : 100;
+  const pt = normalizeFontPt(fontSize);
+  const scaleFactor = pt / 12;
   const isPortrait = h > w + 20;
 
   let tier, cssClass, columns, lanesPerPage, swatchSize, cardSpacing, outerMargin,
@@ -981,12 +997,12 @@ function computeLayout(width, height, laneCount, textScale = 100) {
     showWeight = true; showUnitLabel = true; compactHeader = false; stackDetailActions = false;
   }
 
-  if (scale >= 125) {
+  if (pt >= 14) {
     if (tier === "standard") { columns = Math.min(columns, 2); lanesPerPage = 4; }
-    else if (tier === "portrait") { columns = (scale === 125 && w >= 420) ? 2 : 1; lanesPerPage = 4; }
-    else if ((tier === "large" || tier === "xlarge") && scale >= 150) { columns = Math.min(columns, 3); lanesPerPage = Math.min(lanesPerPage, 6); }
+    else if (tier === "portrait") { columns = (pt === 14 && w >= 420) ? 2 : 1; lanesPerPage = 4; }
+    else if ((tier === "large" || tier === "xlarge") && pt >= 17) { columns = Math.min(columns, 3); lanesPerPage = Math.min(lanesPerPage, 6); }
   }
-  if (scale >= 150) {
+  if (pt >= 18) {
     if ((tier === "ultra_compact" || tier === "compact") && count > 4) { columns = Math.min(columns, 2); lanesPerPage = 2; }
   }
   if (count <= 4) {
@@ -994,14 +1010,13 @@ function computeLayout(width, height, laneCount, textScale = 100) {
   }
 
   const effW = Math.max(200, w - (2 * outerMargin));
-  const scaleFactor = scale / 100;
   let spoolColumns = 1;
-  if (tier === "xlarge" && scale === 100 && effW >= 1120) spoolColumns = 3;
-  else if (!isPortrait && effW >= Math.floor(640 * (scale >= 150 ? 1.12 : 1))) spoolColumns = 2;
+  if (tier === "xlarge" && pt === 12 && effW >= 1120) spoolColumns = 3;
+  else if (!isPortrait && effW >= Math.floor(640 * (pt >= 18 ? 1.12 : 1))) spoolColumns = 2;
   else if (isPortrait && effW >= Math.floor(660 * scaleFactor)) spoolColumns = 2;
 
   const brandColumns = Math.max(2, Math.min(5, Math.floor(effW / (195 * scaleFactor))));
-  const colorColumns = Math.max(2, Math.min(5, Math.floor(effW / (195 * scaleFactor))));
+  const colorColumns = Math.max(2, Math.min(5, Math.floor(effW / (205 * scaleFactor))));
   const materialCap = w >= 1000 ? 6 : 4;
   const materialColumns = Math.max(2, Math.min(materialCap, Math.floor(effW / (145 * scaleFactor))));
   const weightColumns = Math.max(2, Math.min(4, Math.floor(effW / (110 * scaleFactor))));
@@ -1012,17 +1027,18 @@ function computeLayout(width, height, laneCount, textScale = 100) {
   const rows = Math.max(1, Math.ceil(visibleOnPage / columns));
 
   const verticalCards =
-    (rows === 1 && columns >= 2 && h >= 420 && scale === 100 && !isPortrait) ||
-    (tier === "portrait" && columns === 2 && h >= 620 && rows <= 2 && scale <= 125);
+    (rows === 1 && columns >= 2 && h >= 420 && pt === 12 && !isPortrait) ||
+    (tier === "portrait" && columns === 2 && h >= 620 && rows <= 2 && pt <= 14);
   if (verticalCards) {
     swatchSize = tier === "xlarge" ? 152 : (tier === "large" ? 136 : (tier === "portrait" ? 120 : 116));
   }
+  const colorSwatchSize = tier === "ultra_compact" ? 28 : ((tier === "large" || tier === "xlarge") ? 40 : 34);
 
   return {
     tier, cssClass, columns, rows, lanesPerPage, totalPages,
     swatchSize, cardSpacing, outerMargin, showWeight, showUnitLabel,
-    compactHeader, stackDetailActions, textScale: scale, spoolColumns, editColumns,
-    brandColumns, materialColumns, colorColumns, weightColumns, verticalCards
+    compactHeader, stackDetailActions, textScale: pt, spoolColumns, editColumns,
+    brandColumns, materialColumns, colorColumns, weightColumns, verticalCards, colorSwatchSize
   };
 }
 
@@ -1241,7 +1257,7 @@ const sim = {
   theme: "material-dark",
   width: 480,
   height: 272,
-  textScale: 100,
+  textScale: 12,
   highContrast: false,
   animations: true,
   laneCount: 4,
@@ -1501,7 +1517,7 @@ function render() {
 
   document.getElementById("metaCaption").innerHTML =
     `<span>Screen: <strong>${sim.width}×${sim.height}px</strong></span>` +
-    `<span>Text: <strong>${sim.textScale}%</strong></span>` +
+    `<span>Font: <strong>${sim.textScale}pt</strong></span>` +
     `<span>Contrast: <strong>${sim.highContrast ? "High" : sim.theme}</strong></span>` +
     `<span>Card: <strong>~${approxCardW}×${approxCardH}px</strong></span>`;
 
@@ -1520,10 +1536,10 @@ function render() {
           <button class="afc-quick-btn" id="settingsBackBtn">← Back</button>
           <div class="afc-header-text" style="flex:1 1 auto;">Display Settings</div>
         </div>
-        <div class="afc-section-title">Text Size</div>
+        <div class="afc-section-title">Font Size</div>
         <div class="afc-choice-row">
-          ${[100, 125, 150].map(s => `
-            <button class="afc-choice-btn ${sim.textScale === s ? "afc-choice-current" : ""}" data-set-scale="${s}">${s}%</button>
+          ${[12, 14, 16, 18].map(s => `
+            <button class="afc-choice-btn ${sim.textScale === s ? "afc-choice-current" : ""}" data-set-scale="${s}">${s}pt</button>
           `).join("")}
         </div>
         <div class="afc-section-title">High Contrast Mode</div>
@@ -1585,7 +1601,7 @@ function render() {
             <div class="afc-choice-grid" style="grid-template-columns:repeat(${colCols}, minmax(0, 1fr));">
               ${COLOR_PRESETS.map(([name, hex]) => `
                 <button class="afc-choice-btn afc-color-btn ${lane.color.toUpperCase() === hex ? "afc-choice-current" : ""}" data-pick-color="${hex}" data-color-name="${name}">
-                  <span class="afc-spool-swatch">${spoolSvg(20, hex)}</span>
+                  <span class="afc-spool-swatch">${spoolSvg(layout.colorSwatchSize, hex)}</span>
                   <span class="afc-swatch-name">${name}</span>
                 </button>
               `).join("")}
@@ -1799,7 +1815,7 @@ function render() {
             <div class="afc-choice-grid" style="grid-template-columns:repeat(${colCols}, minmax(0, 1fr));">
               ${COLOR_PRESETS.map(([name, hex]) => `
                 <button class="afc-choice-btn afc-color-btn ${sim.newColorHex.toUpperCase() === hex ? "afc-choice-current" : ""}" data-new-color="${hex}" data-new-cname="${name}">
-                  <span class="afc-spool-swatch">${spoolSvg(20, hex)}</span>
+                  <span class="afc-spool-swatch">${spoolSvg(layout.colorSwatchSize, hex)}</span>
                   <span class="afc-swatch-name">${name}</span>
                 </button>
               `).join("")}
@@ -2398,7 +2414,8 @@ logGcode("# Ready", "Accessible KlipperScreen theme simulator initialized");
     document.querySelectorAll("#resControls .chip-btn").forEach(b =>
       b.classList.toggle("active", b.dataset.w === String(sim.width) && b.dataset.h === String(sim.height)));
   }
-  if (q.get("scale")) { sim.textScale = parseInt(q.get("scale"), 10) || 100; }
+  if (q.get("pt")) { sim.textScale = normalizeFontPt(q.get("pt")); }
+  else if (q.get("scale")) { sim.textScale = normalizeFontPt(q.get("scale")); }
   if (q.get("hc") === "1") { sim.highContrast = true; }
   if (q.get("anim") === "0") { sim.animations = false; }
   if (q.get("lanes")) { sim.laneCount = parseInt(q.get("lanes"), 10); setActive("laneCountControls", "lanes", sim.laneCount); }

@@ -16,7 +16,7 @@ Built specifically for **small touchscreens** (4.3"–5", from `480×272` and `4
 |---|---|
 | ![Lane detail](docs/screenshots/lane-detail-480x400.png) | ![Spoolman](docs/screenshots/spoolman-480x272.png) |
 
-| Edit color & material (480×400) | High contrast + 125% text (480×272) |
+| Edit color & material (480×400) | High contrast + 14pt font (480×272) |
 |---|---|
 | ![Edit](docs/screenshots/edit-480x400.png) | ![High contrast](docs/screenshots/high-contrast-480x272.png) |
 
@@ -38,7 +38,7 @@ Built specifically for **small touchscreens** (4.3"–5", from `480×272` and `4
 
 - **AMS-Style Spool Bays & Feed Graphics**: Vertical AMS bay cards on standard/portrait displays (and compact AMS cards on 480×272) render standing 3D-shaded filament spools with side flanges, AMS rollers, a PTFE feeder collar + LED dot, filament thickness scaled to remaining spool weight, dashed empty bays, and animated filament feed pulses + winding motion while loading/unloading (controlled by **Slide Animations** in `⚙` Settings).
 - **Focused Single-Lane Controls**: Tap any lane to open a dedicated screen showing material, **extruder / bed temperatures** (`210/60°`), weight, color name, runout backup, and oversized **Load to Toolhead** / **Unload Toolhead** / **Eject Spool** buttons.
-- **Built for Low Vision & Small Screens**: Minimum `14px` text everywhere, **100% / 125% / 150%** text scaling, **High Contrast** mode, **Slide Animations** toggle (`Off` / `Auto` / `On`) via `⚙` in the header, shape + icon status badges (`✓ LOADED`, `● READY`, `→ NEXT`, `– EMPTY`, `⚠ ERROR`, `… BUSY`), and plain-language color names (`White`, `Red`, etc.) so information never relies on color alone.
+- **Built for Low Vision & Small Screens**: Minimum `14px` text everywhere, **12pt / 14pt / 16pt / 18pt** font sizes, **High Contrast** mode, **Slide Animations** toggle (`Off` / `Auto` / `On`) via `⚙` in the header, shape + icon status badges (`✓ LOADED`, `● READY`, `→ NEXT`, `– EMPTY`, `⚠ ERROR`, `… BUSY`), and plain-language color names (`White`, `Red`, etc.) so information never relies on color alone.
 - **New Spool Creator & Auto-Prompt on Insert**: Inserting filament into an empty lane automatically opens the spool picker so you can assign an existing Spoolman spool or create a **New Spool** (Brand with **More...** & **+ Add Brand**, Material with **More...** for CF/GF/engineering filaments, Color, Weight, and editable default **Extruder / Bed** temperatures) and optionally sync it to Spoolman.
 - **Edit Without Spoolman**: Tap **Edit Color / Material** on any lane to change material (with **More...** filled/engineering options), color, **Runout Backup (Infinite Spool)**, or **Extruder / Bed temperatures** (`− 5°` / `+ 5°` touch steppers) without needing Spoolman or a keyboard.
 - **Built-in Spoolman Picker**: Assign or clear Spoolman spools directly from any lane using **1-tap material filters** (`All`, `Recent`, `PLA`, `PETG`, `ABS`, `ASA`, `TPU`, etc.) with matching materials sorted first.
@@ -121,7 +121,7 @@ AFC Touch stores its editable presets and user settings in `~/printer_data/confi
 | `brands.csv` | `brand` | Filament brand list (also updated when you use **+ Add Brand** on the touchscreen) |
 | `materials.csv` | `material,extruder_temp,bed_temp` | Filament materials and their default extruder / bed temperatures (`°C`) |
 | `colors.csv` | `name,hex` | Named color swatches (e.g., `Matte Charcoal,#2E2E2E`) |
-| `settings.cfg` | `[afc_touch]` INI | User display preferences and recently used lists |
+| `settings.cfg` | `[afc_touch]` INI | User display preferences (font size in `pt`, contrast, animations) and recent lists |
 
 Changes made in Fluidd/Mainsail take effect automatically the next time you open the AFC Touch panel (no KlipperScreen restart required). Lines starting with `#` are ignored in all CSV files.
 
@@ -157,7 +157,7 @@ All user preferences are stored under the `[afc_touch]` section:
 
 | Parameter | Accepted Values | Default | Description |
 |---|---|---|---|
-| `text_scale` | `100`, `125`, `150` | `100` | UI font and touch-target scale percentage |
+| `font_size` | `12`, `14`, `16`, `18` *(pt)* | `12` | Base UI font size in points (`pt`; legacy `text_scale` `%` auto-migrates) |
 | `high_contrast` | `true` / `false` *(or `1`/`0`, `yes`/`no`, `on`/`off`)* | `false` | Pure black/white high-contrast accessibility palette |
 | `animations` | `off`, `auto`, `on` | `off` | Page slide transitions (`auto` follows GTK desktop `gtk-enable-animations`) |
 | `auto_prompt_insert` | `true` / `false` | `true` | Auto-open Spoolman / New Spool picker when filament is inserted into an empty lane |
@@ -171,7 +171,7 @@ All user preferences are stored under the `[afc_touch]` section:
 Example `settings.cfg`:
 ```ini
 [afc_touch]
-text_scale = 125
+font_size = 14
 high_contrast = false
 animations = off
 auto_prompt_insert = true

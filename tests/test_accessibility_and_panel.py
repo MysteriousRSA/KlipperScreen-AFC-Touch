@@ -65,14 +65,14 @@ from ks_includes.afc_lite.spoolman_data import (
 class TestAccessibilityAndData(unittest.TestCase):
     def test_minimum_font_and_opacity_across_all_tiers(self) -> None:
         for tier in TIER_ORDER:
-            for scale in (100, 125, 150):
-                fonts = font_sizes_for(tier, scale)
+            for pt in (12, 14, 16, 18):
+                fonts = font_sizes_for(tier, pt)
                 for role, px in fonts.items():
-                    self.assertGreaterEqual(px, MIN_FONT_PX, f"{tier}/{scale}/{role}={px}")
-                touch = touch_min_for(tier, scale)
+                    self.assertGreaterEqual(px, MIN_FONT_PX, f"{tier}/{pt}pt/{role}={px}")
+                touch = touch_min_for(tier, pt)
                 for role, h in touch.items():
-                    self.assertGreaterEqual(h, 40, f"{tier}/{scale}/{role}={h}")
-                css = build_css(tier, scale)
+                    self.assertGreaterEqual(h, 40, f"{tier}/{pt}pt/{role}={h}")
+                css = build_css(tier, pt)
                 self.assertIn(".afc-lite-root", css)
 
         for sel, op in TEXT_OPACITY.items():
@@ -90,7 +90,7 @@ class TestAccessibilityAndData(unittest.TestCase):
             path = os.path.join(tmp, "settings.json")
             self.assertEqual(load_settings(path), UiSettings())
 
-            s = UiSettings(text_scale=125, high_contrast=True, last_page=1, spool_filter="PETG", recent_spools=(3, 1))
+            s = UiSettings(font_size=14, high_contrast=True, last_page=1, spool_filter="PETG", recent_spools=(3, 1))
             self.assertTrue(save_settings(s, path))
             self.assertEqual(load_settings(path), s)
 
@@ -218,16 +218,17 @@ class TestAccessibilityAndData(unittest.TestCase):
         self.assertIn("PAHT-CF", ordered_materials(s.recent_materials))
 
     def test_layout_scaling_reduces_density(self) -> None:
-        base = compute_layout(800, 480, 8, text_scale=100)
-        scaled = compute_layout(800, 480, 8, text_scale=125)
+        base = compute_layout(800, 480, 8, font_size=12)
+        scaled = compute_layout(800, 480, 8, font_size=14)
         self.assertEqual((base.columns, base.total_pages), (4, 1))
         self.assertEqual((scaled.columns, scaled.total_pages), (2, 2))
+        self.assertGreaterEqual(base.color_swatch_size, 34)
 
         for w, h in ((480, 272), (480, 400), (800, 480), (480, 800), (1024, 600)):
-            for scale in (100, 125, 150):
+            for pt in (12, 14, 16, 18):
                 for n in (1, 2, 3, 4):
-                    spec = compute_layout(w, h, n, text_scale=scale)
-                    self.assertEqual(spec.total_pages, 1, f"{w}x{h} scale={scale} n={n}")
+                    spec = compute_layout(w, h, n, font_size=pt)
+                    self.assertEqual(spec.total_pages, 1, f"{w}x{h} font={pt}pt n={n}")
 
     def test_spool_selection_recent_and_material_sort(self) -> None:
         spools = (
@@ -448,10 +449,10 @@ class TestPanelWithGtkStub(unittest.TestCase):
         self.assertIn("SET_RUNOUT LANE=lane1 RUNOUT=lane2", self.sent_gcodes)
 
         # Toggle accessibility settings and verify persistence
-        self.panel._on_set_text_scale(150)
+        self.panel._on_set_text_scale(18)
         self.panel._on_set_high_contrast(True)
         self.assertIn("afc-hc", self.panel._root.get_style_context().classes)
-        self.assertEqual(load_settings().text_scale, 150)
+        self.assertEqual(load_settings().font_size, 18)
 
         # Animations default to off (0ms) and respect on/auto/off
         self.assertEqual(self.panel._stack._transition_duration, 0)
@@ -799,7 +800,7 @@ class TestPanelWithGtkStub(unittest.TestCase):
             self.assertTrue(os.path.isfile(cfg_path))
 
             custom = UiSettings(
-                text_scale=150,
+                font_size=18,
                 high_contrast=True,
                 animations="on",
                 auto_prompt_insert=False,
@@ -818,10 +819,15 @@ class TestPanelWithGtkStub(unittest.TestCase):
                 handle.write("not a valid ini section")
             self.assertEqual(load_settings(), UiSettings())
 
+            # Legacy text_scale in settings.cfg migrates to nearest pt size
+            with open(cfg_path, "w", encoding="utf-8") as handle:
+                handle.write("[afc_touch]\ntext_scale = 125\n")
+            self.assertEqual(load_settings().font_size, 14)
+
             # Panel activate() reloads manual edits from settings.cfg
             self.assertTrue(save_settings(custom))
             self.panel.activate()
-            self.assertEqual(self.panel._settings.text_scale, 150)
+            self.assertEqual(self.panel._settings.font_size, 18)
             self.assertTrue(self.panel._settings.high_contrast)
             self.assertEqual(self.panel._stack._transition_duration, 160)
         finally:

@@ -187,7 +187,7 @@ class TestLayoutMath(unittest.TestCase):
         self.assertEqual((spec4.columns, spec4.rows), (4, 1))
         self.assertTrue(spec4.vertical_cards)
 
-        spec4_scaled = compute_layout(800, 480, 4, text_scale=125)
+        spec4_scaled = compute_layout(800, 480, 4, font_size=14)
         self.assertEqual((spec4_scaled.columns, spec4_scaled.rows), (2, 2))
         self.assertFalse(spec4_scaled.vertical_cards)
 

@@ -65,8 +65,19 @@ TEXT_OPACITY: Dict[str, float] = {
 _PREFIX = ".afc-lite-root "
 
 
-def scaled_font_px(base: int, text_scale: int) -> int:
-    return max(MIN_FONT_PX, int(round(base * text_scale / 100.0)))
+DEFAULT_FONT_PT = 12
+
+
+def _font_scale_ratio(font_pt: int) -> float:
+    pt = int(font_pt or DEFAULT_FONT_PT)
+    # Accept legacy percentage values (>= 80) if passed directly in callers/tests.
+    if pt >= 80:
+        return pt / 100.0
+    return pt / float(DEFAULT_FONT_PT)
+
+
+def scaled_font_px(base: int, font_pt: int) -> int:
+    return max(MIN_FONT_PX, int(round(base * _font_scale_ratio(font_pt))))
 
 
 def tier_index(tier: str) -> int:
@@ -80,29 +91,30 @@ def _prefixed(selectors: str) -> str:
     return ", ".join(_PREFIX + part.strip() for part in selectors.split(","))
 
 
-def font_sizes_for(tier: str, text_scale: int) -> Dict[str, int]:
+def font_sizes_for(tier: str, font_pt: int) -> Dict[str, int]:
     idx = tier_index(tier)
-    return {role: scaled_font_px(sizes[idx], text_scale) for role, (_sel, sizes) in FONT_ROLES.items()}
+    return {role: scaled_font_px(sizes[idx], font_pt) for role, (_sel, sizes) in FONT_ROLES.items()}
 
 
-def touch_min_for(tier: str, text_scale: int) -> Dict[str, int]:
+def touch_min_for(tier: str, font_pt: int) -> Dict[str, int]:
     idx = 0 if tier == "ultra_compact" else (2 if tier == "xlarge" else 1)
-    extra = 4 if text_scale >= 125 else 0
+    ratio = _font_scale_ratio(font_pt)
+    extra = 6 if ratio >= 1.45 else (4 if ratio >= 1.15 else 0)
     return {
         role: vals[idx] + extra
         for role, vals in TOUCH_MIN.items()
     }
 
 
-def build_css(tier: str, text_scale: int = 100) -> str:
-    """Return GTK3 CSS for the given tier and text scale."""
+def build_css(tier: str, font_pt: int = DEFAULT_FONT_PT) -> str:
+    """Return GTK3 CSS for the given tier and base font size in pt."""
     rules: List[str] = []
     idx = tier_index(tier)
 
     for role, (selectors, sizes) in FONT_ROLES.items():
-        rules.append(f"{_prefixed(selectors)} {{ font-size: {scaled_font_px(sizes[idx], text_scale)}px; }}")
+        rules.append(f"{_prefixed(selectors)} {{ font-size: {scaled_font_px(sizes[idx], font_pt)}px; }}")
 
-    touch = touch_min_for(tier, text_scale)
+    touch = touch_min_for(tier, font_pt)
     rules.append(
         f"{_PREFIX}button.afc-quick-btn, {_PREFIX}button.afc-pager-btn, "
         f"{_PREFIX}button.afc-filter-chip, {_PREFIX}button.afc-back-btn, "
