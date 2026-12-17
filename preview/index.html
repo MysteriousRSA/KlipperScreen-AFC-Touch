@@ -2311,6 +2311,7 @@ function render() {
         </div>
         ${pagerHtml}
         <button class="afc-quick-btn ${qCls}" id="quickActionBtn" ${qDis ? "disabled" : ""}>${qLabel}</button>
+        <button class="afc-pager-btn" id="refreshOverviewBtn" title="Refresh Moonraker &amp; Loaded Spools">↻</button>
         <button class="afc-pager-btn" id="openSettingsBtn" title="Display Settings">⚙</button>
       </div>
       <div class="afc-grid" style="grid-template-columns:repeat(${layout.columns}, minmax(0, 1fr)); grid-template-rows:repeat(${layout.rows}, minmax(0, 1fr)); gap:${layout.cardSpacing}px;">
@@ -2322,6 +2323,22 @@ function render() {
     document.getElementById("prevPageBtn").onclick = () => { if (sim.currentPage > 0) { sim.currentPage--; render(); } };
     document.getElementById("nextPageBtn").onclick = () => { if (sim.currentPage < layout.totalPages - 1) { sim.currentPage++; render(); } };
   }
+
+  document.getElementById("refreshOverviewBtn").onclick = () => {
+    clearHeaderArm();
+    logGcode("WS printer.objects.query", "Refresh Moonraker connection & AFC state");
+    const loadedSpools = sim.lanes.filter(l => l.status !== "empty" && l.spoolId);
+    if (!sim.isPrinting) {
+      loadedSpools.forEach(l => logGcode(`SET_SPOOL_ID LANE=${l.name} SPOOL_ID=${l.spoolId}`, "Resync loaded spool"));
+    }
+    logGcode("POST /server/spoolman/proxy", "GET /v1/spool?allow_archived=false");
+    const banner = loadedSpools.length
+      ? `Resynced ${loadedSpools.length} loaded spool${loadedSpools.length === 1 ? "" : "s"}`
+      : "Refreshing Moonraker...";
+    const hdrEl = root.querySelector(".afc-header-text");
+    if (hdrEl) hdrEl.textContent = banner;
+    setTimeout(() => render(), 1400);
+  };
 
   document.getElementById("openSettingsBtn").onclick = () => {
     clearHeaderArm();

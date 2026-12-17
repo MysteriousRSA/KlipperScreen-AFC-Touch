@@ -728,9 +728,14 @@ class Panel(ScreenPanel):
         self._header_armed: bool = False
         self._header_arm_timer_id: Optional[int] = None
         self._feedback_timer_id: Optional[int] = None
+        self._refresh_timer_id: Optional[int] = None
+        self._refresh_follow_timer_id: Optional[int] = None
         self._poll_timer_id: Optional[int] = None
         self._afc_objects: List[str] = []
         self._afc_live_data: Dict[str, Any] = {}
+        self._force_sync_once: bool = False
+        self._pending_fallback_sync: bool = False
+        self._refresh_banner: str = ""
 
         self._grid_signature: Optional[tuple] = None
         self._cards: Dict[str, _LaneCard] = {}
@@ -878,6 +883,13 @@ class Panel(ScreenPanel):
         self._settings_btn.get_style_context().add_class("afc-pager-btn")
         self._settings_btn.connect("clicked", self._on_open_settings)
         header.pack_end(self._settings_btn, False, False, 0)
+
+        self._refresh_btn = Gtk.Button(label="↻")
+        self._refresh_btn.set_can_focus(False)
+        self._refresh_btn.set_valign(Gtk.Align.CENTER)
+        self._refresh_btn.get_style_context().add_class("afc-pager-btn")
+        self._refresh_btn.connect("clicked", self._on_refresh_all)
+        header.pack_end(self._refresh_btn, False, False, 0)
 
         self._quick_action_btn = Gtk.Button(label="Unload")
         self._quick_action_btn.set_can_focus(False)
@@ -1551,7 +1563,7 @@ class Panel(ScreenPanel):
         retry_btn = Gtk.Button(label="Refresh")
         retry_btn.set_can_focus(False)
         retry_btn.get_style_context().add_class("afc-quick-btn")
-        retry_btn.connect("clicked", lambda _w: self._sync_from_printer())
+        retry_btn.connect("clicked", self._on_refresh_all)
         page.pack_start(retry_btn, False, False, 4)
 
         return page
@@ -1580,6 +1592,7 @@ class Panel(ScreenPanel):
         self._discover_and_poll_afc()
         self._start_poll_timer()
         self._sync_from_printer()
+        self._resync_incomplete_spool_lanes()
 
     def deactivate(self) -> None:
         self._stop_poll_timer()
@@ -1587,11 +1600,20 @@ class Panel(ScreenPanel):
         self._reset_eject_arm()
         self._reset_header_arm()
         self._clear_feedback_timer()
+        self._clear_refresh_timers()
+        self._pending_fallback_sync = False
+        self._refresh_banner = ""
         self._selected_lane = None
         if self._stack.get_visible_child_name() != "overview":
             self._stack.set_visible_child_name("overview")
 
     def process_update(self, action: str, data: dict) -> None:
+        if action == "notify_spoolman_status_changed" and isinstance(data, dict):
+            if data.get("spoolman_connected"):
+                if self._is_spoolman_enabled():
+                    self._fetch_spoolman_spools(force=True)
+                    self._resync_incomplete_spool_lanes()
+            return
         if action != "notify_status_update" or not isinstance(data, dict):
             return
         if not any(
@@ -1684,7 +1706,8 @@ class Panel(ScreenPanel):
         if not isinstance(status, dict) or not status:
             return
         prev_cold = self._state.is_nozzle_cold
-        changed = False
+        changed = self._force_sync_once
+        self._force_sync_once = False
         for key, val in status.items():
             if key == "extruder":
                 self._afc_live_data[key] = val
@@ -1966,6 +1989,9 @@ class Panel(ScreenPanel):
             self._quick_action_btn.set_label("Prep")
             self._quick_action_btn.set_sensitive(not self._state.is_printing)
 
+        if self._refresh_banner:
+            self._header_label.set_text(self._refresh_banner)
+
         if self._layout.total_pages > 1:
             self._page_label.set_text(
                 f"{self._current_page + 1}/{self._layout.total_pages}"
@@ -2224,6 +2250,129 @@ class Panel(ScreenPanel):
         if self._feedback_timer_id is not None:
             GLib.source_remove(self._feedback_timer_id)
             self._feedback_timer_id = None
+
+    def _clear_refresh_timers(self) -> None:
+        if self._refresh_timer_id is not None:
+            GLib.source_remove(self._refresh_timer_id)
+            self._refresh_timer_id = None
+        if self._refresh_follow_timer_id is not None:
+            GLib.source_remove(self._refresh_follow_timer_id)
+            self._refresh_follow_timer_id = None
+
+    def _clear_refresh_banner(self) -> bool:
+        self._refresh_timer_id = None
+        self._refresh_banner = ""
+        if self._state.available:
+            self._render_header()
+        return False
+
+    def _on_refresh_follow_poll(self) -> bool:
+        self._refresh_follow_timer_id = None
+        self._force_sync_once = True
+        self._poll_afc_status()
+        if self._pending_fallback_sync:
+            self._pending_fallback_sync = False
+            self._apply_spoolman_fallback_for_incomplete_lanes()
+        return False
+
+    def _reconnect_ws_if_needed(self) -> None:
+        ws = getattr(self._screen, "_ws", None)
+        if ws is None:
+            return
+        is_closed = (getattr(ws, "connected", True) is False) or bool(getattr(ws, "closing", False))
+        if not is_closed:
+            return
+        for target, method in (
+            (self._screen, "reconnect_ws"),
+            (ws, "retry"),
+            (ws, "connect"),
+        ):
+            fn = getattr(target, method, None)
+            if callable(fn):
+                try:
+                    fn()
+                    break
+                except Exception as exc:
+                    logging.warning("AFC Touch %s failed: %s", method, exc)
+
+    def _refresh_moonraker_connection(self) -> None:
+        """Reconnect a dropped Moonraker WebSocket and force fresh AFC object discovery."""
+        self._reconnect_ws_if_needed()
+        self._afc_objects = []
+        self._force_sync_once = True
+        ws = getattr(self._screen, "_ws", None)
+        if ws is not None and hasattr(ws, "send_method"):
+            try:
+                ws.send_method("printer.objects.list", {}, self._on_objects_list_response)
+                return
+            except Exception as exc:
+                logging.debug("AFC Touch refresh objects.list failed: %s", exc)
+        self._discover_and_poll_afc()
+
+    def _resync_incomplete_spool_lanes(self) -> None:
+        """Heal loaded lanes that have a Spoolman ID but missing metadata (e.g. boot 503 race)."""
+        if self._state.is_printing or not self._is_spoolman_enabled():
+            return
+        incomplete = [
+            lane
+            for lane in self._state.lanes
+            if lane.status != STATUS_EMPTY and lane.spool_id is not None and not lane.material
+        ]
+        if not incomplete:
+            return
+        for lane in incomplete:
+            self._send_gcode(self._refresh_btn, gcode_set_spool_id(lane.name, lane.spool_id))
+        self._pending_fallback_sync = True
+        self._fetch_spoolman_spools(force=True)
+        self._clear_refresh_timers()
+        self._refresh_follow_timer_id = GLib.timeout_add(700, self._on_refresh_follow_poll)
+
+    def _apply_spoolman_fallback_for_incomplete_lanes(self) -> None:
+        """If AFC's internal Moonraker HTTP failed, apply fetched SpoolInfo fields directly."""
+        if self._state.is_printing or not self._spools:
+            return
+        by_id = {s.spool_id: s for s in self._spools}
+        for lane in self._state.lanes:
+            if lane.status == STATUS_EMPTY or lane.spool_id is None or lane.material:
+                continue
+            spool = by_id.get(lane.spool_id)
+            if spool is None:
+                continue
+            if spool.material:
+                self._send_gcode(self._refresh_btn, gcode_set_material(lane.name, spool.material))
+            self._send_gcode(self._refresh_btn, gcode_set_color(lane.name, spool.color_hex))
+            weight = spool.remaining_weight_g or spool.initial_weight_g
+            if weight is not None and weight > 0:
+                self._send_gcode(self._refresh_btn, gcode_set_weight(lane.name, int(round(weight))))
+
+    def _on_refresh_all(self, widget: Gtk.Widget) -> None:
+        """Resync loaded Spoolman spools, reload config presets, and refresh Moonraker."""
+        self._reset_eject_arm()
+        self._reset_header_arm()
+        self._settings = load_settings()
+        self._reload_csv_presets()
+        self._refresh_moonraker_connection()
+
+        synced_count = 0
+        spoolman_enabled = self._is_spoolman_enabled()
+        if spoolman_enabled:
+            if not self._state.is_printing:
+                for lane in self._state.lanes:
+                    if lane.status != STATUS_EMPTY and lane.spool_id is not None:
+                        self._send_gcode(widget, gcode_set_spool_id(lane.name, lane.spool_id))
+                        synced_count += 1
+            self._pending_fallback_sync = synced_count > 0
+            self._fetch_spoolman_spools(force=True)
+
+        self._clear_refresh_timers()
+        if synced_count > 0:
+            plural = "spool" if synced_count == 1 else "spools"
+            self._refresh_banner = f"Resynced {synced_count} loaded {plural}"
+            self._refresh_follow_timer_id = GLib.timeout_add(700, self._on_refresh_follow_poll)
+        else:
+            self._refresh_banner = "Refreshing Moonraker..."
+        self._refresh_timer_id = GLib.timeout_add(2200, self._clear_refresh_banner)
+        self._sync_from_printer()
 
     # ------------------------------------------------------------------
     # User Interaction Handlers
@@ -3107,7 +3256,7 @@ class Panel(ScreenPanel):
             daemon=True,
         ).start()
 
-    def _spoolman_proxy_call(
+    def _spoolman_proxy_once(
         self,
         method: str,
         path: str,
@@ -3116,6 +3265,8 @@ class Panel(ScreenPanel):
     ) -> Any:
         ws = getattr(self._screen, "_ws", None)
         if ws is not None and hasattr(ws, "send_method"):
+            if getattr(ws, "connected", True) is False:
+                self._reconnect_ws_if_needed()
             params: Dict[str, Any] = {
                 "use_v2_response": True,
                 "request_method": method,
@@ -3143,11 +3294,17 @@ class Panel(ScreenPanel):
             if not isinstance(resp, dict):
                 raise RuntimeError(f"Spoolman {method} {path} returned invalid response")
             if resp.get("error"):
-                raise RuntimeError(str(resp["error"]))
+                err = resp["error"]
+                if isinstance(err, dict):
+                    err = err.get("message") or str(err)
+                raise RuntimeError(str(err))
             result = resp.get("result")
             if isinstance(result, dict) and ("response" in result or "error" in result):
                 if result.get("error"):
-                    raise RuntimeError(str(result["error"]))
+                    err = result["error"]
+                    if isinstance(err, dict):
+                        err = err.get("message") or str(err)
+                    raise RuntimeError(str(err))
                 return result.get("response")
             return result
 
@@ -3167,6 +3324,24 @@ class Panel(ScreenPanel):
         if res is False or res is None:
             raise RuntimeError(f"Spoolman {method} {path} returned no data")
         return res
+
+    def _spoolman_proxy_call(
+        self,
+        method: str,
+        path: str,
+        body: Optional[Dict[str, Any]] = None,
+        query: Optional[str] = None,
+    ) -> Any:
+        try:
+            return self._spoolman_proxy_once(method, path, body=body, query=query)
+        except Exception as exc:
+            msg = str(exc).lower()
+            transient = any(tok in msg for tok in ("503", "not connected", "timed out", "not available"))
+            if not transient:
+                raise
+            time.sleep(0.35)
+            self._reconnect_ws_if_needed()
+            return self._spoolman_proxy_once(method, path, body=body, query=query)
 
     def _spoolman_create_worker(self, widget: Gtk.Widget, params: Tuple[Any, ...]) -> None:
         lane_name, lane_display, brand, material, cname, chex, weight_g, ext_temp, bed_temp = params
@@ -3205,13 +3380,14 @@ class Panel(ScreenPanel):
             GLib.idle_add(self._on_spoolman_create_done, widget, lane_name, lane_display, spool_id, "")
         except Exception as exc:
             logging.warning("AFC Touch Spoolman create failed: %s", exc)
+            detail = str(exc).strip()[:64]
             GLib.idle_add(
                 self._on_spoolman_create_done,
                 widget,
                 lane_name,
                 lane_display,
                 None,
-                "Could not sync to Spoolman. Saved to lane instead?",
+                f"Spoolman sync failed ({detail})." if detail else "Could not sync to Spoolman. Saved to lane instead?",
             )
 
     def _on_spoolman_create_done(
@@ -3324,10 +3500,11 @@ class Panel(ScreenPanel):
             GLib.idle_add(self._on_spoolman_fetch_done, spools, "")
         except Exception as exc:
             logging.warning("AFC Lite Spoolman fetch failed: %s", exc)
+            detail = str(exc).strip()[:64]
             GLib.idle_add(
                 self._on_spoolman_fetch_done,
                 (),
-                "Could not reach Spoolman via Moonraker.",
+                f"Spoolman unavailable ({detail})." if detail else "Could not reach Spoolman via Moonraker.",
             )
 
     def _on_spoolman_fetch_done(self, spools: Tuple[SpoolInfo, ...], error: str) -> bool:

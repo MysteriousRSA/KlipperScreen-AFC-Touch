@@ -867,6 +867,71 @@ class TestPanelWithGtkStub(unittest.TestCase):
         self.panel._on_set_layout_mode("auto")
         self.assertEqual(load_settings().layout_mode, "auto")
 
+    def test_refresh_button_resyncs_spools_and_moonraker_ws(self) -> None:
+        ws_calls = []
+        connect_calls = []
+
+        def _fake_send(method, params, cb=None):
+            ws_calls.append((method, params))
+            if method == "printer.objects.list" and cb is not None:
+                cb({"result": {"objects": ["AFC", "AFC_stepper lane1", "AFC_stepper lane2"]}})
+            elif method == "printer.objects.query" and cb is not None:
+                cb({"result": {"status": {"AFC_stepper lane1": {
+                    "prep": True, "spool_id": 1, "material": "", "map": "T0", "status": "Ready"
+                }}}})
+            return True
+
+        ws = types.SimpleNamespace(
+            connected=False,
+            closing=False,
+            connect=lambda: (connect_calls.append("connect"), setattr(ws, "connected", True)),
+            send_method=_fake_send,
+        )
+        self.panel._screen._ws = ws
+        # Simulate boot-503 lane state (lane1 ready with missing metadata; lane2 truly empty)
+        self.panel._printer.data["AFC"] = {"current_load": None, "lanes": ["lane1", "lane2"]}
+        self.panel._printer.data["AFC_stepper lane1"] = {
+            "prep": True, "spool_id": 1, "material": "", "map": "T0", "status": "Ready"
+        }
+        self.panel._printer.data["AFC_stepper lane2"] = {
+            "prep": False, "load": False, "spool_id": 2, "material": "", "map": "T1", "status": "None"
+        }
+        self.panel._sync_from_printer()
+        self.sent_gcodes.clear()
+
+        self.panel._refresh_btn.click()
+
+        self.assertEqual(connect_calls, ["connect"])
+        methods = [m for m, _p in ws_calls]
+        self.assertIn("printer.objects.list", methods)
+        self.assertIn("printer.objects.query", methods)
+        # Only non-empty lane1 gets SET_SPOOL_ID resync
+        self.assertIn("SET_SPOOL_ID LANE=lane1 SPOOL_ID=1", self.sent_gcodes)
+        self.assertNotIn("SET_SPOOL_ID LANE=lane2 SPOOL_ID=2", self.sent_gcodes)
+        self.assertIn("Resynced 1 loaded spool", self.panel._header_label.get_text())
+
+        #notify_spoolman_status_changed auto-heals incomplete spool lanes
+        self.sent_gcodes.clear()
+        self.panel.process_update("notify_spoolman_status_changed", {"spoolman_connected": True})
+        self.assertIn("SET_SPOOL_ID LANE=lane1 SPOOL_ID=1", self.sent_gcodes)
+
+    def test_spoolman_proxy_retries_transient_503(self) -> None:
+        attempts = []
+
+        def _flaky_send(method, params, cb=None):
+            attempts.append(method)
+            if cb is not None:
+                if len(attempts) == 1:
+                    cb({"result": {"error": "HTTP Error 503: Spoolman server not available", "response": None}})
+                else:
+                    cb({"result": {"error": None, "response": []}})
+            return True
+
+        self.panel._screen._ws = types.SimpleNamespace(connected=True, closing=False, send_method=_flaky_send)
+        res = self.panel._spoolman_proxy_call("GET", "/v1/spool", query="allow_archived=false")
+        self.assertEqual(len(attempts), 2)
+        self.assertEqual(res, [])
+
 
 if __name__ == "__main__":
     unittest.main()
