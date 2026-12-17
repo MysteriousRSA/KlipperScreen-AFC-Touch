@@ -945,24 +945,32 @@ const COLOR_PRESETS = [
 const STATUS_ICONS = { loaded: "✓", ready: "●", empty: "–", error: "⚠", busy: "…" };
 
 function actionIconSvg(kind, size, accent) {
-  const nozzle = `
-    <polygon points="6,14.5 18,14.5 15.2,18.2 13.2,21.5 10.8,21.5 8.8,18.2"
-      fill="rgba(148,163,184,0.28)" stroke="rgba(148,163,184,0.92)" stroke-width="1.6" stroke-linejoin="round"/>`;
+  const toolhead = `
+    <rect x="5.5" y="10.5" width="13" height="7" rx="1.6"
+      fill="rgba(148,163,184,0.24)" stroke="rgba(148,163,184,0.94)" stroke-width="1.5"/>
+    <circle cx="12" cy="14" r="2" fill="none" stroke="rgba(148,163,184,0.78)" stroke-width="1.2"/>
+    <polygon points="9.8,17.5 14.2,17.5 12.8,21.8 11.2,21.8"
+      fill="rgba(148,163,184,0.40)" stroke="rgba(148,163,184,0.94)" stroke-width="1.4" stroke-linejoin="round"/>`;
   let body = "";
   if (kind === "load") {
     body = `
-      <line x1="12" y1="2.5" x2="12" y2="12" stroke="${accent}" stroke-width="2.4" stroke-linecap="round"/>
-      <polygon points="7.8,8.2 12,12.8 16.2,8.2" fill="${accent}"/>
-      ${nozzle}`;
+      <line x1="12" y1="1.8" x2="12" y2="7.6" stroke="${accent}" stroke-width="2.4" stroke-linecap="round"/>
+      <polygon points="8,5.4 12,9.6 16,5.4" fill="${accent}"/>
+      ${toolhead}`;
   } else if (kind === "unload") {
     body = `
-      ${nozzle}
-      <line x1="12" y1="13" x2="12" y2="3.8" stroke="${accent}" stroke-width="2.4" stroke-linecap="round"/>
-      <polygon points="7.8,7.6 12,2.5 16.2,7.6" fill="${accent}"/>`;
+      ${toolhead}
+      <line x1="12" y1="9.4" x2="12" y2="3.8" stroke="${accent}" stroke-width="2.4" stroke-linecap="round"/>
+      <polygon points="8,5.8 12,1.6 16,5.8" fill="${accent}"/>`;
   } else if (kind === "eject") {
     body = `
-      <polygon points="12,3.5 19.5,13.5 4.5,13.5" fill="${accent}"/>
-      <rect x="4.5" y="16.5" width="15" height="3.5" rx="0.8" fill="${accent}"/>`;
+      <rect x="4.5" y="11.3" width="2.6" height="10.2" rx="0.9" fill="rgba(148,163,184,0.34)" stroke="rgba(148,163,184,0.94)" stroke-width="1.3"/>
+      <rect x="16.9" y="11.3" width="2.6" height="10.2" rx="0.9" fill="rgba(148,163,184,0.34)" stroke="rgba(148,163,184,0.94)" stroke-width="1.3"/>
+      <rect x="7.2" y="13" width="9.6" height="7" fill="${accent}" fill-opacity="0.28" stroke="${accent}" stroke-width="1.3"/>
+      <line x1="7.5" y1="15.3" x2="16.5" y2="15.3" stroke="${accent}" stroke-width="1"/>
+      <line x1="7.5" y1="17.7" x2="16.5" y2="17.7" stroke="${accent}" stroke-width="1"/>
+      <line x1="12" y1="12.4" x2="12" y2="4.2" stroke="${accent}" stroke-width="2.4" stroke-linecap="round"/>
+      <polygon points="8,6.2 12,1.8 16,6.2" fill="${accent}"/>`;
   } else if (kind === "reset") {
     body = `
       <path d="M18.3,8.5 A6.8,6.8 0 1,1 12,5.7" fill="none" stroke="${accent}" stroke-width="2.4" stroke-linecap="round"/>
