@@ -10,24 +10,20 @@ if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
     exit 1
 fi
 
-OFFICIAL_MODE="ask" # ask | remove | keep
+OFFICIAL_MODE="ask" # ask | remove
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --remove-official)
             OFFICIAL_MODE="remove"
             ;;
-        --keep-official)
-            OFFICIAL_MODE="keep"
-            ;;
         -h|--help)
-            echo "Usage: $0 [--remove-official | --keep-official]"
+            echo "Usage: $0 [--remove-official]"
             echo "  --remove-official  Back up & uninstall ArmoredTurtle AFC-Klipper-Screen-Add-On if found"
-            echo "  --keep-official    Keep official AFC-Klipper-Screen-Add-On without prompting"
             exit 0
             ;;
         *)
             echo "Unknown option: $1"
-            echo "Usage: $0 [--remove-official | --keep-official]"
+            echo "Usage: $0 [--remove-official]"
             exit 1
             ;;
     esac
@@ -64,25 +60,6 @@ if [[ ! -d "${KS_DIR}/panels" || ! -d "${KS_DIR}/ks_includes" ]]; then
     exit 1
 fi
 
-mkdir -p "${CONFIG_DIR}"
-
-# If reinstalling after a previous uninstall, restore the newest AFC_Touch backup first.
-if [[ ! -d "${AFC_TOUCH_DIR}" ]]; then
-    LATEST_BACKUP="$(ls -dt "${CONFIG_DIR}"/AFC_Touch_backup_* 2>/dev/null | head -n 1 || true)"
-    if [[ -n "${LATEST_BACKUP}" && -d "${LATEST_BACKUP}" ]]; then
-        mkdir -p "${AFC_TOUCH_DIR}"
-        for fname in brands.csv materials.csv colors.csv settings.cfg; do
-            if [[ -f "${LATEST_BACKUP}/${fname}" ]]; then
-                cp -a "${LATEST_BACKUP}/${fname}" "${AFC_TOUCH_DIR}/${fname}"
-            fi
-        done
-        echo "Restored AFC_Touch presets/settings from ${LATEST_BACKUP}."
-    fi
-fi
-
-mkdir -p "${UNMOD_FILES_DIR}"
-touch "${MANIFEST}"
-
 handle_official_afc_addon() {
     local -a found=()
     [[ -e "${KS_DIR}/panels/AFC.py" || -L "${KS_DIR}/panels/AFC.py" ]] && found+=("${KS_DIR}/panels/AFC.py")
@@ -90,6 +67,20 @@ handle_official_afc_addon() {
     [[ -e "${CONFIG_DIR}/AFC_menu.conf" || -L "${CONFIG_DIR}/AFC_menu.conf" ]] && found+=("${CONFIG_DIR}/AFC_menu.conf")
     if [[ -f "${KS_CONF}" ]] && grep -Fxq "[include AFC_menu.conf]" "${KS_CONF}"; then
         found+=("${KS_CONF} ([include AFC_menu.conf])")
+    fi
+
+    if [[ -d "${KS_DIR}/styles" ]]; then
+        for img_dir in "${KS_DIR}"/styles/*/images; do
+            [[ -d "${img_dir}" ]] || continue
+            for icon in "${img_dir}"/*; do
+                [[ -L "${icon}" ]] || continue
+                local dest
+                dest="$(readlink "${icon}" || true)"
+                if [[ "${dest}" == *"AFC-Klipper-Screen-Add-On"* || "${dest}" == *"/afc_icons/"* ]]; then
+                    found+=("${icon}")
+                fi
+            done
+        done
     fi
 
     if [[ "${#found[@]}" -eq 0 ]]; then
@@ -100,36 +91,30 @@ handle_official_afc_addon() {
     for item in "${found[@]}"; do
         echo "  - ${item}"
     done
+    echo ""
 
-    local do_remove=0
-    if [[ "${OFFICIAL_MODE}" == "remove" ]]; then
-        do_remove=1
-    elif [[ "${OFFICIAL_MODE}" == "keep" ]]; then
-        echo "Keeping official addon (--keep-official)."
-        return 0
-    else
+    if [[ "${OFFICIAL_MODE}" != "remove" ]]; then
         local answer=""
         if [[ -t 0 ]]; then
-            read -r -p "Back up and uninstall the official AFC-Klipper-Screen-Add-On? [y/N]: " answer || true
-        elif [[ -r /dev/tty ]]; then
-            read -r -p "Back up and uninstall the official AFC-Klipper-Screen-Add-On? [y/N]: " answer </dev/tty || true
+            read -r -p "Back up and uninstall the official AFC UI to continue installing AFC Touch? [y/N]: " answer || true
+        elif [[ -r /dev/tty ]] && (exec </dev/tty) 2>/dev/null; then
+            read -r -p "Back up and uninstall the official AFC UI to continue installing AFC Touch? [y/N]: " answer </dev/tty || true
+        elif read -r answer; then
+            :
         else
-            echo "Non-interactive shell detected. Re-run with --remove-official to back up and uninstall it."
-            return 0
+            echo "Non-interactive shell detected and official AFC UI is still installed."
+            echo "Re-run interactively or pass --remove-official to back up and uninstall it."
+            echo "Aborting installation."
+            exit 1
         fi
         case "${answer}" in
             [yY]|[yY][eE][sS])
-                do_remove=1
                 ;;
             *)
-                echo "Keeping official addon."
-                return 0
+                echo "Official AFC UI was not removed. Aborting AFC Touch installation."
+                exit 1
                 ;;
         esac
-    fi
-
-    if [[ "${do_remove}" -ne 1 ]]; then
-        return 0
     fi
 
     local off_bkp
@@ -202,7 +187,27 @@ handle_official_afc_addon() {
     echo ""
 }
 
+# Check for the official AFC UI BEFORE modifying or creating any files.
 handle_official_afc_addon
+
+mkdir -p "${CONFIG_DIR}"
+
+# If reinstalling after a previous uninstall, restore the newest AFC_Touch backup first.
+if [[ ! -d "${AFC_TOUCH_DIR}" ]]; then
+    LATEST_BACKUP="$(ls -dt "${CONFIG_DIR}"/AFC_Touch_backup_* 2>/dev/null | head -n 1 || true)"
+    if [[ -n "${LATEST_BACKUP}" && -d "${LATEST_BACKUP}" ]]; then
+        mkdir -p "${AFC_TOUCH_DIR}"
+        for fname in brands.csv materials.csv colors.csv settings.cfg; do
+            if [[ -f "${LATEST_BACKUP}/${fname}" ]]; then
+                cp -a "${LATEST_BACKUP}/${fname}" "${AFC_TOUCH_DIR}/${fname}"
+            fi
+        done
+        echo "Restored AFC_Touch presets/settings from ${LATEST_BACKUP}."
+    fi
+fi
+
+mkdir -p "${UNMOD_FILES_DIR}"
+touch "${MANIFEST}"
 
 sha256_file() {
     local f="$1"
@@ -379,7 +384,7 @@ if [[ -f "${MOONRAKER_CONF}" ]]; then
     if ! grep -Fq "${MOONRAKER_INC_LINE}" "${MOONRAKER_CONF}" && ! grep -Fq "[update_manager afc_touch]" "${MOONRAKER_CONF}"; then
         printf "\n%s\n" "${MOONRAKER_INC_LINE}" >> "${MOONRAKER_CONF}"
         echo "Added '${MOONRAKER_INC_LINE}' to ${MOONRAKER_CONF}."
-        if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files | grep -q "^moonraker.service"; then
+        if command -v systemctl >/dev/null 2>&1 && [[ -n "$(systemctl list-unit-files --no-legend --no-pager moonraker.service 2>/dev/null || true)" ]]; then
             sudo systemctl restart moonraker.service
             echo "Moonraker restarted."
         fi
@@ -399,12 +404,28 @@ if command -v python3 >/dev/null 2>&1; then
         || echo "Note: Could not pre-seed ${AFC_TOUCH_DIR}; it will be created on first open."
 fi
 
-# 6. Restart KlipperScreen service if systemd is available
-echo "[6/6] Restarting KlipperScreen..."
-if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files | grep -q "^KlipperScreen.service"; then
-    sudo systemctl restart KlipperScreen.service
-    echo "KlipperScreen restarted."
-else
+# 6. Forcefully restart KlipperScreen service if systemd is available
+echo "[6/6] Forcefully restarting KlipperScreen..."
+force_restart_klipperscreen() {
+    command -v systemctl >/dev/null 2>&1 || return 1
+    local svc=""
+    for candidate in KlipperScreen.service klipperscreen.service; do
+        if [[ -n "$(systemctl list-unit-files --no-legend --no-pager "${candidate}" 2>/dev/null || true)" ]]; then
+            svc="${candidate}"
+            break
+        fi
+    done
+    if [[ -z "${svc}" ]]; then
+        return 1
+    fi
+    sudo systemctl reset-failed "${svc}" >/dev/null 2>&1 || true
+    sudo systemctl kill -s SIGKILL "${svc}" >/dev/null 2>&1 || true
+    sudo systemctl restart "${svc}"
+    echo "Forcefully restarted ${svc}."
+    return 0
+}
+
+if ! force_restart_klipperscreen; then
     echo "Note: KlipperScreen.service not detected via systemd. Please restart KlipperScreen manually."
 fi
 

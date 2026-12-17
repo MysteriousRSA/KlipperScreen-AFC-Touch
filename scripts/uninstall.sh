@@ -158,13 +158,20 @@ if [[ -n "${BACKUP_DIR}" && -d "${AFC_TOUCH_DIR}" ]]; then
     rm -rf "${AFC_TOUCH_DIR}"
 fi
 
-if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files | grep -q "^moonraker.service"; then
+if command -v systemctl >/dev/null 2>&1 && [[ -n "$(systemctl list-unit-files --no-legend --no-pager moonraker.service 2>/dev/null || true)" ]]; then
     sudo systemctl restart moonraker.service || true
 fi
 
-if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files | grep -q "^KlipperScreen.service"; then
-    sudo systemctl restart KlipperScreen.service
-    echo "KlipperScreen restarted."
+if command -v systemctl >/dev/null 2>&1; then
+    for candidate in KlipperScreen.service klipperscreen.service; do
+        if [[ -n "$(systemctl list-unit-files --no-legend --no-pager "${candidate}" 2>/dev/null || true)" ]]; then
+            sudo systemctl reset-failed "${candidate}" >/dev/null 2>&1 || true
+            sudo systemctl kill -s SIGKILL "${candidate}" >/dev/null 2>&1 || true
+            sudo systemctl restart "${candidate}"
+            echo "Forcefully restarted ${candidate}."
+            break
+        fi
+    done
 fi
 
 echo ""
