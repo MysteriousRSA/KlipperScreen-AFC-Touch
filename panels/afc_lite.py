@@ -54,6 +54,13 @@ from ks_includes.afc_lite.config_csv import (  # noqa: E402
 )
 from ks_includes.afc_lite.css_builder import build_css  # noqa: E402
 from ks_includes.afc_lite.layout_math import LayoutSpec, compute_layout  # noqa: E402
+from ks_includes.afc_lite.spool_art import (  # noqa: E402
+    SPIN_INTERVAL_MS,
+    advance_rotation,
+    fill_fraction,
+    spoke_angles,
+    spool_geometry,
+)
 from ks_includes.afc_lite.presets import (  # noqa: E402
     COLOR_PRESETS,
     MATERIAL_DENSITIES,
@@ -123,30 +130,59 @@ def _ensure_static_css_loaded() -> None:
 
 
 class _SpoolSwatch(Gtk.DrawingArea):
-    """Crisp Cairo-rendered circular filament spool swatch."""
+    """Cairo-rendered AMS-style filament reel.
+
+    Draws a translucent flange, filament windings that shrink as the spool
+    empties, and a plastic core with cut-outs that rotate while the lane is busy
+    (only when animations are enabled, so it follows the user's setting).
+    """
+
+    # Set by the panel from the Slide Animations setting (Off / Auto / On).
+    animations_enabled: bool = False
 
     def __init__(self, size: int = 32) -> None:
         super().__init__()
         self._hex_color = afc_data.DEFAULT_SPOOL_COLOR
         self._dimmed = False
         self._active = False
+        self._fill = 1.0
+        self._spinning = False
+        self._rotation = 0.0
+        self._timer_id: Optional[int] = None
+        self._last_tick = 0.0
         self._size = size
         self.set_size_request(size, size)
         self.set_valign(Gtk.Align.CENTER)
         self.set_halign(Gtk.Align.CENTER)
         self.connect("draw", self._on_draw)
+        self.connect("map", self._on_map)
+        self.connect("unmap", self._on_unmap)
+        self.connect("destroy", self._on_unmap)
 
-    def set_swatch(self, hex_color: str, dimmed: bool = False, active: bool = False) -> None:
-        if (
+    def set_swatch(
+        self,
+        hex_color: str,
+        dimmed: bool = False,
+        active: bool = False,
+        fill: Optional[float] = None,
+        spinning: bool = False,
+    ) -> None:
+        new_fill = 1.0 if fill is None else max(0.0, min(1.0, float(fill)))
+        changed = not (
             self._hex_color == hex_color
             and self._dimmed == dimmed
             and self._active == active
-        ):
-            return
+            and abs(self._fill - new_fill) < 0.005
+            and self._spinning == spinning
+        )
         self._hex_color = hex_color
         self._dimmed = dimmed
         self._active = active
-        self.queue_draw()
+        self._fill = new_fill
+        self._spinning = spinning
+        self._sync_timer()
+        if changed:
+            self.queue_draw()
 
     def set_diameter(self, size: int) -> None:
         if self._size != size:
@@ -154,46 +190,141 @@ class _SpoolSwatch(Gtk.DrawingArea):
             self.set_size_request(size, size)
             self.queue_draw()
 
+    # -- spin animation ---------------------------------------------------
+
+    def _want_spin(self) -> bool:
+        return self._spinning and not self._dimmed and _SpoolSwatch.animations_enabled
+
+    def _sync_timer(self) -> None:
+        get_mapped = getattr(self, "get_mapped", None)
+        visible = get_mapped() if callable(get_mapped) else True
+        if self._want_spin() and visible:
+            if self._timer_id is None:
+                self._last_tick = time.monotonic()
+                self._timer_id = GLib.timeout_add(SPIN_INTERVAL_MS, self._on_spin_tick)
+        else:
+            self._stop_timer()
+
+    def _stop_timer(self) -> None:
+        if self._timer_id is not None:
+            GLib.source_remove(self._timer_id)
+            self._timer_id = None
+
+    def _on_map(self, *_args) -> None:
+        self._sync_timer()
+
+    def _on_unmap(self, *_args) -> None:
+        self._stop_timer()
+
+    def _on_spin_tick(self) -> bool:
+        if not self._want_spin():
+            self._timer_id = None
+            return False
+        now = time.monotonic()
+        self._rotation = advance_rotation(self._rotation, (now - self._last_tick) * 1000.0)
+        self._last_tick = now
+        self.queue_draw()
+        return True
+
+    # -- drawing ----------------------------------------------------------
+
+    @staticmethod
+    def _background_rgba(widget: Gtk.Widget) -> Tuple[float, float, float, float]:
+        parent = widget.get_parent()
+        bg_ctx = parent.get_style_context() if parent is not None else widget.get_style_context()
+        bg = bg_ctx.get_background_color(Gtk.StateFlags.NORMAL)
+        if bg.alpha > 0.15:
+            return bg.red, bg.green, bg.blue, 0.96
+        return 0.12, 0.12, 0.12, 0.92
+
     def _on_draw(self, widget: Gtk.Widget, cr) -> bool:
         alloc = widget.get_allocation()
         w, h = alloc.width, alloc.height
         cx, cy = w / 2.0, h / 2.0
         radius = max(4.0, (min(w, h) / 2.0) - 2.0)
-
-        r, g, b = hex_to_rgb_float(self._hex_color)
-        alpha = 0.45 if self._dimmed else 1.0
+        empty = self._dimmed
+        full_circle = 2.0 * math.pi
 
         if self._active:
-            cr.arc(cx, cy, radius + 1.0, 0, 2.0 * math.pi)
+            cr.arc(cx, cy, radius + 1.0, 0, full_circle)
             cr.set_source_rgba(0.13, 0.77, 0.37, 0.9)
             cr.set_line_width(2.2)
             cr.stroke()
             radius = max(3.5, radius - 2.0)
 
-        cr.arc(cx, cy, radius, 0, 2.0 * math.pi)
-        cr.set_source_rgba(r, g, b, alpha)
-        cr.fill_preserve()
+        geo = spool_geometry(radius, self._fill, empty=empty, size=int(min(w, h)))
+        r, g, b = hex_to_rgb_float(self._hex_color)
+        bg = self._background_rgba(widget)
 
-        if is_dark_color(self._hex_color):
-            cr.set_source_rgba(0.85, 0.88, 0.94, 0.7 if not self._dimmed else 0.35)
-        elif is_very_light_color(self._hex_color):
-            cr.set_source_rgba(0.15, 0.18, 0.24, 0.6 if not self._dimmed else 0.3)
-        else:
-            cr.set_source_rgba(1.0, 1.0, 1.0, 0.25 if not self._dimmed else 0.15)
-        cr.set_line_width(1.6)
+        # 1. Flange: translucent plastic rim (dashed when the slot is empty).
+        cr.arc(cx, cy, geo.flange_r, 0, full_circle)
+        cr.set_source_rgba(0.55, 0.58, 0.63, 0.12 if empty else 0.26)
+        cr.fill_preserve()
+        if empty:
+            cr.set_dash([3.0, 2.5], 0)
+        cr.set_source_rgba(0.64, 0.67, 0.72, 0.55 if empty else 0.85)
+        cr.set_line_width(max(1.2, radius * 0.07))
+        cr.stroke()
+        if empty:
+            cr.set_dash([], 0)
+
+        # 2. Filament windings (thickness follows remaining filament).
+        if geo.has_filament:
+            cr.arc(cx, cy, geo.wind_outer_r, 0, full_circle)
+            cr.set_source_rgba(r, g, b, 1.0)
+            cr.fill_preserve()
+            if is_dark_color(self._hex_color):
+                cr.set_source_rgba(0.85, 0.88, 0.94, 0.7)
+            elif is_very_light_color(self._hex_color):
+                cr.set_source_rgba(0.15, 0.18, 0.24, 0.6)
+            else:
+                cr.set_source_rgba(1.0, 1.0, 1.0, 0.25)
+            cr.set_line_width(1.2)
+            cr.stroke()
+
+            if geo.winding_lines:
+                if is_dark_color(self._hex_color) and not is_very_light_color(self._hex_color):
+                    cr.set_source_rgba(1.0, 1.0, 1.0, 0.10)
+                else:
+                    cr.set_source_rgba(0.0, 0.0, 0.0, 0.14)
+                cr.set_line_width(0.7)
+                for line_r in geo.winding_lines:
+                    cr.arc(cx, cy, line_r, 0, full_circle)
+                    cr.stroke()
+
+            # Static gloss highlight for depth (does not spin).
+            cr.arc(cx, cy, geo.wind_outer_r * 0.86, math.radians(200), math.radians(250))
+            cr.set_source_rgba(1.0, 1.0, 1.0, 0.26)
+            cr.set_line_width(max(1.2, radius * 0.07))
+            cr.set_line_cap(1)
+            cr.stroke()
+            cr.set_line_cap(0)
+
+        # 3. Plastic core with rotating cut-outs.
+        cr.arc(cx, cy, geo.core_r, 0, full_circle)
+        cr.set_source_rgba(0.66, 0.68, 0.72, 0.97)
+        cr.fill_preserve()
+        cr.set_source_rgba(0.32, 0.34, 0.38, 0.75)
+        cr.set_line_width(1.0)
         cr.stroke()
 
-        hub_r = max(2.2, radius * 0.30)
-        cr.arc(cx, cy, hub_r, 0, 2.0 * math.pi)
-        parent = widget.get_parent()
-        bg_ctx = parent.get_style_context() if parent is not None else widget.get_style_context()
-        bg = bg_ctx.get_background_color(Gtk.StateFlags.NORMAL)
-        if bg.alpha > 0.15:
-            cr.set_source_rgba(bg.red, bg.green, bg.blue, 0.96)
-        else:
-            cr.set_source_rgba(0.12, 0.12, 0.12, 0.92)
+        if geo.detailed:
+            cr.set_source_rgba(*bg)
+            for angle in spoke_angles(self._rotation):
+                cr.arc(
+                    cx + math.cos(angle) * geo.cutout_orbit_r,
+                    cy + math.sin(angle) * geo.cutout_orbit_r,
+                    geo.cutout_r,
+                    0,
+                    full_circle,
+                )
+                cr.fill()
+
+        axle_r = max(2.0, geo.axle_r)
+        cr.arc(cx, cy, axle_r, 0, full_circle)
+        cr.set_source_rgba(*bg)
         cr.fill_preserve()
-        cr.set_source_rgba(0.5, 0.5, 0.5, 0.45)
+        cr.set_source_rgba(0.5, 0.5, 0.5, 0.55)
         cr.set_line_width(1.0)
         cr.stroke()
         return False
@@ -369,7 +500,13 @@ class _LaneCard(Gtk.Button):
 
         self.accent_bar.set_color(lane.color_hex, dimmed=dimmed)
         self.swatch.set_diameter(layout.swatch_size)
-        self.swatch.set_swatch(lane.color_hex, dimmed=dimmed, active=lane.is_active)
+        self.swatch.set_swatch(
+            lane.color_hex,
+            dimmed=dimmed,
+            active=lane.is_active,
+            fill=fill_fraction(lane.weight_g),
+            spinning=(lane.status == STATUS_BUSY),
+        )
 
         self.name_label.set_text(lane.display_name)
 
@@ -1677,8 +1814,14 @@ class Panel(ScreenPanel):
 
     def _render_detail(self, lane: LaneInfo) -> None:
         dimmed = lane.status == STATUS_EMPTY
-        self._detail_swatch.set_diameter(30 if self._layout.compact_header else 40)
-        self._detail_swatch.set_swatch(lane.color_hex, dimmed=dimmed, active=lane.is_active)
+        self._detail_swatch.set_diameter(36 if self._layout.compact_header else 48)
+        self._detail_swatch.set_swatch(
+            lane.color_hex,
+            dimmed=dimmed,
+            active=lane.is_active,
+            fill=fill_fraction(lane.weight_g),
+            spinning=(lane.status == STATUS_BUSY),
+        )
 
         tool_suffix = f" · {lane.tool_map}" if lane.tool_map else ""
         self._detail_title.set_text(f"{lane.display_name}{tool_suffix}")
@@ -2085,7 +2228,10 @@ class Panel(ScreenPanel):
         return False
 
     def _apply_stack_transition(self) -> None:
-        if self._resolve_animations_enabled():
+        animations_on = self._resolve_animations_enabled()
+        # The spool reel only spins when the user allows animations.
+        _SpoolSwatch.animations_enabled = animations_on
+        if animations_on:
             self._stack.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT_RIGHT)
             self._stack.set_transition_duration(160)
         else:
@@ -3061,7 +3207,7 @@ class Panel(ScreenPanel):
 
         assigned_map = map_spools_to_lanes(self._state.lanes)
         cols = self._layout.spool_columns
-        swatch_sz = 24 if self._layout.compact_header else 30
+        swatch_sz = 28 if self._layout.compact_header else 36
 
         for idx, spool in enumerate(filtered):
             assigned_lane = assigned_map.get(spool.spool_id)
@@ -3078,7 +3224,12 @@ class Panel(ScreenPanel):
 
             row_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
             swatch = _SpoolSwatch(size=swatch_sz)
-            swatch.set_swatch(spool.color_hex, dimmed=False, active=is_current)
+            swatch.set_swatch(
+                spool.color_hex,
+                dimmed=False,
+                active=is_current,
+                fill=fill_fraction(spool.remaining_weight_g, spool.initial_weight_g),
+            )
             row_box.pack_start(swatch, False, False, 0)
 
             text_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)

@@ -54,21 +54,21 @@ def compute_layout(width: int, height: int, lane_count: int, text_scale: int = 1
         if w < 400:
             columns = 1
             lanes_per_page = 4
-            swatch_size = 30
+            swatch_size = 36
             card_spacing = 8
             outer_margin = 8
             compact_header = True
         elif w >= 680:
             columns = 3 if count >= 7 else (2 if count >= 2 else 1)
             lanes_per_page = 9 if columns == 3 else 8
-            swatch_size = 42
+            swatch_size = 52
             card_spacing = 12
             outer_margin = 14
             compact_header = False
         else:
             columns = 2 if count > 2 else 1
             lanes_per_page = 8 if h >= 680 else 6
-            swatch_size = 36
+            swatch_size = 44
             card_spacing = 10
             outer_margin = 10
             compact_header = False
@@ -80,7 +80,7 @@ def compute_layout(width: int, height: int, lane_count: int, text_scale: int = 1
         css_class = "afc-tier-xs"
         columns = 1 if (w < 380 or count == 1) else 2
         lanes_per_page = 2 if w < 380 else 4
-        swatch_size = 24 if w < 380 else 26
+        swatch_size = 28 if w < 380 else 30
         card_spacing = 6
         outer_margin = 6
         show_weight = False
@@ -93,7 +93,7 @@ def compute_layout(width: int, height: int, lane_count: int, text_scale: int = 1
         css_class = "afc-tier-sm"
         columns = min(count, 4 if w >= 740 else 3)
         lanes_per_page = columns
-        swatch_size = 28
+        swatch_size = 32
         card_spacing = 8
         outer_margin = 8
         show_weight = w >= 720
@@ -105,7 +105,7 @@ def compute_layout(width: int, height: int, lane_count: int, text_scale: int = 1
         css_class = "afc-tier-sm"
         columns = 2 if count >= 2 else 1
         lanes_per_page = 6 if (h >= 460 and count > 4) else 4
-        swatch_size = 32
+        swatch_size = 38
         card_spacing = 8
         outer_margin = 8
         show_weight = True
@@ -122,7 +122,7 @@ def compute_layout(width: int, height: int, lane_count: int, text_scale: int = 1
         else:
             columns = 1
         lanes_per_page = 8
-        swatch_size = 38 if count <= 4 else 30
+        swatch_size = 50 if count <= 4 else 38
         card_spacing = 12 if count <= 4 else 8
         outer_margin = 12
         show_weight = True
@@ -134,7 +134,7 @@ def compute_layout(width: int, height: int, lane_count: int, text_scale: int = 1
         css_class = "afc-tier-lg"
         columns = 4 if count >= 4 else count
         lanes_per_page = 12 if (h >= 640 and count > 8) else 8
-        swatch_size = 44
+        swatch_size = 56
         card_spacing = 14
         outer_margin = 16
         show_weight = True
@@ -146,7 +146,7 @@ def compute_layout(width: int, height: int, lane_count: int, text_scale: int = 1
         css_class = "afc-tier-xl"
         columns = 4 if count >= 4 else count
         lanes_per_page = 12 if count > 8 else 8
-        swatch_size = 48
+        swatch_size = 64
         card_spacing = 16
         outer_margin = 20
         show_weight = True

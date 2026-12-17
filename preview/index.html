@@ -439,21 +439,24 @@
   .afc-card-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
   .afc-card-top { display: flex; align-items: center; gap: 7px; min-width: 0; }
 
+  /* AMS-style filament reel (SVG). Mirrors ks_includes/afc_lite/spool_art.py. */
   .afc-spool-swatch {
     flex: 0 0 auto;
-    border-radius: 50%;
     position: relative;
-    display: flex;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
   }
+  .afc-spool-swatch svg { display: block; overflow: visible; }
 
-  .afc-spool-swatch .spool-hub {
-    width: 30%;
-    height: 30%;
-    border-radius: 50%;
-    background: var(--ks-hub-bg);
-    border: 1px solid rgba(127, 127, 127, 0.45);
+  /* Core cut-outs rotate while a lane is busy: 150deg/s, same as the GTK panel. */
+  @keyframes reel-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: no-preference) {
+    .reel-spin {
+      transform-box: view-box;
+      transform-origin: center;
+      animation: reel-spin 2.4s linear infinite;
+    }
   }
 
   .afc-card-meta { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
@@ -745,6 +748,7 @@
 
   <div class="control-group" id="hcControls">
     <span class="chip-btn" id="hcToggleChip" data-hc="toggle">High Contrast</span>
+    <span class="chip-btn active" id="animToggleChip" title="Spool reels spin while a lane is busy">Spool Animation</span>
   </div>
 
   <div class="control-group" id="laneCountControls">
@@ -930,44 +934,44 @@ function computeLayout(width, height, laneCount, textScale = 100) {
   if (isPortrait) {
     tier = "portrait"; cssClass = "afc-tier-portrait";
     if (w < 400) {
-      columns = 1; lanesPerPage = 4; swatchSize = 30; cardSpacing = 8; outerMargin = 8; compactHeader = true;
+      columns = 1; lanesPerPage = 4; swatchSize = 36; cardSpacing = 8; outerMargin = 8; compactHeader = true;
     } else if (w >= 680) {
       columns = count >= 7 ? 3 : (count >= 2 ? 2 : 1); lanesPerPage = columns === 3 ? 9 : 8;
-      swatchSize = 42; cardSpacing = 12; outerMargin = 14; compactHeader = false;
+      swatchSize = 52; cardSpacing = 12; outerMargin = 14; compactHeader = false;
     } else {
       columns = count > 2 ? 2 : 1; lanesPerPage = h >= 680 ? 8 : 6;
-      swatchSize = 36; cardSpacing = 10; outerMargin = 10; compactHeader = false;
+      swatchSize = 44; cardSpacing = 10; outerMargin = 10; compactHeader = false;
     }
     showWeight = true; showUnitLabel = w >= 380; stackDetailActions = true;
   } else if (h <= 340 && w <= 560) {
     tier = "ultra_compact"; cssClass = "afc-tier-xs";
     columns = (w < 380 || count === 1) ? 1 : 2; lanesPerPage = w < 380 ? 2 : 4;
-    swatchSize = w < 380 ? 24 : 26; cardSpacing = 6; outerMargin = 6;
+    swatchSize = w < 380 ? 28 : 30; cardSpacing = 6; outerMargin = 6;
     showWeight = false; showUnitLabel = false; compactHeader = true; stackDetailActions = false;
   } else if (h <= 340 && w > 560) {
     tier = "compact"; cssClass = "afc-tier-sm";
     columns = Math.min(count, w >= 740 ? 4 : 3); lanesPerPage = columns;
-    swatchSize = 28; cardSpacing = 8; outerMargin = 8;
+    swatchSize = 32; cardSpacing = 8; outerMargin = 8;
     showWeight = w >= 720; showUnitLabel = false; compactHeader = true; stackDetailActions = false;
   } else if (w <= 600 && h <= 560) {
     tier = "compact"; cssClass = "afc-tier-sm";
     columns = count >= 2 ? 2 : 1; lanesPerPage = (h >= 460 && count > 4) ? 6 : 4;
-    swatchSize = 32; cardSpacing = 8; outerMargin = 8;
+    swatchSize = 38; cardSpacing = 8; outerMargin = 8;
     showWeight = true; showUnitLabel = h >= 460; compactHeader = false; stackDetailActions = false;
   } else if (w < 960 && h < 760) {
     tier = "standard"; cssClass = "afc-tier-md";
     columns = count > 4 ? (w >= 700 ? 4 : 3) : (count >= 2 ? 2 : 1); lanesPerPage = 8;
-    swatchSize = count <= 4 ? 38 : 30; cardSpacing = count <= 4 ? 12 : 8; outerMargin = 12;
+    swatchSize = count <= 4 ? 50 : 38; cardSpacing = count <= 4 ? 12 : 8; outerMargin = 12;
     showWeight = true; showUnitLabel = true; compactHeader = false; stackDetailActions = false;
   } else if (w < 1260 && h < 760) {
     tier = "large"; cssClass = "afc-tier-lg";
     columns = count >= 4 ? 4 : count; lanesPerPage = (h >= 640 && count > 8) ? 12 : 8;
-    swatchSize = 44; cardSpacing = 14; outerMargin = 16;
+    swatchSize = 56; cardSpacing = 14; outerMargin = 16;
     showWeight = true; showUnitLabel = true; compactHeader = false; stackDetailActions = false;
   } else {
     tier = "xlarge"; cssClass = "afc-tier-xl";
     columns = count >= 4 ? 4 : count; lanesPerPage = count > 8 ? 12 : 8;
-    swatchSize = 48; cardSpacing = 16; outerMargin = 20;
+    swatchSize = 64; cardSpacing = 16; outerMargin = 20;
     showWeight = true; showUnitLabel = true; compactHeader = false; stackDetailActions = false;
   }
 
@@ -1027,6 +1031,74 @@ function colorNameFor(hex) {
   return hex.toUpperCase();
 }
 
+// ---------------------------------------------------------------------------
+// AMS-style spool reel. Mirrors ks_includes/afc_lite/spool_art.py + _SpoolSwatch.
+// ---------------------------------------------------------------------------
+const MIN_FILL = 0.10;
+const REEL_DETAIL_MIN_SIZE = 30;
+
+function fillFraction(weight, initial) {
+  if (weight === null || weight === undefined) return 1;
+  const w = Math.max(0, Math.round(weight));
+  const ref = (initial && initial > 0)
+    ? Math.max(initial, w)
+    : Math.max(1000, Math.ceil(w / 1000) * 1000);
+  return Math.max(MIN_FILL, Math.min(1, w / ref));
+}
+
+function spoolSvg(size, hex, opts = {}) {
+  const { dimmed = false, active = false, fill = 1, spinning = false } = opts;
+  const cx = size / 2, cy = size / 2;
+  let R = Math.max(4, size / 2 - 2);
+  let ring = "";
+  if (active) {
+    ring = `<circle cx="${cx}" cy="${cy}" r="${R + 1}" fill="none" stroke="rgb(33,196,94)" stroke-opacity="0.9" stroke-width="2.2"/>`;
+    R = Math.max(3.5, R - 2);
+  }
+  const coreR = R * 0.36;
+  const axleR = Math.max(2, coreR * 0.30);
+  const detailed = size >= REEL_DETAIL_MIN_SIZE;
+  const f = Math.max(MIN_FILL, Math.min(1, fill));
+  const windR = dimmed ? coreR : (coreR * 1.12) + ((R * 0.90) - (coreR * 1.12)) * f;
+
+  const lum = hexLuminance(hex);
+  const veryLight = lum > 0.78;
+  const dark = lum < 0.14;
+  const edge = dark ? "rgba(217,224,240,0.7)" : (veryLight ? "rgba(38,46,61,0.6)" : "rgba(255,255,255,0.25)");
+  const lineCol = (dark && !veryLight) ? "rgba(255,255,255,0.10)" : "rgba(0,0,0,0.14)";
+
+  let out = `<svg class="afc-reel" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">${ring}`;
+  // 1. Flange (dashed when the slot is empty)
+  out += `<circle cx="${cx}" cy="${cy}" r="${R}" fill="rgba(140,148,161,${dimmed ? 0.12 : 0.26})" stroke="rgba(163,171,184,${dimmed ? 0.55 : 0.85})" stroke-width="${Math.max(1.2, R * 0.07)}"${dimmed ? ' stroke-dasharray="3 2.5"' : ""}/>`;
+  if (!dimmed) {
+    // 2. Filament windings
+    out += `<circle cx="${cx}" cy="${cy}" r="${windR}" fill="${hex}" stroke="${edge}" stroke-width="1.2"/>`;
+    if (detailed && windR - coreR > 4) {
+      const count = Math.max(2, Math.min(6, Math.floor((windR - coreR) / 3)));
+      const step = (windR - coreR) / (count + 1);
+      for (let i = 1; i <= count; i++) {
+        out += `<circle cx="${cx}" cy="${cy}" r="${coreR + step * i}" fill="none" stroke="${lineCol}" stroke-width="0.7"/>`;
+      }
+    }
+    // Static gloss highlight (does not spin)
+    const gr = windR * 0.86, a1 = 200 * Math.PI / 180, a2 = 250 * Math.PI / 180;
+    out += `<path d="M ${cx + gr * Math.cos(a1)} ${cy + gr * Math.sin(a1)} A ${gr} ${gr} 0 0 1 ${cx + gr * Math.cos(a2)} ${cy + gr * Math.sin(a2)}" fill="none" stroke="rgba(255,255,255,0.26)" stroke-width="${Math.max(1.2, R * 0.07)}" stroke-linecap="round"/>`;
+  }
+  // 3. Core with rotating cut-outs
+  out += `<circle cx="${cx}" cy="${cy}" r="${coreR}" fill="rgba(168,173,184,0.97)" stroke="rgba(82,87,97,0.75)" stroke-width="1"/>`;
+  if (detailed) {
+    const spin = spinning && !dimmed && sim.animations;
+    out += `<g${spin ? ' class="reel-spin"' : ""}>`;
+    for (let i = 0; i < 3; i++) {
+      const a = i * 2 * Math.PI / 3;
+      out += `<circle cx="${cx + Math.cos(a) * coreR * 0.64}" cy="${cy + Math.sin(a) * coreR * 0.64}" r="${coreR * 0.20}" fill="var(--ks-hub-bg)"/>`;
+    }
+    out += `</g>`;
+  }
+  out += `<circle cx="${cx}" cy="${cy}" r="${axleR}" fill="var(--ks-hub-bg)" stroke="rgba(127,127,127,0.55)" stroke-width="1"/>`;
+  return out + `</svg>`;
+}
+
 function swatchBorderStyle(hex, dimmed, active) {
   const lum = hexLuminance(hex);
   const borderColor = lum < 0.14
@@ -1071,6 +1143,7 @@ const sim = {
   height: 272,
   textScale: 100,
   highContrast: false,
+  animations: true,
   laneCount: 4,
   scenario: "normal",
   available: true,
@@ -1289,6 +1362,8 @@ function syncToolbarControls() {
     b.classList.toggle("active", parseInt(b.dataset.scale, 10) === sim.textScale));
   const hcBtn = document.getElementById("hcToggleChip");
   if (hcBtn) hcBtn.classList.toggle("active", sim.highContrast);
+  const animBtn = document.getElementById("animToggleChip");
+  if (animBtn) animBtn.classList.toggle("active", sim.animations);
 }
 
 function render() {
@@ -1410,7 +1485,7 @@ function render() {
             <div class="afc-choice-grid" style="grid-template-columns:repeat(${colCols}, minmax(0, 1fr));">
               ${COLOR_PRESETS.map(([name, hex]) => `
                 <button class="afc-choice-btn afc-color-btn ${lane.color.toUpperCase() === hex ? "afc-choice-current" : ""}" data-pick-color="${hex}" data-color-name="${name}">
-                  <span class="afc-spool-swatch" style="width:20px;height:20px;background:${hex};${swatchBorderStyle(hex, false, false)}"><span class="spool-hub"></span></span>
+                  <span class="afc-spool-swatch">${spoolSvg(20, hex)}</span>
                   <span class="afc-swatch-name">${name}</span>
                 </button>
               `).join("")}
@@ -1624,7 +1699,7 @@ function render() {
             <div class="afc-choice-grid" style="grid-template-columns:repeat(${colCols}, minmax(0, 1fr));">
               ${COLOR_PRESETS.map(([name, hex]) => `
                 <button class="afc-choice-btn afc-color-btn ${sim.newColorHex.toUpperCase() === hex ? "afc-choice-current" : ""}" data-new-color="${hex}" data-new-cname="${name}">
-                  <span class="afc-spool-swatch" style="width:20px;height:20px;background:${hex};${swatchBorderStyle(hex, false, false)}"><span class="spool-hub"></span></span>
+                  <span class="afc-spool-swatch">${spoolSvg(20, hex)}</span>
                   <span class="afc-swatch-name">${name}</span>
                 </button>
               `).join("")}
@@ -1730,7 +1805,7 @@ function render() {
       });
     }
 
-    const swatchSz = layout.compactHeader ? 24 : 30;
+    const swatchSz = layout.compactHeader ? 28 : 36;
     const filterHtml = chips.map(m => `
       <button class="afc-filter-chip ${sim.spoolFilter === m ? "afc-filter-active" : ""}" data-mat="${m}">
         ${m === "ALL" ? "All" : (m === "RECENT" ? "Recent" : m)}
@@ -1744,9 +1819,7 @@ function render() {
         : "";
       return `
         <button class="afc-spool-item ${isCurrent ? "afc-spool-current" : ""}" data-spool-id="${sp.id}">
-          <div class="afc-spool-swatch" style="width:${swatchSz}px;height:${swatchSz}px;background:${sp.color};${swatchBorderStyle(sp.color, false, isCurrent)}">
-            <div class="spool-hub"></div>
-          </div>
+          <div class="afc-spool-swatch">${spoolSvg(swatchSz, sp.color, { active: isCurrent, fill: fillFraction(sp.weight) })}</div>
           <div class="afc-spool-text">
             <div class="afc-spool-name">${sp.name}</div>
             <div class="afc-spool-meta">#${sp.id} · ${sp.material} · ${sp.vendor} · ${sp.weight}g</div>
@@ -1804,7 +1877,7 @@ function render() {
     if (!lane) { sim.selectedLane = null; sim.subpage = "overview"; render(); return; }
 
     const dimmed = lane.status === "empty";
-    const swatchDia = layout.compactHeader ? 30 : 40;
+    const swatchDia = layout.compactHeader ? 36 : 48;
     const subParts = [lane.material || (dimmed ? "No Filament" : "Unknown")];
     if (!dimmed) {
       const [dExt, dBed] = defaultTempsForMaterial(lane.material);
@@ -1871,9 +1944,7 @@ function render() {
         <div class="afc-detail-header">
           <button class="afc-back-btn" id="detailBackBtn">← Back</button>
           <div class="afc-detail-identity">
-            <div class="afc-spool-swatch" style="width:${swatchDia}px;height:${swatchDia}px;background:${lane.color};opacity:${dimmed ? 0.45 : 1};${swatchBorderStyle(lane.color, dimmed, lane.active)}">
-              <div class="spool-hub"></div>
-            </div>
+            <div class="afc-spool-swatch">${spoolSvg(swatchDia, lane.color, { dimmed, active: lane.active, fill: fillFraction(lane.weight), spinning: lane.status === "busy" })}</div>
             <div class="afc-detail-text">
               <div class="afc-detail-title">${lane.display} · ${lane.tool}</div>
               <div class="afc-detail-subtitle">${subParts.join(" · ")}</div>
@@ -1997,9 +2068,7 @@ function render() {
         <div class="afc-accent-bar" style="background:${lane.color};opacity:${dimmed ? 0.32 : 0.95};"></div>
         <div class="afc-card-body">
           <div class="afc-card-top">
-            <div class="afc-spool-swatch" style="width:${layout.swatchSize}px;height:${layout.swatchSize}px;background:${lane.color};opacity:${dimmed ? 0.45 : 1};${swatchBorderStyle(lane.color, dimmed, lane.active)}">
-              <div class="spool-hub"></div>
-            </div>
+            <div class="afc-spool-swatch">${spoolSvg(layout.swatchSize, lane.color, { dimmed, active: lane.active, fill: fillFraction(lane.weight), spinning: lane.status === "busy" })}</div>
             <div class="afc-card-meta">
               <div class="afc-title-line">
                 <span class="afc-lane-title">${lane.display}</span>
@@ -2103,6 +2172,11 @@ document.querySelectorAll("#scaleControls .chip-btn").forEach(btn => {
   };
 });
 
+document.getElementById("animToggleChip").onclick = () => {
+  sim.animations = !sim.animations;
+  render();
+};
+
 document.getElementById("hcToggleChip").onclick = () => {
   sim.highContrast = !sim.highContrast;
   render();
@@ -2204,6 +2278,7 @@ logGcode("# Ready", "Accessible KlipperScreen theme simulator initialized");
   }
   if (q.get("scale")) { sim.textScale = parseInt(q.get("scale"), 10) || 100; }
   if (q.get("hc") === "1") { sim.highContrast = true; }
+  if (q.get("anim") === "0") { sim.animations = false; }
   if (q.get("lanes")) { sim.laneCount = parseInt(q.get("lanes"), 10); setActive("laneCountControls", "lanes", sim.laneCount); }
   const scenario = q.get("scenario") || sim.scenario;
   setActive("scenarioControls", "scenario", scenario);

@@ -351,6 +351,7 @@ def _install_gtk_stubs():
     gdk = types.SimpleNamespace(Screen=types.SimpleNamespace(get_default=lambda: object()))
     glib = types.SimpleNamespace(
         timeout_add_seconds=lambda _s, _cb: 1,
+        timeout_add=lambda _ms, _cb: 7,
         source_remove=lambda _i: None,
         idle_add=lambda cb, *a: cb(*a),
     )
@@ -636,6 +637,82 @@ class TestPanelWithGtkStub(unittest.TestCase):
         self.panel._step_edit_temp("extruder", 5)
         self.panel._on_apply_edit_temps(self.panel._edit_trigger_btn)
         self.assertIn("AFC_SET_SPOOL_TEMP LANE=lane1 BED_TEMP=50 EXTRUDER_TEMP=230", self.sent_gcodes)
+
+    def test_spool_reel_spins_only_when_busy_and_animations_allowed(self) -> None:
+        self.panel._printer.data["AFC_stepper lane1"]["weight"] = 500
+        self.panel._printer.data["AFC_stepper lane1"]["status"] = "Loading"
+        self.panel._printer.data["AFC_stepper lane1"]["load"] = False
+        self.panel.process_update(
+            "notify_status_update",
+            {"AFC_stepper lane1": {"status": "Loading", "load": False, "weight": 500}},
+        )
+        swatch = self.panel._cards["lane1"].swatch
+        self.assertTrue(swatch._spinning)
+        self.assertAlmostEqual(swatch._fill, 0.5)
+
+        # Animations default to off: busy lane is shown without a running timer.
+        self.assertIsNone(swatch._timer_id)
+
+        # Turning animations on starts the spin; turning them off stops it again.
+        self.panel._on_set_animations("on")
+        self.assertIsNotNone(self.panel._cards["lane1"].swatch._timer_id)
+        self.panel._on_set_animations("off")
+        self.assertIsNone(self.panel._cards["lane1"].swatch._timer_id)
+
+        # A lane that is not busy never spins even with animations enabled.
+        self.panel._on_set_animations("on")
+        self.assertFalse(self.panel._cards["lane2"].swatch._spinning)
+        self.assertIsNone(self.panel._cards["lane2"].swatch._timer_id)
+
+    def test_spool_reel_draw_handles_full_partial_empty_and_small_states(self) -> None:
+        from panels.afc_lite import _SpoolSwatch
+
+        class _Cr:
+            def __init__(self) -> None:
+                self.calls = []
+
+            def __getattr__(self, name):
+                def _record(*args, **kwargs):
+                    self.calls.append((name, args))
+                return _record
+
+        class _Ctx:
+            def get_background_color(self, _flags):
+                return types.SimpleNamespace(alpha=0.0, red=0.0, green=0.0, blue=0.0)
+
+        class _Host:
+            def __init__(self, size):
+                self._size = size
+
+            def get_allocation(self):
+                return types.SimpleNamespace(width=self._size, height=self._size)
+
+            def get_parent(self):
+                return None
+
+            def get_style_context(self):
+                return _Ctx()
+
+        def _draw(size, dimmed, active, fill):
+            swatch = _SpoolSwatch(size=size)
+            swatch.set_swatch("#E53935", dimmed=dimmed, active=active, fill=fill)
+            cr = _Cr()
+            self.assertFalse(swatch._on_draw(_Host(size), cr))
+            return cr.calls
+
+        full = _draw(40, False, False, 1.0)
+        active = _draw(40, False, True, 0.3)
+        empty = _draw(40, True, False, 1.0)
+        small = _draw(20, False, False, 0.5)
+
+        # Empty slot is drawn as a dashed empty reel with no filament disc.
+        self.assertIn(("set_dash", ([3.0, 2.5], 0)), empty)
+        self.assertNotIn("set_dash", [c[0] for c in full if c[1] and c[1][0]])
+        self.assertLess(len(empty), len(full))
+        # Active spool gets the extra green ring.
+        self.assertGreater(len(active), len(_draw(40, False, False, 0.3)))
+        # Small (colour picker) swatches skip the rotating core cut-outs.
+        self.assertLess(len(small), len(full))
 
     def test_config_csv_brands_and_materials(self) -> None:
         from ks_includes.afc_lite.config_csv import (
