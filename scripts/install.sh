@@ -10,6 +10,30 @@ if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
     exit 1
 fi
 
+OFFICIAL_MODE="ask" # ask | remove | keep
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --remove-official)
+            OFFICIAL_MODE="remove"
+            ;;
+        --keep-official)
+            OFFICIAL_MODE="keep"
+            ;;
+        -h|--help)
+            echo "Usage: $0 [--remove-official | --keep-official]"
+            echo "  --remove-official  Back up & uninstall ArmoredTurtle AFC-Klipper-Screen-Add-On if found"
+            echo "  --keep-official    Keep official AFC-Klipper-Screen-Add-On without prompting"
+            exit 0
+            ;;
+        *)
+            echo "Unknown option: $1"
+            echo "Usage: $0 [--remove-official | --keep-official]"
+            exit 1
+            ;;
+    esac
+    shift
+done
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
@@ -58,6 +82,127 @@ fi
 
 mkdir -p "${UNMOD_FILES_DIR}"
 touch "${MANIFEST}"
+
+handle_official_afc_addon() {
+    local -a found=()
+    [[ -e "${KS_DIR}/panels/AFC.py" || -L "${KS_DIR}/panels/AFC.py" ]] && found+=("${KS_DIR}/panels/AFC.py")
+    [[ -e "${KS_DIR}/afc_icons" || -L "${KS_DIR}/afc_icons" ]] && found+=("${KS_DIR}/afc_icons")
+    [[ -e "${CONFIG_DIR}/AFC_menu.conf" || -L "${CONFIG_DIR}/AFC_menu.conf" ]] && found+=("${CONFIG_DIR}/AFC_menu.conf")
+    if [[ -f "${KS_CONF}" ]] && grep -Fxq "[include AFC_menu.conf]" "${KS_CONF}"; then
+        found+=("${KS_CONF} ([include AFC_menu.conf])")
+    fi
+
+    if [[ "${#found[@]}" -eq 0 ]]; then
+        return 0
+    fi
+
+    echo "Detected official ArmoredTurtle AFC-Klipper-Screen-Add-On installed:"
+    for item in "${found[@]}"; do
+        echo "  - ${item}"
+    done
+
+    local do_remove=0
+    if [[ "${OFFICIAL_MODE}" == "remove" ]]; then
+        do_remove=1
+    elif [[ "${OFFICIAL_MODE}" == "keep" ]]; then
+        echo "Keeping official addon (--keep-official)."
+        return 0
+    else
+        local answer=""
+        if [[ -t 0 ]]; then
+            read -r -p "Back up and uninstall the official AFC-Klipper-Screen-Add-On? [y/N]: " answer || true
+        elif [[ -r /dev/tty ]]; then
+            read -r -p "Back up and uninstall the official AFC-Klipper-Screen-Add-On? [y/N]: " answer </dev/tty || true
+        else
+            echo "Non-interactive shell detected. Re-run with --remove-official to back up and uninstall it."
+            return 0
+        fi
+        case "${answer}" in
+            [yY]|[yY][eE][sS])
+                do_remove=1
+                ;;
+            *)
+                echo "Keeping official addon."
+                return 0
+                ;;
+        esac
+    fi
+
+    if [[ "${do_remove}" -ne 1 ]]; then
+        return 0
+    fi
+
+    local off_bkp
+    off_bkp="${AFC_TOUCH_DIR}/official_addon_backup_$(date +%Y%m%d_%H%M%S)"
+    mkdir -p "${off_bkp}"
+    local log_file="${off_bkp}/official_backup.log"
+    : > "${log_file}"
+
+    if [[ -f "${KS_CONF}" ]]; then
+        cp -a "${KS_CONF}" "${off_bkp}/KlipperScreen.conf"
+        local tmp_ks
+        tmp_ks="$(mktemp)"
+        local preserve=false
+        while IFS= read -r line || [[ -n "${line}" ]]; do
+            if [[ "${line}" == "#~# --- Do not edit below this line. This section is auto generated --- #~#" ]]; then
+                preserve=true
+            fi
+            if [[ "${preserve}" == "true" ]]; then
+                printf "%s\n" "${line}" >> "${tmp_ks}"
+                continue
+            fi
+            if [[ "${line}" == "[include AFC_menu.conf]" ]]; then
+                continue
+            fi
+            printf "%s\n" "${line}" >> "${tmp_ks}"
+        done < "${KS_CONF}"
+        mv "${tmp_ks}" "${KS_CONF}"
+        echo "Removed [include AFC_menu.conf] from ${KS_CONF}" >> "${log_file}"
+    fi
+
+    if [[ -f "${KS_DIR}/.git/info/exclude" ]]; then
+        cp -a "${KS_DIR}/.git/info/exclude" "${off_bkp}/git_info_exclude"
+        local tmp_ex
+        tmp_ex="$(mktemp)"
+        grep -Fxv -e "panels/AFC.py" -e "**/afc_icons" "${KS_DIR}/.git/info/exclude" > "${tmp_ex}" || true
+        mv "${tmp_ex}" "${KS_DIR}/.git/info/exclude"
+        echo "Cleaned official exclude rules in ${KS_DIR}/.git/info/exclude" >> "${log_file}"
+    fi
+
+    for p in "${KS_DIR}/panels/AFC.py" "${CONFIG_DIR}/AFC_menu.conf" "${KS_DIR}/afc_icons"; do
+        if [[ -e "${p}" || -L "${p}" ]]; then
+            local bname
+            bname="$(basename "${p}")"
+            if [[ -L "${p}" ]]; then
+                printf "%s -> %s\n" "${p}" "$(readlink "${p}" || true)" >> "${log_file}"
+            fi
+            cp -aL "${p}" "${off_bkp}/${bname}" 2>/dev/null || cp -a "${p}" "${off_bkp}/${bname}" 2>/dev/null || true
+            rm -rf "${p}"
+            echo "Removed ${p}" >> "${log_file}"
+        fi
+    done
+
+    if [[ -d "${KS_DIR}/styles" ]]; then
+        for img_dir in "${KS_DIR}"/styles/*/images; do
+            [[ -d "${img_dir}" ]] || continue
+            for icon in "${img_dir}"/*; do
+                [[ -L "${icon}" ]] || continue
+                local dest
+                dest="$(readlink "${icon}" || true)"
+                if [[ "${dest}" == *"AFC-Klipper-Screen-Add-On"* || "${dest}" == *"/afc_icons/"* ]]; then
+                    printf "Removed theme icon symlink: %s -> %s\n" "${icon}" "${dest}" >> "${log_file}"
+                    rm -f "${icon}"
+                fi
+            done
+        done
+    fi
+
+    echo "Backed up official addon files to: ${off_bkp}"
+    echo "Uninstalled official AFC-Klipper-Screen-Add-On."
+    echo ""
+}
+
+handle_official_afc_addon
 
 sha256_file() {
     local f="$1"

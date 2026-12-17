@@ -72,13 +72,14 @@ chmod +x scripts/install.sh scripts/uninstall.sh
 ```
 
 The installer will automatically:
-1. Back up unmodified originals of every file it touches into `~/printer_data/config/AFC_Touch/unmodified_backups/`
-2. Link the panel (`panels/afc_lite.py`) and helper package (`ks_includes/afc_lite`) into `~/KlipperScreen/`
-3. Install the `afc-lite.svg` menu icon into your KlipperScreen theme folders
-4. Link `afc_lite_menu.conf` into `~/printer_data/config/` and add `[include afc_lite_menu.conf]` to `KlipperScreen.conf`
-5. Configure the Moonraker `update_manager` include (`moonraker_afc_touch.conf`) if `moonraker.conf` is present
-6. Seed `~/printer_data/config/AFC_Touch/` with editable `brands.csv`, `materials.csv`, `colors.csv`, and `settings.cfg`
-7. Restart `KlipperScreen.service`
+1. Check if the official ArmoredTurtle `AFC-Klipper-Screen-Add-On` is installed and offer to back it up (`~/printer_data/config/AFC_Touch/official_addon_backup_<timestamp>/`) and uninstall it cleanly *(pass `--remove-official` or `--keep-official` for non-interactive runs)*
+2. Back up unmodified originals of every file it touches into `~/printer_data/config/AFC_Touch/unmodified_backups/`
+3. Link the panel (`panels/afc_lite.py`) and helper package (`ks_includes/afc_lite`) into `~/KlipperScreen/`
+4. Install the `afc-lite.svg` menu icon into your KlipperScreen theme folders
+5. Link `afc_lite_menu.conf` into `~/printer_data/config/` and add `[include afc_lite_menu.conf]` to `KlipperScreen.conf`
+6. Configure the Moonraker `update_manager` include (`moonraker_afc_touch.conf`) if `moonraker.conf` is present
+7. Seed `~/printer_data/config/AFC_Touch/` with editable `brands.csv`, `materials.csv`, `colors.csv`, and `settings.cfg`
+8. Restart `KlipperScreen.service`
 
 ### Custom Install Paths
 If KlipperScreen or your printer config is in a non-default folder, pass environment variables:
