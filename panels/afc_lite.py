@@ -80,6 +80,7 @@ from ks_includes.afc_lite.presets import (  # noqa: E402
 from ks_includes.afc_lite.settings import (  # noqa: E402
     VALID_ANIMATIONS,
     VALID_FONT_PTS,
+    VALID_LAYOUTS,
     UiSettings,
     add_custom_brand,
     ensure_settings_file,
@@ -556,14 +557,18 @@ class _LaneCard(Gtk.Button):
             self.get_style_context().add_class("afc-card-vertical")
         self.connect("clicked", self._handle_click)
 
-        outer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6 if layout.vertical_cards else 8)
+        narrow_card = layout.tier in ("ultra_compact", "compact", "portrait")
+        outer_spacing = (3 if narrow_card else 6) if layout.vertical_cards else 8
+        outer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=outer_spacing)
         outer.set_hexpand(True)
         outer.set_vexpand(True)
 
-        self.accent_bar = _AccentBar(width=4 if (layout.compact_header or layout.vertical_cards) else 6)
+        bar_width = (3 if narrow_card else 5) if layout.vertical_cards else (4 if layout.compact_header else 6)
+        self.accent_bar = _AccentBar(width=bar_width)
         outer.pack_start(self.accent_bar, False, False, 0)
 
-        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6 if layout.vertical_cards else 4)
+        body_spacing = 2 if layout.tier == "ultra_compact" else (4 if (narrow_card or not layout.vertical_cards) else 6)
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=body_spacing)
         body.set_hexpand(True)
         body.set_vexpand(True)
         body.set_valign(Gtk.Align.FILL if layout.vertical_cards else Gtk.Align.CENTER)
@@ -571,19 +576,16 @@ class _LaneCard(Gtk.Button):
         self.swatch = _SpoolSwatch(size=layout.swatch_size, show_feed=True)
 
         self.name_label = Gtk.Label()
-        self.name_label.set_xalign(0.0)
+        self.name_label.set_xalign(0.5 if layout.vertical_cards else 0.0)
         self.name_label.set_ellipsize(Pango.EllipsizeMode.END)
         self.name_label.get_style_context().add_class("afc-lane-title")
 
         self.tool_badge = Gtk.Label()
-        self.tool_badge.set_valign(Gtk.Align.CENTER)
-        if hasattr(self.tool_badge, "set_single_line_mode"):
-            self.tool_badge.set_single_line_mode(True)
-        self.tool_badge.get_style_context().add_class("afc-tool-pill")
+        self.tool_badge.set_no_show_all(True)
+        self.tool_badge.hide()
 
         title_line = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
         title_line.pack_start(self.name_label, True, True, 0)
-        title_line.pack_end(self.tool_badge, False, False, 0)
 
         meta_line = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
         if layout.vertical_cards:
@@ -613,10 +615,10 @@ class _LaneCard(Gtk.Button):
         self.unit_label.get_style_context().add_class("afc-lane-unit")
 
         if layout.vertical_cards:
-            # Vertical Bambu AMS bay: top Slot+T0, big centered 3D spool hero, bottom material+badge.
-            body.pack_start(title_line, False, False, 0)
+            # Vertical Bambu AMS bay: spool hero on top, slot + material + badge below.
             self.swatch.set_vexpand(True)
             body.pack_start(self.swatch, True, True, 0)
+            body.pack_start(title_line, False, False, 0)
             body.pack_start(meta_line, False, False, 0)
             self.status_badge.set_hexpand(True)
             bottom_row.pack_start(self.status_badge, True, True, 0)
@@ -659,14 +661,8 @@ class _LaneCard(Gtk.Button):
         )
 
         self.name_label.set_text(lane.display_name)
-
-        if lane.tool_map:
-            self.tool_badge.set_text(lane.tool_map)
-            self.tool_badge.set_no_show_all(False)
-            self.tool_badge.show()
-        else:
-            self.tool_badge.set_no_show_all(True)
-            self.tool_badge.hide()
+        self.tool_badge.set_no_show_all(True)
+        self.tool_badge.hide()
 
         self.material_label.set_text(lane.material_display)
 
@@ -721,6 +717,7 @@ class Panel(ScreenPanel):
             getattr(self._screen, "height", 480),
             4,
             self._settings.font_size,
+            self._settings.layout_mode,
         )
         self._current_page: int = self._settings.last_page
         self._selected_lane: Optional[str] = None
@@ -1463,6 +1460,21 @@ class Panel(ScreenPanel):
             self._scale_btns[pt] = btn
         body.pack_start(size_row, False, False, 0)
 
+        layout_hdr = Gtk.Label(label="Lane Layout")
+        layout_hdr.set_xalign(0.0)
+        layout_hdr.get_style_context().add_class("afc-section-title")
+        body.pack_start(layout_hdr, False, False, 0)
+
+        layout_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        layout_row.set_homogeneous(True)
+        self._layout_btns: Dict[str, Gtk.Button] = {}
+        for mode, label in (("auto", "Auto"), ("vertical", "4 Vertical"), ("grid", "2×2 Grid")):
+            btn = self._make_choice_button(label)
+            btn.connect("clicked", lambda _w, m=mode: self._on_set_layout_mode(m))
+            layout_row.pack_start(btn, True, True, 0)
+            self._layout_btns[mode] = btn
+        body.pack_start(layout_row, False, False, 0)
+
         # High Contrast Section
         hc_hdr = Gtk.Label(label="High Contrast Mode")
         hc_hdr.set_xalign(0.0)
@@ -1814,7 +1826,9 @@ class Panel(ScreenPanel):
             return
         self._alloc_width = w
         self._alloc_height = h
-        new_layout = compute_layout(w, h, len(self._state.lanes), self._settings.font_size)
+        new_layout = compute_layout(
+            w, h, len(self._state.lanes), self._settings.font_size, self._settings.layout_mode
+        )
         if new_layout != self._layout and not self._relayout_pending:
             self._relayout_pending = True
             GLib.idle_add(self._relayout_after_allocate)
@@ -1844,7 +1858,7 @@ class Panel(ScreenPanel):
         width, height = self._effective_viewport_size()
         lane_count = len(self._state.lanes)
         self._layout = compute_layout(
-            width, height, lane_count, self._settings.font_size
+            width, height, lane_count, self._settings.font_size, self._settings.layout_mode
         )
         self._apply_layout_metrics(self._layout)
 
@@ -2175,8 +2189,7 @@ class Panel(ScreenPanel):
         for lane_name, card in self._cards.items():
             lane = self._state.get_lane(lane_name)
             if lane is not None:
-                if not lane.tool_map:
-                    card.tool_badge.hide()
+                card.tool_badge.hide()
                 if not (self._layout.show_weight and lane.weight_display and lane.status != STATUS_EMPTY):
                     card.weight_label.hide()
                 if not (show_unit and self._layout.show_unit_label and lane.unit):
@@ -2421,6 +2434,13 @@ class Panel(ScreenPanel):
             self._stack.set_transition_type(Gtk.StackTransitionType.NONE)
             self._stack.set_transition_duration(0)
 
+    def _on_set_layout_mode(self, mode: str) -> None:
+        if mode not in VALID_LAYOUTS:
+            return
+        self._settings = replace(self._settings, layout_mode=mode)
+        save_settings(self._settings)
+        self._render()
+
     def _on_set_high_contrast(self, enabled: bool) -> None:
         self._settings = replace(self._settings, high_contrast=enabled)
         save_settings(self._settings)
@@ -2444,6 +2464,15 @@ class Panel(ScreenPanel):
                 ctx.remove_class("afc-choice-current")
                 ctx.remove_class("active")
 
+        for mode, btn in self._layout_btns.items():
+            ctx = btn.get_style_context()
+            if mode == self._settings.layout_mode:
+                ctx.add_class("afc-choice-current")
+                ctx.add_class("active")
+            else:
+                ctx.remove_class("afc-choice-current")
+                ctx.remove_class("active")
+
         for btn, active in (
             (self._hc_off_btn, not self._settings.high_contrast),
             (self._hc_on_btn, self._settings.high_contrast),
@@ -2459,6 +2488,15 @@ class Panel(ScreenPanel):
         for mode, btn in self._anim_btns.items():
             ctx = btn.get_style_context()
             if mode == self._settings.animations:
+                ctx.add_class("afc-choice-current")
+                ctx.add_class("active")
+            else:
+                ctx.remove_class("afc-choice-current")
+                ctx.remove_class("active")
+
+        for mode, btn in self._layout_btns.items():
+            ctx = btn.get_style_context()
+            if mode == self._settings.layout_mode:
                 ctx.add_class("afc-choice-current")
                 ctx.add_class("active")
             else:

@@ -39,9 +39,16 @@ class LayoutSpec:
     weight_columns: int = 4
     vertical_cards: bool = False
     color_swatch_size: int = 34
+    layout_mode: str = "auto"
 
 
-def compute_layout(width: int, height: int, lane_count: int, font_size: int = 12) -> LayoutSpec:
+def compute_layout(
+    width: int,
+    height: int,
+    lane_count: int,
+    font_size: int = 12,
+    layout_mode: str = "auto",
+) -> LayoutSpec:
     """Calculate grid geometry and density flags for a given screen size."""
     w = max(240, int(width or 800))
     h = max(200, int(height or 480))
@@ -55,45 +62,35 @@ def compute_layout(width: int, height: int, lane_count: int, font_size: int = 12
     else:
         pt = min((12, 14, 16, 18), key=lambda p: abs(p - raw_fs))
     scale_factor = pt / 12.0
+    norm_mode = layout_mode.strip().lower() if isinstance(layout_mode, str) else "auto"
+    if norm_mode not in ("auto", "vertical", "grid"):
+        norm_mode = "auto"
 
     is_portrait = h > w + 20
+    effective_mode = ("grid" if is_portrait else "vertical") if norm_mode == "auto" else norm_mode
 
     if is_portrait:
         tier = "portrait"
         css_class = "afc-tier-portrait"
-        if w < 400:
-            columns = 1
-            lanes_per_page = 4
-            swatch_size = 36
-            card_spacing = 8
-            outer_margin = 8
+        if w < 420:
+            card_spacing = 6
+            outer_margin = 6
             compact_header = True
         elif w >= 680:
-            columns = 3 if count >= 7 else (2 if count >= 2 else 1)
-            lanes_per_page = 9 if columns == 3 else 8
-            swatch_size = 52
             card_spacing = 12
             outer_margin = 14
             compact_header = False
         else:
-            columns = 2 if count > 2 else 1
-            lanes_per_page = 8 if h >= 680 else 6
-            swatch_size = 44
-            card_spacing = 10
-            outer_margin = 10
+            card_spacing = 8 if effective_mode == "grid" else 6
+            outer_margin = 8 if effective_mode == "grid" else 6
             compact_header = False
-        show_weight = True
-        show_unit_label = w >= 380
+        show_unit_label = w >= 460
         stack_detail_actions = True
     elif h <= 340 and w <= 560:
         tier = "ultra_compact"
         css_class = "afc-tier-xs"
-        columns = 1 if (w < 380 or count == 1) else 2
-        lanes_per_page = 2 if w < 380 else 4
-        swatch_size = 28 if w < 380 else 30
-        card_spacing = 6
-        outer_margin = 6
-        show_weight = False
+        card_spacing = 4
+        outer_margin = 4
         show_unit_label = False
         compact_header = True
         stack_detail_actions = False
@@ -101,92 +98,86 @@ def compute_layout(width: int, height: int, lane_count: int, font_size: int = 12
         # Wide, short bar displays (e.g. 800x320, 1024x320) work best with 1 row.
         tier = "compact"
         css_class = "afc-tier-sm"
-        columns = min(count, 4 if w >= 740 else 3)
-        lanes_per_page = columns
-        swatch_size = 32
         card_spacing = 8
         outer_margin = 8
-        show_weight = w >= 720
         show_unit_label = False
         compact_header = True
         stack_detail_actions = False
     elif w <= 600 and h <= 560:
         tier = "compact"
         css_class = "afc-tier-sm"
-        columns = 2 if count >= 2 else 1
-        lanes_per_page = 6 if (h >= 460 and count > 4) else 4
-        swatch_size = 38
-        card_spacing = 8
-        outer_margin = 8
-        show_weight = True
-        show_unit_label = h >= 460
+        card_spacing = 6
+        outer_margin = 6
+        show_unit_label = h >= 460 and w >= 500
         compact_header = False
         stack_detail_actions = False
     elif w < 960 and h < 760:
         tier = "standard"
         css_class = "afc-tier-md"
-        if count >= 4:
-            columns = 4 if w >= 700 else (3 if count > 4 else 2)
-        elif count == 3:
-            columns = 3 if w >= 700 else 2
-        elif count == 2:
-            columns = 2
-        else:
-            columns = 1
-        lanes_per_page = 8
-        swatch_size = 50 if count <= 4 else 38
         card_spacing = 10 if count <= 4 else 8
         outer_margin = 12
-        show_weight = True
         show_unit_label = True
         compact_header = False
         stack_detail_actions = False
     elif w < 1260 and h < 760:
         tier = "large"
         css_class = "afc-tier-lg"
-        columns = 4 if count >= 4 else count
-        lanes_per_page = 12 if (h >= 640 and count > 8) else 8
-        swatch_size = 56
         card_spacing = 14
         outer_margin = 16
-        show_weight = True
         show_unit_label = True
         compact_header = False
         stack_detail_actions = False
     else:
         tier = "xlarge"
         css_class = "afc-tier-xl"
-        columns = 4 if count >= 4 else count
-        lanes_per_page = 12 if count > 8 else 8
-        swatch_size = 64
         card_spacing = 16
         outer_margin = 20
-        show_weight = True
         show_unit_label = True
         compact_header = False
         stack_detail_actions = False
 
-    # Larger font sizes need bigger cards: fewer columns/lanes per page.
-    if pt >= 14:
-        if tier == "standard":
-            columns, lanes_per_page = min(columns, 2), 4
-        elif tier == "portrait":
-            columns = 2 if (pt == 14 and w >= 420) else 1
-            lanes_per_page = 4 if w >= 420 else 3
-        elif tier in ("large", "xlarge") and pt >= 17:
-            columns = min(columns, 3)
-            lanes_per_page = min(lanes_per_page, 6)
-    if pt >= 16:
-        if tier == "ultra_compact" and count > 2:
-            columns, lanes_per_page = min(columns, 2), 2
-    if pt >= 18:
-        if tier == "compact" and count > 2:
-            columns, lanes_per_page = min(columns, 2), (2 if h < 380 else min(lanes_per_page, 4))
-        elif tier in ("standard", "portrait") and h < 500:
-            lanes_per_page = min(lanes_per_page, 4)
+    if effective_mode == "grid":
+        if w < 360 and pt >= 16:
+            columns = 1
+        else:
+            columns = min(count, 2)
+        if is_portrait and h >= 680 and count > 4 and pt == 12:
+            lanes_per_page = 8
+        elif h <= 340 and pt >= 14 and count > 2:
+            lanes_per_page = 2
+        else:
+            lanes_per_page = 4
+        if count <= 4 and not (h <= 340 and pt >= 14 and count > 2):
+            lanes_per_page = max(lanes_per_page, min(count, 4))
+    else:
+        if w < 420:
+            columns = min(count, 2)
+            lanes_per_page = 2 if h <= 340 else min(count, 4)
+        else:
+            columns = min(count, 4)
+            lanes_per_page = 4
 
-    if count <= 4 and not (pt >= 16 and tier == "ultra_compact"):
-        lanes_per_page = max(lanes_per_page, min(count, 4))
+        # Larger font sizes reduce column count on narrower screens to keep vertical cards legible.
+        if pt >= 14 and w <= 580:
+            columns = min(columns, 2)
+            lanes_per_page = 2 if h <= 340 else 4
+        if pt >= 16 and tier == "standard":
+            columns = min(columns, 2)
+            lanes_per_page = 2 if h < 380 else 4
+        if pt >= 18:
+            if tier == "compact" and h < 380 and count > 2:
+                columns = min(columns, 2)
+                lanes_per_page = 2
+            elif tier == "large" and w < 900:
+                columns = min(columns, 2)
+
+        columns = max(1, min(columns, count))
+        if count <= 4 and not (h <= 340 and (w < 420 or (pt >= 14 and w <= 580) or (pt >= 18 and w <= 860))):
+            lanes_per_page = max(lanes_per_page, min(count, 4))
+
+    columns = max(1, min(columns, count))
+
+    show_weight = (tier != "ultra_compact") and not (h <= 340 and w < 720) and (w >= 540 or columns <= 2)
 
     # Derive sub-grid column counts directly from effective pixel width & font size.
     eff_w = max(200, w - (2 * outer_margin))
@@ -214,19 +205,34 @@ def compute_layout(width: int, height: int, lane_count: int, font_size: int = 12
     visible_on_page = min(count, lanes_per_page)
     rows = max(1, math.ceil(visible_on_page / columns))
 
-    vertical_cards = (
-        (rows == 1 and columns >= 2 and h >= 420 and pt == 12 and not is_portrait)
-        or (tier == "portrait" and columns == 2 and h >= 620 and rows <= 2 and pt <= 14)
-    )
+    vertical_cards = not (h <= 340 and rows >= 2)
     if vertical_cards:
-        if tier == "xlarge":
-            swatch_size = 152
-        elif tier == "large":
-            swatch_size = 136
-        elif tier == "portrait":
-            swatch_size = 120
+        if rows == 1:
+            if tier == "ultra_compact":
+                swatch_size = 54 if pt == 12 else 44
+            elif tier == "compact":
+                swatch_size = 60 if h <= 340 else (84 if pt == 12 else 68)
+            elif tier == "portrait":
+                swatch_size = 56 if w < 420 else (76 if w < 680 else 112)
+            elif tier == "standard":
+                swatch_size = 116 if pt <= 14 else 96
+            elif tier == "large":
+                swatch_size = 136
+            else:
+                swatch_size = 152
         else:
-            swatch_size = 116
+            if tier == "portrait":
+                swatch_size = 64 if rows >= 3 else (72 if h < 620 else 108)
+            elif tier == "compact":
+                swatch_size = 52
+            elif tier == "standard":
+                swatch_size = 50
+            elif tier == "large":
+                swatch_size = 76
+            else:
+                swatch_size = 88
+    else:
+        swatch_size = 28 if w < 380 else 30
 
     color_swatch_size = 28 if tier == "ultra_compact" else (40 if tier in ("large", "xlarge") else 34)
 
@@ -253,4 +259,5 @@ def compute_layout(width: int, height: int, lane_count: int, font_size: int = 12
         weight_columns=weight_columns,
         vertical_cards=vertical_cards,
         color_swatch_size=color_swatch_size,
+        layout_mode=norm_mode,
     )

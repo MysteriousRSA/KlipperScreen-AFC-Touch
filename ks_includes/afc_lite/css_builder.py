@@ -138,11 +138,18 @@ def build_css(tier: str, font_pt: int = DEFAULT_FONT_PT) -> str:
         rules.append(f"{_PREFIX}{selector} {{ opacity: {opacity}; }}")
 
     if tier == "ultra_compact":
-        card_padding = "5px 8px 5px 6px"
+        card_padding = "5px 4px 5px 3px"
+        badge_padding = "2px 4px"
+    elif tier in ("compact", "portrait"):
+        card_padding = "6px 5px 6px 4px"
+        badge_padding = "2px 5px"
     elif tier == "xlarge":
-        card_padding = "12px 14px 12px 10px"
+        card_padding = "12px 12px 12px 8px"
+        badge_padding = "2px 8px"
     else:
-        card_padding = "8px 10px 8px 8px"
+        card_padding = "8px 8px 8px 6px"
+        badge_padding = "2px 8px"
     rules.append(f"{_PREFIX}button.afc-lane-card {{ padding: {card_padding}; }}")
+    rules.append(f"{_PREFIX}.afc-status-badge {{ padding: {badge_padding}; }}")
 
     return "\n".join(rules) + "\n"

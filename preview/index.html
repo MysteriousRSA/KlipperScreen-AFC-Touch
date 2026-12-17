@@ -470,9 +470,12 @@
     justify-content: center;
   }
   .afc-spool-swatch svg { display: block; overflow: visible; }
-  .afc-card-vertical .afc-card-body { justify-content: space-between; gap: 5px; }
+  .afc-card-vertical .afc-card-body { justify-content: space-between; gap: 3px; }
+  .afc-card-vertical .afc-title-line { justify-content: center; }
+  .afc-card-vertical .afc-lane-title { text-align: center; }
   .afc-card-vertical .afc-material-line { justify-content: center; }
   .afc-card-vertical .afc-card-bottom { justify-content: center; }
+  .afc-card-vertical .afc-status-badge { text-align: center; }
   .afc-card-vertical .afc-spool-swatch { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; }
 
   /* Animated filament scroll & feed chevrons when busy */
@@ -959,7 +962,11 @@ function buildDynamicCss(tier, fontPt) {
   lines.push(`.afc-quick-btn, .afc-pager-btn, .afc-filter-chip, .afc-back-btn, .afc-choice-btn { min-height: ${btnH}px; min-width: ${btnH}px; }`);
   lines.push(`.afc-spool-trigger-btn, .afc-edit-btn { min-height: ${trigH}px; }`);
   lines.push(`.afc-action-btn { min-height: ${actH}px; }`);
-  lines.push(`.afc-lane-card { padding: ${compact ? "5px 8px 5px 6px" : (xlarge ? "12px 14px 12px 10px" : "8px 10px 8px 8px")}; }`);
+  const narrow = tier === "compact" || tier === "portrait";
+  const cardPad = compact ? "5px 4px 5px 3px" : (narrow ? "6px 5px 6px 4px" : (xlarge ? "12px 12px 12px 8px" : "8px 8px 8px 6px"));
+  const badgePad = compact ? "2px 4px" : (narrow ? "2px 5px" : "2px 8px");
+  lines.push(`.afc-lane-card { padding: ${cardPad}; }`);
+  lines.push(`.afc-status-badge { padding: ${badgePad}; }`);
   return lines.join("\n");
 }
 
@@ -971,80 +978,91 @@ function normalizeFontPt(raw) {
   return [12, 14, 16, 18].includes(n) ? n : 12;
 }
 
-function computeLayout(width, height, laneCount, fontSize = 12) {
+function computeLayout(width, height, laneCount, fontSize = 12, layoutMode = "auto") {
   const w = Math.max(240, width);
   const h = Math.max(200, height);
   const count = Math.max(1, laneCount);
   const pt = normalizeFontPt(fontSize);
   const scaleFactor = pt / 12;
+  let normMode = typeof layoutMode === "string" ? layoutMode.trim().toLowerCase() : "auto";
+  if (!["auto", "vertical", "grid"].includes(normMode)) normMode = "auto";
   const isPortrait = h > w + 20;
+  const effectiveMode = normMode === "auto" ? (isPortrait ? "grid" : "vertical") : normMode;
 
   let tier, cssClass, columns, lanesPerPage, swatchSize, cardSpacing, outerMargin,
       showWeight, showUnitLabel, compactHeader, stackDetailActions;
 
   if (isPortrait) {
     tier = "portrait"; cssClass = "afc-tier-portrait";
-    if (w < 400) {
-      columns = 1; lanesPerPage = 4; swatchSize = 36; cardSpacing = 8; outerMargin = 8; compactHeader = true;
+    if (w < 420) {
+      cardSpacing = 6; outerMargin = 6; compactHeader = true;
     } else if (w >= 680) {
-      columns = count >= 7 ? 3 : (count >= 2 ? 2 : 1); lanesPerPage = columns === 3 ? 9 : 8;
-      swatchSize = 52; cardSpacing = 12; outerMargin = 14; compactHeader = false;
+      cardSpacing = 12; outerMargin = 14; compactHeader = false;
     } else {
-      columns = count > 2 ? 2 : 1; lanesPerPage = h >= 680 ? 8 : 6;
-      swatchSize = 44; cardSpacing = 10; outerMargin = 10; compactHeader = false;
+      cardSpacing = effectiveMode === "grid" ? 8 : 6;
+      outerMargin = effectiveMode === "grid" ? 8 : 6;
+      compactHeader = false;
     }
-    showWeight = true; showUnitLabel = w >= 380; stackDetailActions = true;
+    showUnitLabel = w >= 460; stackDetailActions = true;
   } else if (h <= 340 && w <= 560) {
     tier = "ultra_compact"; cssClass = "afc-tier-xs";
-    columns = (w < 380 || count === 1) ? 1 : 2; lanesPerPage = w < 380 ? 2 : 4;
-    swatchSize = w < 380 ? 28 : 30; cardSpacing = 6; outerMargin = 6;
-    showWeight = false; showUnitLabel = false; compactHeader = true; stackDetailActions = false;
+    cardSpacing = 4; outerMargin = 4;
+    showUnitLabel = false; compactHeader = true; stackDetailActions = false;
   } else if (h <= 340 && w > 560) {
     tier = "compact"; cssClass = "afc-tier-sm";
-    columns = Math.min(count, w >= 740 ? 4 : 3); lanesPerPage = columns;
-    swatchSize = 32; cardSpacing = 8; outerMargin = 8;
-    showWeight = w >= 720; showUnitLabel = false; compactHeader = true; stackDetailActions = false;
+    cardSpacing = 8; outerMargin = 8;
+    showUnitLabel = false; compactHeader = true; stackDetailActions = false;
   } else if (w <= 600 && h <= 560) {
     tier = "compact"; cssClass = "afc-tier-sm";
-    columns = count >= 2 ? 2 : 1; lanesPerPage = (h >= 460 && count > 4) ? 6 : 4;
-    swatchSize = 38; cardSpacing = 8; outerMargin = 8;
-    showWeight = true; showUnitLabel = h >= 460; compactHeader = false; stackDetailActions = false;
+    cardSpacing = 6; outerMargin = 6;
+    showUnitLabel = h >= 460 && w >= 500; compactHeader = false; stackDetailActions = false;
   } else if (w < 960 && h < 760) {
     tier = "standard"; cssClass = "afc-tier-md";
-    if (count >= 4) columns = w >= 700 ? 4 : (count > 4 ? 3 : 2);
-    else if (count === 3) columns = w >= 700 ? 3 : 2;
-    else if (count === 2) columns = 2;
-    else columns = 1;
-    lanesPerPage = 8;
-    swatchSize = count <= 4 ? 50 : 38; cardSpacing = count <= 4 ? 10 : 8; outerMargin = 12;
-    showWeight = true; showUnitLabel = true; compactHeader = false; stackDetailActions = false;
+    cardSpacing = count <= 4 ? 10 : 8; outerMargin = 12;
+    showUnitLabel = true; compactHeader = false; stackDetailActions = false;
   } else if (w < 1260 && h < 760) {
     tier = "large"; cssClass = "afc-tier-lg";
-    columns = count >= 4 ? 4 : count; lanesPerPage = (h >= 640 && count > 8) ? 12 : 8;
-    swatchSize = 56; cardSpacing = 14; outerMargin = 16;
-    showWeight = true; showUnitLabel = true; compactHeader = false; stackDetailActions = false;
+    cardSpacing = 14; outerMargin = 16;
+    showUnitLabel = true; compactHeader = false; stackDetailActions = false;
   } else {
     tier = "xlarge"; cssClass = "afc-tier-xl";
-    columns = count >= 4 ? 4 : count; lanesPerPage = count > 8 ? 12 : 8;
-    swatchSize = 64; cardSpacing = 16; outerMargin = 20;
-    showWeight = true; showUnitLabel = true; compactHeader = false; stackDetailActions = false;
+    cardSpacing = 16; outerMargin = 20;
+    showUnitLabel = true; compactHeader = false; stackDetailActions = false;
   }
 
-  if (pt >= 14) {
-    if (tier === "standard") { columns = Math.min(columns, 2); lanesPerPage = 4; }
-    else if (tier === "portrait") { columns = (pt === 14 && w >= 420) ? 2 : 1; lanesPerPage = w >= 420 ? 4 : 3; }
-    else if ((tier === "large" || tier === "xlarge") && pt >= 17) { columns = Math.min(columns, 3); lanesPerPage = Math.min(lanesPerPage, 6); }
+  if (effectiveMode === "grid") {
+    columns = (w < 360 && pt >= 16) ? 1 : Math.min(count, 2);
+    if (isPortrait && h >= 680 && count > 4 && pt === 12) lanesPerPage = 8;
+    else if (h <= 340 && pt >= 14 && count > 2) lanesPerPage = 2;
+    else lanesPerPage = 4;
+    if (count <= 4 && !(h <= 340 && pt >= 14 && count > 2)) {
+      lanesPerPage = Math.max(lanesPerPage, Math.min(count, 4));
+    }
+  } else {
+    if (w < 420) {
+      columns = Math.min(count, 2); lanesPerPage = h <= 340 ? 2 : Math.min(count, 4);
+    } else {
+      columns = Math.min(count, 4); lanesPerPage = 4;
+    }
+    if (pt >= 14 && w <= 580) {
+      columns = Math.min(columns, 2);
+      lanesPerPage = h <= 340 ? 2 : 4;
+    }
+    if (pt >= 16 && tier === "standard") {
+      columns = Math.min(columns, 2);
+      lanesPerPage = h < 380 ? 2 : 4;
+    }
+    if (pt >= 18) {
+      if (tier === "compact" && h < 380 && count > 2) { columns = Math.min(columns, 2); lanesPerPage = 2; }
+      else if (tier === "large" && w < 900) { columns = Math.min(columns, 2); }
+    }
+    columns = Math.max(1, Math.min(columns, count));
+    if (count <= 4 && !(h <= 340 && (w < 420 || (pt >= 14 && w <= 580) || (pt >= 18 && w <= 860)))) {
+      lanesPerPage = Math.max(lanesPerPage, Math.min(count, 4));
+    }
   }
-  if (pt >= 16) {
-    if (tier === "ultra_compact" && count > 2) { columns = Math.min(columns, 2); lanesPerPage = 2; }
-  }
-  if (pt >= 18) {
-    if (tier === "compact" && count > 2) { columns = Math.min(columns, 2); lanesPerPage = h < 380 ? 2 : Math.min(lanesPerPage, 4); }
-    else if ((tier === "standard" || tier === "portrait") && h < 500) { lanesPerPage = Math.min(lanesPerPage, 4); }
-  }
-  if (count <= 4 && !(pt >= 16 && tier === "ultra_compact")) {
-    lanesPerPage = Math.max(lanesPerPage, Math.min(count, 4));
-  }
+  columns = Math.max(1, Math.min(columns, count));
+  showWeight = (tier !== "ultra_compact") && !(h <= 340 && w < 720) && (w >= 540 || columns <= 2);
 
   const effW = Math.max(200, w - (2 * outerMargin));
   let spoolColumns = 1;
@@ -1066,11 +1084,24 @@ function computeLayout(width, height, laneCount, fontSize = 12) {
   const visibleOnPage = Math.min(count, lanesPerPage);
   const rows = Math.max(1, Math.ceil(visibleOnPage / columns));
 
-  const verticalCards =
-    (rows === 1 && columns >= 2 && h >= 420 && pt === 12 && !isPortrait) ||
-    (tier === "portrait" && columns === 2 && h >= 620 && rows <= 2 && pt <= 14);
+  const verticalCards = !(h <= 340 && rows >= 2);
   if (verticalCards) {
-    swatchSize = tier === "xlarge" ? 152 : (tier === "large" ? 136 : (tier === "portrait" ? 120 : 116));
+    if (rows === 1) {
+      if (tier === "ultra_compact") swatchSize = pt === 12 ? 54 : 44;
+      else if (tier === "compact") swatchSize = h <= 340 ? 60 : (pt === 12 ? 84 : 68);
+      else if (tier === "portrait") swatchSize = w < 420 ? 56 : (w < 680 ? 76 : 112);
+      else if (tier === "standard") swatchSize = pt <= 14 ? 116 : 96;
+      else if (tier === "large") swatchSize = 136;
+      else swatchSize = 152;
+    } else {
+      if (tier === "portrait") swatchSize = rows >= 3 ? 64 : (h < 620 ? 72 : 108);
+      else if (tier === "compact") swatchSize = 52;
+      else if (tier === "standard") swatchSize = 50;
+      else if (tier === "large") swatchSize = 76;
+      else swatchSize = 88;
+    }
+  } else {
+    swatchSize = w < 380 ? 28 : 30;
   }
   const colorSwatchSize = tier === "ultra_compact" ? 28 : ((tier === "large" || tier === "xlarge") ? 40 : 34);
 
@@ -1078,7 +1109,8 @@ function computeLayout(width, height, laneCount, fontSize = 12) {
     tier, cssClass, columns, rows, lanesPerPage, totalPages,
     swatchSize, cardSpacing, outerMargin, showWeight, showUnitLabel,
     compactHeader, stackDetailActions, textScale: pt, spoolColumns, editColumns,
-    brandColumns, materialColumns, colorColumns, weightColumns, verticalCards, colorSwatchSize
+    brandColumns, materialColumns, colorColumns, weightColumns, verticalCards, colorSwatchSize,
+    layoutMode: normMode
   };
 }
 
@@ -1290,6 +1322,7 @@ const sim = {
   height: 272,
   textScale: 12,
   highContrast: false,
+  layoutMode: "auto",
   animations: true,
   laneCount: 4,
   scenario: "normal",
@@ -1522,7 +1555,7 @@ function render() {
   screen.style.width = `${sim.width}px`;
   screen.style.height = `${sim.height}px`;
 
-  const layout = computeLayout(sim.width, sim.height, sim.lanes.length, sim.textScale);
+  const layout = computeLayout(sim.width, sim.height, sim.lanes.length, sim.textScale, sim.layoutMode);
   const isPortrait = sim.height > sim.width;
 
   document.getElementById("dynamicScaleCss").textContent = buildDynamicCss(layout.tier, layout.textScale);
@@ -1575,6 +1608,12 @@ function render() {
                 <button class="afc-choice-btn ${sim.textScale === s ? "afc-choice-current" : ""}" data-set-scale="${s}">${s}pt</button>
               `).join("")}
             </div>
+            <div class="afc-section-title">Lane Layout</div>
+            <div class="afc-choice-row">
+              ${[["auto", "Auto"], ["vertical", "4 Vertical"], ["grid", "2×2 Grid"]].map(([m, lbl]) => `
+                <button class="afc-choice-btn ${sim.layoutMode === m ? "afc-choice-current" : ""}" data-set-layout="${m}">${lbl}</button>
+              `).join("")}
+            </div>
             <div class="afc-section-title">High Contrast Mode</div>
             <div class="afc-choice-row">
               <button class="afc-choice-btn ${!sim.highContrast ? "afc-choice-current" : ""}" id="hcOffBtn">Standard Theme</button>
@@ -1586,6 +1625,9 @@ function render() {
     document.getElementById("settingsBackBtn").onclick = () => { sim.subpage = "overview"; render(); };
     root.querySelectorAll("[data-set-scale]").forEach(btn => {
       btn.onclick = () => { sim.textScale = parseInt(btn.dataset.setScale, 10); render(); };
+    });
+    root.querySelectorAll("[data-set-layout]").forEach(btn => {
+      btn.onclick = () => { sim.layoutMode = btn.dataset.setLayout; render(); };
     });
     document.getElementById("hcOffBtn").onclick = () => { sim.highContrast = false; render(); };
     document.getElementById("hcOnBtn").onclick = () => { sim.highContrast = true; render(); };
@@ -2215,16 +2257,16 @@ function render() {
     const unitHtml = (showUnit && layout.showUnitLabel)
       ? `<span class="afc-lane-unit">${lane.unit}</span>` : "";
     const svgHtml = spoolSvg(layout.swatchSize, lane.color, { dimmed, active: lane.active, fill: fillFraction(lane.weight), spinning: lane.status === "busy", showFeed: true });
+    const barW = (layout.tier === "ultra_compact" || layout.tier === "compact" || layout.tier === "portrait") ? 3 : 5;
     if (layout.verticalCards) {
       return `
-      <button class="afc-lane-card afc-card-vertical afc-card-${lane.status}" data-lane="${lane.name}">
-        <div class="afc-accent-bar" style="width:4px;background:${lane.color};opacity:${dimmed ? 0.32 : 0.95};"></div>
+      <button class="afc-lane-card afc-card-vertical afc-card-${lane.status}" data-lane="${lane.name}" style="gap:${barW === 3 ? 3 : 6}px;">
+        <div class="afc-accent-bar" style="flex:0 0 ${barW}px;background:${lane.color};opacity:${dimmed ? 0.32 : 0.95};"></div>
         <div class="afc-card-body">
+          <div class="afc-spool-swatch">${svgHtml}</div>
           <div class="afc-title-line">
             <span class="afc-lane-title">${lane.display}</span>
-            <span class="afc-tool-pill">${lane.tool}</span>
           </div>
-          <div class="afc-spool-swatch">${svgHtml}</div>
           <div class="afc-material-line">
             <span class="afc-lane-material">${lane.material || (dimmed ? "No Filament" : "Unknown")}</span>
             ${weightHtml}
@@ -2245,7 +2287,6 @@ function render() {
             <div class="afc-card-meta">
               <div class="afc-title-line">
                 <span class="afc-lane-title">${lane.display}</span>
-                <span class="afc-tool-pill">${lane.tool}</span>
               </div>
               <div class="afc-material-line">
                 <span class="afc-lane-material">${lane.material || (dimmed ? "No Filament" : "Unknown")}</span>
@@ -2452,6 +2493,7 @@ logGcode("# Ready", "Accessible KlipperScreen theme simulator initialized");
   if (q.get("pt")) { sim.textScale = normalizeFontPt(q.get("pt")); }
   else if (q.get("scale")) { sim.textScale = normalizeFontPt(q.get("scale")); }
   if (q.get("hc") === "1") { sim.highContrast = true; }
+  if (q.get("layout")) { sim.layoutMode = q.get("layout"); }
   if (q.get("anim") === "0") { sim.animations = false; }
   if (q.get("lanes")) { sim.laneCount = parseInt(q.get("lanes"), 10); setActive("laneCountControls", "lanes", sim.laneCount); }
   const scenario = q.get("scenario") || sim.scenario;

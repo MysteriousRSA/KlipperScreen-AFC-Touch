@@ -24,6 +24,8 @@ DEFAULT_FONT_PT = 12
 _LEGACY_SCALE_TO_PT = {100: 12, 125: 14, 150: 18}
 
 VALID_ANIMATIONS = ("off", "auto", "on")
+VALID_LAYOUTS = ("auto", "vertical", "grid")
+DEFAULT_LAYOUT = "auto"
 MAX_RECENT_SPOOLS = 6
 MAX_RECENT_BRANDS = 12
 MAX_CUSTOM_BRANDS = 32
@@ -63,6 +65,7 @@ class UiSettings:
     font_size: int = DEFAULT_FONT_PT
     high_contrast: bool = False
     animations: str = "off"
+    layout_mode: str = DEFAULT_LAYOUT
     auto_prompt_insert: bool = True
     last_page: int = 0
     spool_filter: str = "ALL"
@@ -103,6 +106,12 @@ def sanitize_settings(raw: Any) -> UiSettings:
     if anim not in VALID_ANIMATIONS:
         anim = "off"
 
+    layout_mode = raw.get("layout_mode")
+    if isinstance(layout_mode, str):
+        layout_mode = layout_mode.strip().lower()
+    if layout_mode not in VALID_LAYOUTS:
+        layout_mode = DEFAULT_LAYOUT
+
     recent_raw = raw.get("recent_spools")
     recent = []
     if isinstance(recent_raw, list):
@@ -119,6 +128,7 @@ def sanitize_settings(raw: Any) -> UiSettings:
         font_size=font_size,
         high_contrast=raw.get("high_contrast") is True,
         animations=anim,
+        layout_mode=layout_mode,
         auto_prompt_insert=raw.get("auto_prompt_insert") is not False,
         last_page=page,
         spool_filter=flt,
@@ -190,6 +200,7 @@ def _parse_cfg_text(text: str) -> Dict[str, Any]:
         "font_size": raw_font,
         "high_contrast": _parse_bool(sec.get("high_contrast"), False),
         "animations": sec.get("animations", "off").strip().lower(),
+        "layout_mode": sec.get("layout_mode", DEFAULT_LAYOUT).strip().lower(),
         "auto_prompt_insert": _parse_bool(sec.get("auto_prompt_insert"), True),
         "last_page": _parse_int(sec.get("last_page"), 0),
         "spool_filter": sec.get("spool_filter", "ALL").strip(),
@@ -212,11 +223,13 @@ def _format_cfg_text(settings: UiSettings) -> str:
         "#   font_size = 12 | 14 | 16 | 18  (pt)",
         "#   high_contrast = true | false",
         "#   animations = off | auto | on",
+        "#   layout_mode = auto | vertical | grid",
         "#   auto_prompt_insert = true | false",
         f"[{CFG_SECTION}]",
         f"font_size = {settings.font_size}",
         f"high_contrast = {'true' if settings.high_contrast else 'false'}",
         f"animations = {settings.animations}",
+        f"layout_mode = {settings.layout_mode}",
         f"auto_prompt_insert = {'true' if settings.auto_prompt_insert else 'false'}",
         f"last_page = {settings.last_page}",
         f"spool_filter = {settings.spool_filter}",
@@ -282,6 +295,7 @@ def save_settings(settings: UiSettings, path: Optional[str] = None) -> bool:
                     "font_size": settings.font_size,
                     "high_contrast": settings.high_contrast,
                     "animations": settings.animations,
+                    "layout_mode": settings.layout_mode,
                     "auto_prompt_insert": settings.auto_prompt_insert,
                     "last_page": settings.last_page,
                     "spool_filter": settings.spool_filter,

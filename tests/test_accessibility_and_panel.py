@@ -219,16 +219,20 @@ class TestAccessibilityAndData(unittest.TestCase):
 
     def test_layout_scaling_reduces_density(self) -> None:
         base = compute_layout(800, 480, 8, font_size=12)
-        scaled = compute_layout(800, 480, 8, font_size=14)
-        self.assertEqual((base.columns, base.total_pages), (4, 1))
+        scaled = compute_layout(800, 480, 8, font_size=16)
+        self.assertEqual((base.columns, base.total_pages), (4, 2))
         self.assertEqual((scaled.columns, scaled.total_pages), (2, 2))
         self.assertGreaterEqual(base.color_swatch_size, 34)
 
         for w, h in ((480, 272), (480, 400), (800, 480), (480, 800), (1024, 600)):
+            def_spec = compute_layout(w, h, 4, font_size=12)
+            expected_dims = (2, 2) if h > w + 20 else (4, 1)
+            self.assertEqual((def_spec.columns, def_spec.rows), expected_dims, f"{w}x{h} default")
+            self.assertTrue(def_spec.vertical_cards, f"{w}x{h} default vertical")
             for pt in (12, 14, 16, 18):
                 for n in (1, 2, 3, 4):
                     spec = compute_layout(w, h, n, font_size=pt)
-                    expected_pages = 2 if (w == 480 and h == 272 and pt >= 16 and n > 2) else 1
+                    expected_pages = 2 if (w == 480 and h == 272 and pt >= 14 and n > 2) else 1
                     self.assertEqual(spec.total_pages, expected_pages, f"{w}x{h} font={pt}pt n={n}")
 
         # Narrow screens at large text sizes drop to 1 brand/color column and stack actions.
@@ -790,8 +794,11 @@ class TestPanelWithGtkStub(unittest.TestCase):
         self.assertIn("205/55°", self.panel._detail_subtitle.get_text())
 
     def test_live_size_allocate_adapts_layout(self) -> None:
-        # Initial screen stub is 480x272 (ultra_compact)
+        # Initial screen stub is 480x272 (ultra_compact) -> 2 stub lanes get 2 vertical columns, no tool badge
         self.assertEqual(self.panel._layout.tier, "ultra_compact")
+        self.assertTrue(self.panel._layout.vertical_cards)
+        self.assertEqual((self.panel._layout.columns, self.panel._layout.rows), (2, 1))
+        self.assertFalse(self.panel._cards["lane1"].tool_badge._visible)
 
         # Resize/rotate to 480x800 portrait via GTK size-allocate
         self.panel._on_root_size_allocate(self.panel._root, types.SimpleNamespace(width=480, height=800))
@@ -817,6 +824,7 @@ class TestPanelWithGtkStub(unittest.TestCase):
                 font_size=18,
                 high_contrast=True,
                 animations="on",
+                layout_mode="grid",
                 auto_prompt_insert=False,
                 last_page=2,
                 spool_filter="ASA",
@@ -847,6 +855,17 @@ class TestPanelWithGtkStub(unittest.TestCase):
         finally:
             if prev is not None:
                 os.environ["AFC_LITE_SETTINGS"] = prev
+
+    def test_settings_layout_mode_switch_updates_layout_and_persists(self) -> None:
+        self.panel._on_set_layout_mode("grid")
+        self.assertEqual(load_settings().layout_mode, "grid")
+        self.assertEqual(self.panel._layout.layout_mode, "grid")
+        self.panel._on_set_layout_mode("vertical")
+        self.assertEqual(load_settings().layout_mode, "vertical")
+        self.panel._on_root_size_allocate(self.panel._root, types.SimpleNamespace(width=480, height=800))
+        self.assertEqual(self.panel._layout.layout_mode, "vertical")
+        self.panel._on_set_layout_mode("auto")
+        self.assertEqual(load_settings().layout_mode, "auto")
 
 
 if __name__ == "__main__":

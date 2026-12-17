@@ -167,7 +167,8 @@ class TestLayoutMath(unittest.TestCase):
     def test_ultra_compact_480x272(self) -> None:
         spec4 = compute_layout(480, 272, 4)
         self.assertEqual(spec4.tier, "ultra_compact")
-        self.assertEqual((spec4.columns, spec4.rows), (2, 2))
+        self.assertEqual((spec4.columns, spec4.rows), (4, 1))
+        self.assertTrue(spec4.vertical_cards)
         self.assertEqual(spec4.total_pages, 1)
         self.assertFalse(spec4.show_weight)
 
@@ -178,51 +179,71 @@ class TestLayoutMath(unittest.TestCase):
     def test_compact_480x400(self) -> None:
         spec = compute_layout(480, 400, 4)
         self.assertEqual(spec.tier, "compact")
-        self.assertEqual((spec.columns, spec.rows), (2, 2))
-        self.assertTrue(spec.show_weight)
+        self.assertEqual((spec.columns, spec.rows), (4, 1))
+        self.assertTrue(spec.vertical_cards)
+        self.assertFalse(spec.show_weight)
 
     def test_standard_800x480(self) -> None:
         spec4 = compute_layout(800, 480, 4)
         self.assertEqual(spec4.tier, "standard")
         self.assertEqual((spec4.columns, spec4.rows), (4, 1))
         self.assertTrue(spec4.vertical_cards)
+        self.assertTrue(spec4.show_weight)
 
-        spec4_scaled = compute_layout(800, 480, 4, font_size=14)
+        spec4_scaled = compute_layout(800, 480, 4, font_size=16)
         self.assertEqual((spec4_scaled.columns, spec4_scaled.rows), (2, 2))
-        self.assertFalse(spec4_scaled.vertical_cards)
+        self.assertTrue(spec4_scaled.vertical_cards)
 
         spec8 = compute_layout(800, 480, 8)
-        self.assertEqual((spec8.columns, spec8.rows), (4, 2))
-        self.assertFalse(spec8.vertical_cards)
-        self.assertEqual(spec8.total_pages, 1)
+        self.assertEqual((spec8.columns, spec8.rows), (4, 1))
+        self.assertTrue(spec8.vertical_cards)
+        self.assertEqual(spec8.total_pages, 2)
 
     def test_portrait_480x800(self) -> None:
+        # Auto mode uses 2x2 grid on portrait screens
         spec = compute_layout(480, 800, 4)
         self.assertEqual(spec.tier, "portrait")
         self.assertTrue(spec.stack_detail_actions)
-        self.assertEqual(spec.columns, 2)
+        self.assertTrue(spec.vertical_cards)
+        self.assertEqual((spec.columns, spec.rows), (2, 2))
+        self.assertTrue(spec.show_weight)
+
+        # Explicit layout_mode="vertical" switches portrait to 4 vertical columns
+        spec_vert = compute_layout(480, 800, 4, layout_mode="vertical")
+        self.assertEqual((spec_vert.columns, spec_vert.rows), (4, 1))
+        self.assertFalse(spec_vert.show_weight)
+
+        # Explicit layout_mode="grid" switches landscape 800x480 to 2x2 grid
+        spec_grid = compute_layout(800, 480, 4, layout_mode="grid")
+        self.assertEqual((spec_grid.columns, spec_grid.rows), (2, 2))
+        self.assertTrue(spec_grid.vertical_cards)
 
     def test_adaptive_wide_square_small_portrait_and_xlarge(self) -> None:
-        # Small 3.5" portrait uses 1 column
+        # Small 3.5" portrait uses 2-column grid cleanly
         small_p = compute_layout(320, 480, 4)
         self.assertEqual(small_p.tier, "portrait")
-        self.assertEqual(small_p.columns, 1)
+        self.assertEqual((small_p.columns, small_p.rows), (2, 2))
+        self.assertTrue(small_p.vertical_cards)
 
-        # Wide bar 800x320 keeps 1 row so cards don't clip vertically
+        # Wide bar 800x320 keeps 1 row of 4 vertical cards
         bar = compute_layout(800, 320, 4)
         self.assertEqual(bar.rows, 1)
         self.assertEqual(bar.columns, 4)
         self.assertTrue(bar.compact_header)
+        self.assertTrue(bar.vertical_cards)
 
-        # Square 480x480 stays compact with 1 spool column
+        # Square 480x480 stays compact with 1 spool column and 4 vertical lanes
         sq = compute_layout(480, 480, 4)
         self.assertEqual(sq.tier, "compact")
+        self.assertEqual(sq.columns, 4)
         self.assertEqual(sq.spool_columns, 1)
 
-        # Large 1280x800 / 1920x1080 uses xlarge tier and 12 lanes/page for >8 lanes
+        # Large 1280x800 / 1920x1080 defaults to 4 vertical lanes per page
         xl = compute_layout(1280, 800, 12)
         self.assertEqual(xl.tier, "xlarge")
-        self.assertEqual(xl.lanes_per_page, 12)
+        self.assertEqual((xl.columns, xl.rows), (4, 1))
+        self.assertEqual(xl.lanes_per_page, 4)
+        self.assertEqual(xl.total_pages, 3)
         self.assertEqual(xl.spool_columns, 3)
         self.assertGreaterEqual(xl.brand_columns, 4)
 
