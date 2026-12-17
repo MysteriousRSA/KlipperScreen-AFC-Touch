@@ -37,6 +37,7 @@ class LayoutSpec:
     material_columns: int = 4
     color_columns: int = 3
     weight_columns: int = 4
+    vertical_cards: bool = False
 
 
 def compute_layout(width: int, height: int, lane_count: int, text_scale: int = 100) -> LayoutSpec:
@@ -115,15 +116,17 @@ def compute_layout(width: int, height: int, lane_count: int, text_scale: int = 1
     elif w < 960 and h < 760:
         tier = "standard"
         css_class = "afc-tier-md"
-        if count > 4:
-            columns = 4 if w >= 700 else 3
-        elif count >= 2:
+        if count >= 4:
+            columns = 4 if w >= 700 else (3 if count > 4 else 2)
+        elif count == 3:
+            columns = 3 if w >= 700 else 2
+        elif count == 2:
             columns = 2
         else:
             columns = 1
         lanes_per_page = 8
         swatch_size = 50 if count <= 4 else 38
-        card_spacing = 12 if count <= 4 else 8
+        card_spacing = 10 if count <= 4 else 8
         outer_margin = 12
         show_weight = True
         show_unit_label = True
@@ -194,6 +197,20 @@ def compute_layout(width: int, height: int, lane_count: int, text_scale: int = 1
     visible_on_page = min(count, lanes_per_page)
     rows = max(1, math.ceil(visible_on_page / columns))
 
+    vertical_cards = (
+        (rows == 1 and columns >= 2 and h >= 420 and scale == 100 and not is_portrait)
+        or (tier == "portrait" and columns == 2 and h >= 620 and rows <= 2 and scale <= 125)
+    )
+    if vertical_cards:
+        if tier == "xlarge":
+            swatch_size = 152
+        elif tier == "large":
+            swatch_size = 136
+        elif tier == "portrait":
+            swatch_size = 120
+        else:
+            swatch_size = 116
+
     return LayoutSpec(
         tier=tier,
         css_class=css_class,
@@ -215,4 +232,5 @@ def compute_layout(width: int, height: int, lane_count: int, text_scale: int = 1
         material_columns=material_columns,
         color_columns=color_columns,
         weight_columns=weight_columns,
+        vertical_cards=vertical_cards,
     )

@@ -439,7 +439,7 @@
   .afc-card-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
   .afc-card-top { display: flex; align-items: center; gap: 7px; min-width: 0; }
 
-  /* AMS-style filament reel (SVG). Mirrors ks_includes/afc_lite/spool_art.py. */
+  /* AMS-style 3D standing filament spool (SVG). Mirrors ks_includes/afc_lite/spool_art.py. */
   .afc-spool-swatch {
     flex: 0 0 auto;
     position: relative;
@@ -448,15 +448,17 @@
     justify-content: center;
   }
   .afc-spool-swatch svg { display: block; overflow: visible; }
+  .afc-card-vertical .afc-card-body { justify-content: space-between; gap: 5px; }
+  .afc-card-vertical .afc-material-line { justify-content: center; }
+  .afc-card-vertical .afc-card-bottom { justify-content: center; }
+  .afc-card-vertical .afc-spool-swatch { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; }
 
-  /* Core cut-outs rotate while a lane is busy: 150deg/s, same as the GTK panel. */
-  @keyframes reel-spin { to { transform: rotate(360deg); } }
+  /* Animated filament scroll & feed chevrons when busy */
+  @keyframes reel-wind-scroll { to { transform: translateY(8px); } }
+  @keyframes feed-pulse { to { stroke-dashoffset: -16; } }
   @media (prefers-reduced-motion: no-preference) {
-    .reel-spin {
-      transform-box: view-box;
-      transform-origin: center;
-      animation: reel-spin 2.4s linear infinite;
-    }
+    .reel-wind-anim { animation: reel-wind-scroll 0.62s linear infinite; }
+    .feed-pulse-anim { animation: feed-pulse 0.62s linear infinite; }
   }
 
   .afc-card-meta { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
@@ -960,8 +962,12 @@ function computeLayout(width, height, laneCount, textScale = 100) {
     showWeight = true; showUnitLabel = h >= 460; compactHeader = false; stackDetailActions = false;
   } else if (w < 960 && h < 760) {
     tier = "standard"; cssClass = "afc-tier-md";
-    columns = count > 4 ? (w >= 700 ? 4 : 3) : (count >= 2 ? 2 : 1); lanesPerPage = 8;
-    swatchSize = count <= 4 ? 50 : 38; cardSpacing = count <= 4 ? 12 : 8; outerMargin = 12;
+    if (count >= 4) columns = w >= 700 ? 4 : (count > 4 ? 3 : 2);
+    else if (count === 3) columns = w >= 700 ? 3 : 2;
+    else if (count === 2) columns = 2;
+    else columns = 1;
+    lanesPerPage = 8;
+    swatchSize = count <= 4 ? 50 : 38; cardSpacing = count <= 4 ? 10 : 8; outerMargin = 12;
     showWeight = true; showUnitLabel = true; compactHeader = false; stackDetailActions = false;
   } else if (w < 1260 && h < 760) {
     tier = "large"; cssClass = "afc-tier-lg";
@@ -1005,11 +1011,18 @@ function computeLayout(width, height, laneCount, textScale = 100) {
   const visibleOnPage = Math.min(count, lanesPerPage);
   const rows = Math.max(1, Math.ceil(visibleOnPage / columns));
 
+  const verticalCards =
+    (rows === 1 && columns >= 2 && h >= 420 && scale === 100 && !isPortrait) ||
+    (tier === "portrait" && columns === 2 && h >= 620 && rows <= 2 && scale <= 125);
+  if (verticalCards) {
+    swatchSize = tier === "xlarge" ? 152 : (tier === "large" ? 136 : (tier === "portrait" ? 120 : 116));
+  }
+
   return {
     tier, cssClass, columns, rows, lanesPerPage, totalPages,
     swatchSize, cardSpacing, outerMargin, showWeight, showUnitLabel,
     compactHeader, stackDetailActions, textScale: scale, spoolColumns, editColumns,
-    brandColumns, materialColumns, colorColumns, weightColumns
+    brandColumns, materialColumns, colorColumns, weightColumns, verticalCards
   };
 }
 
@@ -1032,10 +1045,11 @@ function colorNameFor(hex) {
 }
 
 // ---------------------------------------------------------------------------
-// AMS-style spool reel. Mirrors ks_includes/afc_lite/spool_art.py + _SpoolSwatch.
+// Bambu-AMS-style 3D standing filament spool. Mirrors ks_includes/afc_lite/spool_art.py.
 // ---------------------------------------------------------------------------
-const MIN_FILL = 0.10;
-const REEL_DETAIL_MIN_SIZE = 30;
+const MIN_FILL = 0.12;
+const REEL_DETAIL_MIN_SIZE = 28;
+let _svgGradSeq = 0;
 
 function fillFraction(weight, initial) {
   if (weight === null || weight === undefined) return 1;
@@ -1046,56 +1060,142 @@ function fillFraction(weight, initial) {
   return Math.max(MIN_FILL, Math.min(1, w / ref));
 }
 
+function shadeHex(hex, targetRgb, amt) {
+  const c = hex.replace("#", "");
+  const rgb = [0, 2, 4].map(i => parseInt(c.slice(i, i + 2), 16));
+  const out = rgb.map((v, i) => Math.round(v + (targetRgb[i] - v) * amt));
+  return `rgb(${out[0]},${out[1]},${out[2]})`;
+}
+
 function spoolSvg(size, hex, opts = {}) {
-  const { dimmed = false, active = false, fill = 1, spinning = false } = opts;
-  const cx = size / 2, cy = size / 2;
-  let R = Math.max(4, size / 2 - 2);
-  let ring = "";
-  if (active) {
-    ring = `<circle cx="${cx}" cy="${cy}" r="${R + 1}" fill="none" stroke="rgb(33,196,94)" stroke-opacity="0.9" stroke-width="2.2"/>`;
-    R = Math.max(3.5, R - 2);
-  }
-  const coreR = R * 0.36;
-  const axleR = Math.max(2, coreR * 0.30);
-  const detailed = size >= REEL_DETAIL_MIN_SIZE;
+  const { dimmed = false, active = false, fill = 1, spinning = false, showFeed = false } = opts;
+  const w = (showFeed && size >= 34) ? Math.round(size * 0.96) : size;
+  const h = (showFeed && size >= 34) ? Math.round(size * 1.18) : size;
+  const cx = w / 2;
+  const detailed = Math.min(w, h) >= REEL_DETAIL_MIN_SIZE;
+  const useFeed = Boolean(showFeed && h >= 34);
+
+  const feedZone = useFeed ? Math.max(12, Math.min(28, h * 0.24)) : 0;
+  const tubeTopY = useFeed ? 2 : 0;
+  const feederH = useFeed ? Math.max(5.5, Math.min(10, feedZone * 0.42)) : 0;
+  const feederY = useFeed ? feedZone - feederH : 0;
+  const spoolTop = useFeed ? feedZone + 2 : 2;
+
+  const rollerR = detailed ? Math.max(1.8, Math.min(4.2, Math.min(w, h) * 0.055)) : 0;
+  const bottomPad = detailed ? (rollerR * 1.6 + 2) : 2;
+  const spoolH = Math.max(12, h - spoolTop - bottomPad);
+  const availW = Math.max(12, w - 4);
+  const spoolW = useFeed ? Math.min(availW, Math.max(availW * 0.88, spoolH * 0.88)) : Math.min(availW, spoolH * 0.96);
+  const spoolX = (w - spoolW) / 2;
+  const flangeW = Math.max(2.6, Math.min(9, spoolW * 0.13));
+  const bodyX = spoolX + flangeW;
+  const bodyW = Math.max(4, spoolW - 2 * flangeW);
+  const coreH = spoolH * 0.56;
+  const coreY = spoolTop + (spoolH - coreH) / 2;
+
   const f = Math.max(MIN_FILL, Math.min(1, fill));
-  const windR = dimmed ? coreR : (coreR * 1.12) + ((R * 0.90) - (coreR * 1.12)) * f;
+  const minFh = Math.max(coreH * 0.72, spoolH * 0.34);
+  const maxFh = spoolH * 0.92;
+  const filH = dimmed ? 0 : (minFh + (maxFh - minFh) * f);
+  const filY = spoolTop + (spoolH - filH) / 2;
+  const feederW = Math.max(10, Math.min(bodyW * 0.65, 34));
 
   const lum = hexLuminance(hex);
   const veryLight = lum > 0.78;
   const dark = lum < 0.14;
-  const edge = dark ? "rgba(217,224,240,0.7)" : (veryLight ? "rgba(38,46,61,0.6)" : "rgba(255,255,255,0.25)");
-  const lineCol = (dark && !veryLight) ? "rgba(255,255,255,0.10)" : "rgba(0,0,0,0.14)";
+  const edge = dark ? "rgba(217,224,240,0.65)" : (veryLight ? "rgba(38,46,61,0.55)" : "rgba(255,255,255,0.22)");
+  const lineCol = (dark && !veryLight) ? "rgba(255,255,255,0.13)" : "rgba(0,0,0,0.16)";
+  const anim = spinning && !dimmed && sim.animations;
+  const gid = `sg${++_svgGradSeq}`;
 
-  let out = `<svg class="afc-reel" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">${ring}`;
-  // 1. Flange (dashed when the slot is empty)
-  out += `<circle cx="${cx}" cy="${cy}" r="${R}" fill="rgba(140,148,161,${dimmed ? 0.12 : 0.26})" stroke="rgba(163,171,184,${dimmed ? 0.55 : 0.85})" stroke-width="${Math.max(1.2, R * 0.07)}"${dimmed ? ' stroke-dasharray="3 2.5"' : ""}/>`;
+  let defs = "";
   if (!dimmed) {
-    // 2. Filament windings
-    out += `<circle cx="${cx}" cy="${cy}" r="${windR}" fill="${hex}" stroke="${edge}" stroke-width="1.2"/>`;
-    if (detailed && windR - coreR > 4) {
-      const count = Math.max(2, Math.min(6, Math.floor((windR - coreR) / 3)));
-      const step = (windR - coreR) / (count + 1);
-      for (let i = 1; i <= count; i++) {
-        out += `<circle cx="${cx}" cy="${cy}" r="${coreR + step * i}" fill="none" stroke="${lineCol}" stroke-width="0.7"/>`;
+    const cTop = shadeHex(hex, [0, 0, 0], 0.26);
+    const cHi = shadeHex(hex, [255, 255, 255], 0.24);
+    const cMid = hex;
+    const cBot = shadeHex(hex, [0, 0, 0], 0.38);
+    defs = `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${cTop}"/><stop offset="28%" stop-color="${cHi}"/><stop offset="60%" stop-color="${cMid}"/><stop offset="100%" stop-color="${cBot}"/></linearGradient>`;
+    if (anim) {
+      defs += `<clipPath id="${gid}c"><rect x="${bodyX + 1}" y="${filY + 2}" width="${Math.max(1, bodyW - 2)}" height="${Math.max(1, filH - 4)}" rx="2"/></clipPath>`;
+    }
+    defs += `</defs>`;
+  }
+
+  let out = `<svg class="afc-reel" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true">${defs}`;
+
+  if (active && !dimmed) {
+    out += `<rect x="${spoolX - 2}" y="${spoolTop - 2}" width="${spoolW + 4}" height="${spoolH + 4}" rx="${Math.min(8, flangeW + 2)}" fill="none" stroke="rgba(33,196,94,0.9)" stroke-width="2"/>`;
+  }
+
+  if (useFeed) {
+    const tubeW = Math.max(4, Math.min(8, feederW * 0.28));
+    const tubeH = Math.max(2, feederY - tubeTopY);
+    out += `<rect x="${cx - tubeW / 2}" y="${tubeTopY}" width="${tubeW}" height="${tubeH}" rx="${tubeW / 2}" fill="rgba(153,166,184,${dimmed ? 0.16 : 0.28})" stroke="rgba(184,194,209,${dimmed ? 0.32 : 0.55})" stroke-width="1"/>`;
+    if (!dimmed) {
+      const sw = Math.max(1.8, tubeW * 0.45);
+      if (active || spinning) {
+        out += `<line x1="${cx}" y1="${filY + 1}" x2="${cx}" y2="${tubeTopY + 1}" stroke="${hex}" stroke-width="${sw}" stroke-opacity="0.95"/>`;
+        if (anim) {
+          out += `<line class="feed-pulse-anim" x1="${cx}" y1="${feederY}" x2="${cx}" y2="${tubeTopY + 1}" stroke="rgba(255,255,255,0.78)" stroke-width="${Math.max(1.2, sw * 0.65)}" stroke-dasharray="3.5 4.5"/>`;
+        }
+      } else {
+        out += `<line x1="${cx}" y1="${filY + 1}" x2="${cx}" y2="${feederY + feederH * 0.45}" stroke="${hex}" stroke-width="${sw}" stroke-opacity="0.95"/>`;
       }
     }
-    // Static gloss highlight (does not spin)
-    const gr = windR * 0.86, a1 = 200 * Math.PI / 180, a2 = 250 * Math.PI / 180;
-    out += `<path d="M ${cx + gr * Math.cos(a1)} ${cy + gr * Math.sin(a1)} A ${gr} ${gr} 0 0 1 ${cx + gr * Math.cos(a2)} ${cy + gr * Math.sin(a2)}" fill="none" stroke="rgba(255,255,255,0.26)" stroke-width="${Math.max(1.2, R * 0.07)}" stroke-linecap="round"/>`;
+    out += `<rect x="${cx - feederW / 2}" y="${feederY}" width="${feederW}" height="${feederH}" rx="2.5" fill="rgba(61,69,82,${dimmed ? 0.5 : 0.95})" stroke="rgba(140,153,173,${dimmed ? 0.4 : 0.75})" stroke-width="1"/>`;
+    const ledR = Math.max(1.6, Math.min(2.8, feederH * 0.28));
+    const ledCol = dimmed ? "rgba(115,122,138,0.6)" : (spinning ? "rgba(56,173,250,0.98)" : (active ? "rgba(46,217,112,0.98)" : "rgba(224,235,250,0.9)"));
+    out += `<circle cx="${cx}" cy="${feederY + feederH / 2}" r="${ledR}" fill="${ledCol}"/>`;
   }
-  // 3. Core with rotating cut-outs
-  out += `<circle cx="${cx}" cy="${cy}" r="${coreR}" fill="rgba(168,173,184,0.97)" stroke="rgba(82,87,97,0.75)" stroke-width="1"/>`;
-  if (detailed) {
-    const spin = spinning && !dimmed && sim.animations;
-    out += `<g${spin ? ' class="reel-spin"' : ""}>`;
-    for (let i = 0; i < 3; i++) {
-      const a = i * 2 * Math.PI / 3;
-      out += `<circle cx="${cx + Math.cos(a) * coreR * 0.64}" cy="${cy + Math.sin(a) * coreR * 0.64}" r="${coreR * 0.20}" fill="var(--ks-hub-bg)"/>`;
+
+  // Inner core
+  out += `<rect x="${bodyX}" y="${coreY}" width="${bodyW}" height="${coreH}" rx="3" fill="rgba(76,84,97,${dimmed ? 0.22 : 0.92})" stroke="rgba(128,138,153,${dimmed ? 0.45 : 0.55})" stroke-width="1"${dimmed ? ' stroke-dasharray="3 2.5"' : ""}/>`;
+
+  // 3D filament roll
+  if (!dimmed) {
+    const filR = Math.max(2.5, Math.min(6, bodyW * 0.14));
+    out += `<rect x="${bodyX + 0.6}" y="${filY}" width="${Math.max(2, bodyW - 1.2)}" height="${filH}" rx="${filR}" fill="url(#${gid})" stroke="${edge}" stroke-width="1"/>`;
+    if (detailed && filH >= 14) {
+      const n = Math.max(4, Math.min(11, Math.floor(filH / 6.5)));
+      const step = filH / n;
+      let lines = "";
+      for (let i = -1; i <= n + 1; i++) {
+        const y = filY + i * step;
+        lines += `<line x1="${bodyX + 2}" y1="${y}" x2="${bodyX + bodyW - 2}" y2="${y}" stroke="${lineCol}" stroke-width="0.85"/>`;
+      }
+      if (anim) {
+        out += `<g clip-path="url(#${gid}c)"><g class="reel-wind-anim">${lines}</g></g>`;
+      } else {
+        let statLines = "";
+        for (let i = 1; i < n; i++) {
+          const y = filY + i * step;
+          if (y > filY + 2.5 && y < filY + filH - 2.5) {
+            statLines += `<line x1="${bodyX + 2}" y1="${y}" x2="${bodyX + bodyW - 2}" y2="${y}" stroke="${lineCol}" stroke-width="0.85"/>`;
+          }
+        }
+        out += statLines;
+      }
     }
-    out += `</g>`;
+    const sw = Math.min(3, bodyW * 0.12);
+    out += `<rect x="${bodyX + 0.6}" y="${filY + 2}" width="${sw}" height="${Math.max(0, filH - 4)}" fill="rgba(0,0,0,0.22)"/>`;
+    out += `<rect x="${bodyX + bodyW - 0.6 - sw}" y="${filY + 2}" width="${sw}" height="${Math.max(0, filH - 4)}" fill="rgba(0,0,0,0.22)"/>`;
   }
-  out += `<circle cx="${cx}" cy="${cy}" r="${axleR}" fill="var(--ks-hub-bg)" stroke="rgba(127,127,127,0.55)" stroke-width="1"/>`;
+
+  // Left & right Bambu spool flanges
+  const rFlangeX = spoolX + spoolW - flangeW;
+  const fRad = Math.min(4, flangeW * 0.55);
+  for (const fx of [spoolX, rFlangeX]) {
+    out += `<rect x="${fx}" y="${spoolTop}" width="${flangeW}" height="${spoolH}" rx="${fRad}" fill="rgba(61,69,82,${dimmed ? 0.28 : 0.94})" stroke="rgba(153,163,184,${dimmed ? 0.5 : 0.85})" stroke-width="1.1"${dimmed ? ' stroke-dasharray="3 2.5"' : ""}/>`;
+  }
+
+  // AMS drive/support rollers underneath
+  if (rollerR > 0) {
+    const ry = spoolTop + spoolH + rollerR * 0.55;
+    for (const rx of [spoolX + flangeW * 0.5, rFlangeX + flangeW * 0.5]) {
+      out += `<circle cx="${rx}" cy="${ry}" r="${rollerR}" fill="rgba(51,56,66,${dimmed ? 0.85 : 0.95})" stroke="rgba(140,153,173,${dimmed ? 0.45 : 0.75})" stroke-width="0.9"/>`;
+    }
+  }
+
   return out + `</svg>`;
 }
 
@@ -1944,7 +2044,7 @@ function render() {
         <div class="afc-detail-header">
           <button class="afc-back-btn" id="detailBackBtn">← Back</button>
           <div class="afc-detail-identity">
-            <div class="afc-spool-swatch">${spoolSvg(swatchDia, lane.color, { dimmed, active: lane.active, fill: fillFraction(lane.weight), spinning: lane.status === "busy" })}</div>
+            <div class="afc-spool-swatch">${spoolSvg(swatchDia, lane.color, { dimmed, active: lane.active, fill: fillFraction(lane.weight), spinning: lane.status === "busy", showFeed: true })}</div>
             <div class="afc-detail-text">
               <div class="afc-detail-title">${lane.display} · ${lane.tool}</div>
               <div class="afc-detail-subtitle">${subParts.join(" · ")}</div>
@@ -2063,12 +2163,34 @@ function render() {
       ? `<span class="afc-lane-weight">· ${lane.weight}g</span>` : "";
     const unitHtml = (showUnit && layout.showUnitLabel)
       ? `<span class="afc-lane-unit">${lane.unit}</span>` : "";
+    const svgHtml = spoolSvg(layout.swatchSize, lane.color, { dimmed, active: lane.active, fill: fillFraction(lane.weight), spinning: lane.status === "busy", showFeed: true });
+    if (layout.verticalCards) {
+      return `
+      <button class="afc-lane-card afc-card-vertical afc-card-${lane.status}" data-lane="${lane.name}">
+        <div class="afc-accent-bar" style="width:4px;background:${lane.color};opacity:${dimmed ? 0.32 : 0.95};"></div>
+        <div class="afc-card-body">
+          <div class="afc-title-line">
+            <span class="afc-lane-title">${lane.display}</span>
+            <span class="afc-tool-pill">${lane.tool}</span>
+          </div>
+          <div class="afc-spool-swatch">${svgHtml}</div>
+          <div class="afc-material-line">
+            <span class="afc-lane-material">${lane.material || (dimmed ? "No Filament" : "Unknown")}</span>
+            ${weightHtml}
+          </div>
+          <div class="afc-card-bottom">
+            <span class="afc-status-badge afc-badge-${lane.status}" style="flex:1 1 auto;">${badgeTextFor(lane)}</span>
+            ${unitHtml}
+          </div>
+        </div>
+      </button>`;
+    }
     return `
       <button class="afc-lane-card afc-card-${lane.status}" data-lane="${lane.name}">
         <div class="afc-accent-bar" style="background:${lane.color};opacity:${dimmed ? 0.32 : 0.95};"></div>
         <div class="afc-card-body">
           <div class="afc-card-top">
-            <div class="afc-spool-swatch">${spoolSvg(layout.swatchSize, lane.color, { dimmed, active: lane.active, fill: fillFraction(lane.weight), spinning: lane.status === "busy" })}</div>
+            <div class="afc-spool-swatch">${svgHtml}</div>
             <div class="afc-card-meta">
               <div class="afc-title-line">
                 <span class="afc-lane-title">${lane.display}</span>

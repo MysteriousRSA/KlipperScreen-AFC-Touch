@@ -8,21 +8,25 @@ Built specifically for **small touchscreens** (4.3"–5", from `480×272` and `4
 
 ## Screenshots
 
-| Overview (480×272) | Lane actions (480×400) |
+| AMS Bays + Busy Feed (800×480) | Overview (480×272) |
 |---|---|
-| ![Overview](docs/screenshots/overview-480x272.png) | ![Lane detail](docs/screenshots/lane-detail-480x400.png) |
+| ![AMS Bays](docs/screenshots/overview-800x480-ams.png) | ![Overview](docs/screenshots/overview-480x272.png) |
 
-| Spoolman picker (480×272) | Edit color & material (480×400) |
+| Lane actions (480×400) | Spoolman picker (480×272) |
 |---|---|
-| ![Spoolman](docs/screenshots/spoolman-480x272.png) | ![Edit](docs/screenshots/edit-480x400.png) |
+| ![Lane detail](docs/screenshots/lane-detail-480x400.png) | ![Spoolman](docs/screenshots/spoolman-480x272.png) |
 
-| High contrast + 125% text (480×272) | Error state, light theme (480×400) |
+| Edit color & material (480×400) | High contrast + 125% text (480×272) |
 |---|---|
-| ![High contrast](docs/screenshots/high-contrast-480x272.png) | ![Error](docs/screenshots/error-480x400-light.png) |
+| ![Edit](docs/screenshots/edit-480x400.png) | ![High contrast](docs/screenshots/high-contrast-480x272.png) |
 
-| New Spool creator + temps (800×480) | 8 lanes with Z-Bolt theme (800×480) |
+| Error state, light theme (480×400) | New Spool creator + temps (800×480) |
 |---|---|
-| ![New spool](docs/screenshots/new-spool-800x480.png) | ![8 lanes](docs/screenshots/overview-800x480-zbolt.png) |
+| ![Error](docs/screenshots/error-480x400-light.png) | ![New spool](docs/screenshots/new-spool-800x480.png) |
+
+**8 lanes on 800×480 with the Z-Bolt theme:**
+
+![8 lanes](docs/screenshots/overview-800x480-zbolt.png)
 
 **Portrait mode (480×800):**
 
@@ -32,7 +36,7 @@ Built specifically for **small touchscreens** (4.3"–5", from `480×272` and `4
 
 ## Features
 
-- **AMS-Style Spool Reels & Clean Lane Cards**: Front-view filament reels show an outer translucent flange, filament windings scaled to remaining spool weight, a dashed empty-reel outline for empty slots, and a 3-spoke core that animates while a lane is actively loading/unloading (controlled by **Slide Animations** in `⚙` Settings), alongside lane name, tool map (`T0`), material, weight, and a clear color + text status badge (`LOADED`, `READY`, `EMPTY`, `ERROR`, `BUSY`).
+- **AMS-Style Spool Bays & Feed Graphics**: Vertical AMS bay cards on standard/portrait displays (and compact AMS cards on 480×272) render standing 3D-shaded filament spools with side flanges, AMS rollers, a PTFE feeder collar + LED dot, filament thickness scaled to remaining spool weight, dashed empty bays, and animated filament feed pulses + winding motion while loading/unloading (controlled by **Slide Animations** in `⚙` Settings).
 - **Focused Single-Lane Controls**: Tap any lane to open a dedicated screen showing material, **extruder / bed temperatures** (`210/60°`), weight, color name, runout backup, and oversized **Load to Toolhead** / **Unload Toolhead** / **Eject Spool** buttons.
 - **Built for Low Vision & Small Screens**: Minimum `14px` text everywhere, **100% / 125% / 150%** text scaling, **High Contrast** mode, **Slide Animations** toggle (`Off` / `Auto` / `On`) via `⚙` in the header, shape + icon status badges (`✓ LOADED`, `● READY`, `→ NEXT`, `– EMPTY`, `⚠ ERROR`, `… BUSY`), and plain-language color names (`White`, `Red`, etc.) so information never relies on color alone.
 - **New Spool Creator & Auto-Prompt on Insert**: Inserting filament into an empty lane automatically opens the spool picker so you can assign an existing Spoolman spool or create a **New Spool** (Brand with **More...** & **+ Add Brand**, Material with **More...** for CF/GF/engineering filaments, Color, Weight, and editable default **Extruder / Bed** temperatures) and optionally sync it to Spoolman.

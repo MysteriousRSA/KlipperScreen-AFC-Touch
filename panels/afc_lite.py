@@ -21,6 +21,11 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
 
+try:
+    import cairo  # type: ignore
+except ImportError:  # pragma: no cover - headless stub tests
+    cairo = None
+
 from ks_includes.screen_panel import ScreenPanel  # noqa: E402
 from ks_includes.afc_lite import afc_data  # noqa: E402
 from ks_includes.afc_lite.afc_data import (  # noqa: E402
@@ -56,10 +61,10 @@ from ks_includes.afc_lite.css_builder import build_css  # noqa: E402
 from ks_includes.afc_lite.layout_math import LayoutSpec, compute_layout  # noqa: E402
 from ks_includes.afc_lite.spool_art import (  # noqa: E402
     SPIN_INTERVAL_MS,
-    advance_rotation,
+    advance_phase,
+    ams_spool_geometry,
     fill_fraction,
-    spoke_angles,
-    spool_geometry,
+    mix_rgb,
 )
 from ks_includes.afc_lite.presets import (  # noqa: E402
     COLOR_PRESETS,
@@ -130,34 +135,42 @@ def _ensure_static_css_loaded() -> None:
 
 
 class _SpoolSwatch(Gtk.DrawingArea):
-    """Cairo-rendered AMS-style filament reel.
+    """Cairo-rendered Bambu-AMS-style 3D standing filament spool & PTFE feed graphic.
 
-    Draws a translucent flange, filament windings that shrink as the spool
-    empties, and a plastic core with cut-outs that rotate while the lane is busy
-    (only when animations are enabled, so it follows the user's setting).
+    Draws a top PTFE feed tube + feeder collar with LED dot, left/right dark
+    spool flanges on AMS support rollers, an inner core visible when partially
+    empty, and a 3D cylindrical filament roll whose windings scroll and feed
+    chevrons move while the lane is busy (when animations are enabled).
     """
 
     # Set by the panel from the Slide Animations setting (Off / Auto / On).
     animations_enabled: bool = False
 
-    def __init__(self, size: int = 32) -> None:
+    def __init__(self, size: int = 32, show_feed: bool = False) -> None:
         super().__init__()
         self._hex_color = afc_data.DEFAULT_SPOOL_COLOR
         self._dimmed = False
         self._active = False
         self._fill = 1.0
         self._spinning = False
+        self._show_feed = show_feed
         self._rotation = 0.0
         self._timer_id: Optional[int] = None
         self._last_tick = 0.0
         self._size = size
-        self.set_size_request(size, size)
+        self._set_widget_size(size)
         self.set_valign(Gtk.Align.CENTER)
         self.set_halign(Gtk.Align.CENTER)
         self.connect("draw", self._on_draw)
         self.connect("map", self._on_map)
         self.connect("unmap", self._on_unmap)
         self.connect("destroy", self._on_unmap)
+
+    def _set_widget_size(self, size: int) -> None:
+        if self._show_feed and size >= 34:
+            self.set_size_request(int(round(size * 0.96)), int(round(size * 1.18)))
+        else:
+            self.set_size_request(size, size)
 
     def set_swatch(
         self,
@@ -166,20 +179,26 @@ class _SpoolSwatch(Gtk.DrawingArea):
         active: bool = False,
         fill: Optional[float] = None,
         spinning: bool = False,
+        show_feed: Optional[bool] = None,
     ) -> None:
         new_fill = 1.0 if fill is None else max(0.0, min(1.0, float(fill)))
+        new_feed = self._show_feed if show_feed is None else bool(show_feed)
         changed = not (
             self._hex_color == hex_color
             and self._dimmed == dimmed
             and self._active == active
             and abs(self._fill - new_fill) < 0.005
             and self._spinning == spinning
+            and self._show_feed == new_feed
         )
         self._hex_color = hex_color
         self._dimmed = dimmed
         self._active = active
         self._fill = new_fill
         self._spinning = spinning
+        if self._show_feed != new_feed:
+            self._show_feed = new_feed
+            self._set_widget_size(self._size)
         self._sync_timer()
         if changed:
             self.queue_draw()
@@ -187,7 +206,7 @@ class _SpoolSwatch(Gtk.DrawingArea):
     def set_diameter(self, size: int) -> None:
         if self._size != size:
             self._size = size
-            self.set_size_request(size, size)
+            self._set_widget_size(size)
             self.queue_draw()
 
     # -- spin animation ---------------------------------------------------
@@ -221,7 +240,7 @@ class _SpoolSwatch(Gtk.DrawingArea):
             self._timer_id = None
             return False
         now = time.monotonic()
-        self._rotation = advance_rotation(self._rotation, (now - self._last_tick) * 1000.0)
+        self._rotation = advance_phase(self._rotation, (now - self._last_tick) * 1000.0)
         self._last_tick = now
         self.queue_draw()
         return True
@@ -237,96 +256,220 @@ class _SpoolSwatch(Gtk.DrawingArea):
             return bg.red, bg.green, bg.blue, 0.96
         return 0.12, 0.12, 0.12, 0.92
 
+    @staticmethod
+    def _rounded_rect(cr, x: float, y: float, w: float, h: float, r: float) -> None:
+        rr = max(0.0, min(r, w / 2.0, h / 2.0))
+        cr.new_sub_path()
+        cr.arc(x + w - rr, y + rr, rr, -math.pi / 2.0, 0.0)
+        cr.arc(x + w - rr, y + h - rr, rr, 0.0, math.pi / 2.0)
+        cr.arc(x + rr, y + h - rr, rr, math.pi / 2.0, math.pi)
+        cr.arc(x + rr, y + rr, rr, math.pi, 1.5 * math.pi)
+        cr.close_path()
+
     def _on_draw(self, widget: Gtk.Widget, cr) -> bool:
         alloc = widget.get_allocation()
-        w, h = alloc.width, alloc.height
-        cx, cy = w / 2.0, h / 2.0
-        radius = max(4.0, (min(w, h) / 2.0) - 2.0)
+        w, h = float(alloc.width), float(alloc.height)
         empty = self._dimmed
         full_circle = 2.0 * math.pi
+        phase = self._rotation if (self._spinning and not empty) else 0.0
 
-        if self._active:
-            cr.arc(cx, cy, radius + 1.0, 0, full_circle)
-            cr.set_source_rgba(0.13, 0.77, 0.37, 0.9)
-            cr.set_line_width(2.2)
-            cr.stroke()
-            radius = max(3.5, radius - 2.0)
-
-        geo = spool_geometry(radius, self._fill, empty=empty, size=int(min(w, h)))
+        geo = ams_spool_geometry(
+            w,
+            h,
+            self._fill,
+            empty=empty,
+            show_feed=getattr(self, "_show_feed", False),
+            phase=phase,
+        )
         r, g, b = hex_to_rgb_float(self._hex_color)
-        bg = self._background_rgba(widget)
+        base_rgb = (r, g, b)
+        cx = w / 2.0
 
-        # 1. Flange: translucent plastic rim (dashed when the slot is empty).
-        cr.arc(cx, cy, geo.flange_r, 0, full_circle)
-        cr.set_source_rgba(0.55, 0.58, 0.63, 0.12 if empty else 0.26)
-        cr.fill_preserve()
-        if empty:
-            cr.set_dash([3.0, 2.5], 0)
-        cr.set_source_rgba(0.64, 0.67, 0.72, 0.55 if empty else 0.85)
-        cr.set_line_width(max(1.2, radius * 0.07))
-        cr.stroke()
-        if empty:
-            cr.set_dash([], 0)
-
-        # 2. Filament windings (thickness follows remaining filament).
-        if geo.has_filament:
-            cr.arc(cx, cy, geo.wind_outer_r, 0, full_circle)
-            cr.set_source_rgba(r, g, b, 1.0)
-            cr.fill_preserve()
-            if is_dark_color(self._hex_color):
-                cr.set_source_rgba(0.85, 0.88, 0.94, 0.7)
-            elif is_very_light_color(self._hex_color):
-                cr.set_source_rgba(0.15, 0.18, 0.24, 0.6)
-            else:
-                cr.set_source_rgba(1.0, 1.0, 1.0, 0.25)
-            cr.set_line_width(1.2)
+        # Active loaded halo around spool bay.
+        if self._active and not empty:
+            self._rounded_rect(
+                cr,
+                geo.spool_x - 2.0,
+                geo.spool_y - 2.0,
+                geo.spool_w + 4.0,
+                geo.spool_h + 4.0,
+                min(8.0, geo.flange_w + 2.0),
+            )
+            cr.set_source_rgba(0.13, 0.77, 0.37, 0.90)
+            cr.set_line_width(2.0)
             cr.stroke()
 
-            if geo.winding_lines:
-                if is_dark_color(self._hex_color) and not is_very_light_color(self._hex_color):
-                    cr.set_source_rgba(1.0, 1.0, 1.0, 0.10)
+        # 1. Optional PTFE feed tube, feeder collar, LED, and filament path.
+        if geo.show_feed:
+            tube_w = max(4.0, min(8.0, geo.feeder_w * 0.28))
+            tube_h = max(2.0, geo.feeder_y - geo.tube_top_y)
+            self._rounded_rect(cr, cx - tube_w / 2.0, geo.tube_top_y, tube_w, tube_h, tube_w / 2.0)
+            cr.set_source_rgba(0.60, 0.65, 0.72, 0.16 if empty else 0.28)
+            cr.fill_preserve()
+            cr.set_source_rgba(0.72, 0.76, 0.82, 0.32 if empty else 0.55)
+            cr.set_line_width(1.0)
+            cr.stroke()
+
+            if not empty:
+                strand_w = max(1.8, tube_w * 0.45)
+                if self._active or self._spinning:
+                    # Continuous colored filament strand up through the PTFE tube.
+                    cr.move_to(cx, geo.filament_y + 1.0)
+                    cr.line_to(cx, geo.tube_top_y + 1.0)
+                    cr.set_source_rgba(r, g, b, 0.95)
+                    cr.set_line_width(strand_w)
+                    cr.stroke()
+                    if self._spinning and _SpoolSwatch.animations_enabled:
+                        # Moving bright feed pulses traveling upward toward nozzle.
+                        cr.set_dash([3.5, 4.5], -phase * 8.0)
+                        cr.move_to(cx, geo.feeder_y)
+                        cr.line_to(cx, geo.tube_top_y + 1.0)
+                        cr.set_source_rgba(1.0, 1.0, 1.0, 0.75)
+                        cr.set_line_width(max(1.2, strand_w * 0.65))
+                        cr.stroke()
+                        cr.set_dash([], 0)
                 else:
-                    cr.set_source_rgba(0.0, 0.0, 0.0, 0.14)
-                cr.set_line_width(0.7)
-                for line_r in geo.winding_lines:
-                    cr.arc(cx, cy, line_r, 0, full_circle)
+                    # Ready spool parked at the feeder entry.
+                    cr.move_to(cx, geo.filament_y + 1.0)
+                    cr.line_to(cx, geo.feeder_y + geo.feeder_h * 0.45)
+                    cr.set_source_rgba(r, g, b, 0.95)
+                    cr.set_line_width(strand_w)
                     cr.stroke()
 
-            # Static gloss highlight for depth (does not spin).
-            cr.arc(cx, cy, geo.wind_outer_r * 0.86, math.radians(200), math.radians(250))
-            cr.set_source_rgba(1.0, 1.0, 1.0, 0.26)
-            cr.set_line_width(max(1.2, radius * 0.07))
-            cr.set_line_cap(1)
+            # Feeder funnel housing.
+            self._rounded_rect(
+                cr,
+                cx - geo.feeder_w / 2.0,
+                geo.feeder_y,
+                geo.feeder_w,
+                geo.feeder_h,
+                2.5,
+            )
+            cr.set_source_rgba(0.24, 0.27, 0.32, 0.95 if not empty else 0.50)
+            cr.fill_preserve()
+            cr.set_source_rgba(0.55, 0.60, 0.68, 0.75 if not empty else 0.40)
+            cr.set_line_width(1.0)
             cr.stroke()
-            cr.set_line_cap(0)
 
-        # 3. Plastic core with rotating cut-outs.
-        cr.arc(cx, cy, geo.core_r, 0, full_circle)
-        cr.set_source_rgba(0.66, 0.68, 0.72, 0.97)
-        cr.fill_preserve()
-        cr.set_source_rgba(0.32, 0.34, 0.38, 0.75)
-        cr.set_line_width(1.0)
-        cr.stroke()
+            # Feeder status LED dot.
+            led_r = max(1.6, min(2.8, geo.feeder_h * 0.28))
+            cr.arc(cx, geo.feeder_y + geo.feeder_h / 2.0, led_r, 0, full_circle)
+            if empty:
+                cr.set_source_rgba(0.45, 0.48, 0.54, 0.60)
+            elif self._spinning:
+                cr.set_source_rgba(0.22, 0.68, 0.98, 0.98)
+            elif self._active:
+                cr.set_source_rgba(0.18, 0.85, 0.44, 0.98)
+            else:
+                cr.set_source_rgba(0.88, 0.92, 0.98, 0.90)
+            cr.fill()
 
-        if geo.detailed:
-            cr.set_source_rgba(*bg)
-            for angle in spoke_angles(self._rotation):
-                cr.arc(
-                    cx + math.cos(angle) * geo.cutout_orbit_r,
-                    cy + math.sin(angle) * geo.cutout_orbit_r,
-                    geo.cutout_r,
-                    0,
-                    full_circle,
-                )
-                cr.fill()
+        # 2. Inner core (visible above/below partial filament or inside empty bay).
+        self._rounded_rect(cr, geo.body_x, geo.core_y, geo.body_w, geo.core_h, 3.0)
+        if empty:
+            cr.set_source_rgba(0.32, 0.35, 0.40, 0.22)
+            cr.fill_preserve()
+            cr.set_dash([3.0, 2.5], 0)
+            cr.set_source_rgba(0.55, 0.60, 0.66, 0.45)
+            cr.set_line_width(1.0)
+            cr.stroke()
+            cr.set_dash([], 0)
+        else:
+            cr.set_source_rgba(0.30, 0.33, 0.38, 0.92)
+            cr.fill_preserve()
+            cr.set_source_rgba(0.50, 0.54, 0.60, 0.55)
+            cr.set_line_width(1.0)
+            cr.stroke()
 
-        axle_r = max(2.0, geo.axle_r)
-        cr.arc(cx, cy, axle_r, 0, full_circle)
-        cr.set_source_rgba(*bg)
-        cr.fill_preserve()
-        cr.set_source_rgba(0.5, 0.5, 0.5, 0.55)
-        cr.set_line_width(1.0)
-        cr.stroke()
+        # 3. 3D cylindrical filament roll between flanges.
+        if geo.has_filament:
+            fil_r = max(2.5, min(6.0, geo.body_w * 0.14))
+            self._rounded_rect(
+                cr,
+                geo.body_x + 0.6,
+                geo.filament_y,
+                max(2.0, geo.body_w - 1.2),
+                geo.filament_h,
+                fil_r,
+            )
+            if cairo is not None:
+                top_c = mix_rgb(base_rgb, (0.0, 0.0, 0.0), 0.26)
+                hi_c = mix_rgb(base_rgb, (1.0, 1.0, 1.0), 0.24)
+                bot_c = mix_rgb(base_rgb, (0.0, 0.0, 0.0), 0.38)
+                pat = cairo.LinearGradient(0.0, geo.filament_y, 0.0, geo.filament_y + geo.filament_h)
+                pat.add_color_stop_rgba(0.0, *top_c, 1.0)
+                pat.add_color_stop_rgba(0.28, *hi_c, 1.0)
+                pat.add_color_stop_rgba(0.60, *base_rgb, 1.0)
+                pat.add_color_stop_rgba(1.0, *bot_c, 1.0)
+                cr.set_source(pat)
+            else:
+                cr.set_source_rgba(r, g, b, 1.0)
+            cr.fill_preserve()
+
+            if is_dark_color(self._hex_color):
+                cr.set_source_rgba(0.85, 0.88, 0.94, 0.65)
+            elif is_very_light_color(self._hex_color):
+                cr.set_source_rgba(0.15, 0.18, 0.24, 0.55)
+            else:
+                cr.set_source_rgba(1.0, 1.0, 1.0, 0.22)
+            cr.set_line_width(1.0)
+            cr.stroke()
+
+            # Curved horizontal winding lines (scroll vertically when busy).
+            if geo.winding_ys:
+                if is_dark_color(self._hex_color) and not is_very_light_color(self._hex_color):
+                    cr.set_source_rgba(1.0, 1.0, 1.0, 0.13)
+                else:
+                    cr.set_source_rgba(0.0, 0.0, 0.0, 0.16)
+                cr.set_line_width(0.85)
+                x1 = geo.body_x + 2.0
+                x2 = geo.body_x + geo.body_w - 2.0
+                for wy in geo.winding_ys:
+                    cr.move_to(x1, wy)
+                    cr.line_to(x2, wy)
+                    cr.stroke()
+
+            # Side shadows right inside left/right spool flanges for depth.
+            shadow_w = min(3.0, geo.body_w * 0.12)
+            cr.rectangle(geo.body_x + 0.6, geo.filament_y + 2.0, shadow_w, max(0.0, geo.filament_h - 4.0))
+            cr.rectangle(
+                geo.body_x + geo.body_w - 0.6 - shadow_w,
+                geo.filament_y + 2.0,
+                shadow_w,
+                max(0.0, geo.filament_h - 4.0),
+            )
+            cr.set_source_rgba(0.0, 0.0, 0.0, 0.22)
+            cr.fill()
+
+        # 4. Left & right Bambu spool flanges (dashed when empty).
+        right_flange_x = geo.spool_x + geo.spool_w - geo.flange_w
+        flange_rad = min(4.0, geo.flange_w * 0.55)
+        for fx in (geo.spool_x, right_flange_x):
+            self._rounded_rect(cr, fx, geo.spool_y, geo.flange_w, geo.spool_h, flange_rad)
+            cr.set_source_rgba(0.24, 0.27, 0.32, 0.28 if empty else 0.94)
+            cr.fill_preserve()
+            if empty:
+                cr.set_dash([3.0, 2.5], 0)
+            cr.set_source_rgba(0.60, 0.64, 0.72, 0.50 if empty else 0.85)
+            cr.set_line_width(1.1)
+            cr.stroke()
+            if empty:
+                cr.set_dash([], 0)
+
+        # 5. AMS drive/support rollers beneath flanges.
+        if geo.roller_r > 0.0:
+            ry = geo.spool_y + geo.spool_h + geo.roller_r * 0.55
+            for rx in (
+                geo.spool_x + geo.flange_w * 0.5,
+                right_flange_x + geo.flange_w * 0.5,
+            ):
+                cr.arc(rx, ry, geo.roller_r, 0, full_circle)
+                cr.set_source_rgba(0.20, 0.22, 0.26, 0.85 if empty else 0.95)
+                cr.fill_preserve()
+                cr.set_source_rgba(0.55, 0.60, 0.68, 0.45 if empty else 0.75)
+                cr.set_line_width(0.9)
+                cr.stroke()
+
         return False
 
 
@@ -423,45 +566,42 @@ class _LaneCard(Gtk.Button):
         self.set_vexpand(True)
         self.set_can_focus(False)
         self.get_style_context().add_class("afc-lane-card")
+        if layout.vertical_cards:
+            self.get_style_context().add_class("afc-card-vertical")
         self.connect("clicked", self._handle_click)
 
-        outer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        outer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6 if layout.vertical_cards else 8)
         outer.set_hexpand(True)
         outer.set_vexpand(True)
 
-        self.accent_bar = _AccentBar(width=5 if layout.compact_header else 6)
+        self.accent_bar = _AccentBar(width=4 if (layout.compact_header or layout.vertical_cards) else 6)
         outer.pack_start(self.accent_bar, False, False, 0)
 
-        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6 if layout.vertical_cards else 4)
         body.set_hexpand(True)
         body.set_vexpand(True)
-        body.set_valign(Gtk.Align.CENTER)
+        body.set_valign(Gtk.Align.FILL if layout.vertical_cards else Gtk.Align.CENTER)
 
-        top_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        self.swatch = _SpoolSwatch(size=layout.swatch_size)
-        top_row.pack_start(self.swatch, False, False, 0)
+        self.swatch = _SpoolSwatch(size=layout.swatch_size, show_feed=True)
 
-        name_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
-        name_col.set_hexpand(True)
-        name_col.set_valign(Gtk.Align.CENTER)
-
-        title_line = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
         self.name_label = Gtk.Label()
         self.name_label.set_xalign(0.0)
         self.name_label.set_ellipsize(Pango.EllipsizeMode.END)
         self.name_label.get_style_context().add_class("afc-lane-title")
-        title_line.pack_start(self.name_label, True, True, 0)
 
         self.tool_badge = Gtk.Label()
         self.tool_badge.set_valign(Gtk.Align.CENTER)
         self.tool_badge.get_style_context().add_class("afc-tool-pill")
+
+        title_line = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
+        title_line.pack_start(self.name_label, True, True, 0)
         title_line.pack_end(self.tool_badge, False, False, 0)
 
-        name_col.pack_start(title_line, False, False, 0)
-
-        meta_line = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        meta_line = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
+        if layout.vertical_cards:
+            meta_line.set_halign(Gtk.Align.CENTER)
         self.material_label = Gtk.Label()
-        self.material_label.set_xalign(0.0)
+        self.material_label.set_xalign(0.5 if layout.vertical_cards else 0.0)
         self.material_label.set_ellipsize(Pango.EllipsizeMode.END)
         self.material_label.get_style_context().add_class("afc-lane-material")
         meta_line.pack_start(self.material_label, False, False, 0)
@@ -471,23 +611,42 @@ class _LaneCard(Gtk.Button):
         self.weight_label.get_style_context().add_class("afc-lane-weight")
         meta_line.pack_start(self.weight_label, False, False, 0)
 
-        name_col.pack_start(meta_line, False, False, 0)
-        top_row.pack_start(name_col, True, True, 0)
-        body.pack_start(top_row, False, False, 0)
-
         bottom_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         self.status_badge = Gtk.Label()
         self.status_badge.set_xalign(0.5)
         self.status_badge.get_style_context().add_class("afc-status-badge")
-        bottom_row.pack_start(self.status_badge, False, False, 0)
 
         self.unit_label = Gtk.Label()
         self.unit_label.set_xalign(1.0)
         self.unit_label.set_ellipsize(Pango.EllipsizeMode.END)
         self.unit_label.get_style_context().add_class("afc-lane-unit")
-        bottom_row.pack_end(self.unit_label, True, True, 0)
 
-        body.pack_start(bottom_row, False, False, 0)
+        if layout.vertical_cards:
+            # Vertical Bambu AMS bay: top Slot+T0, big centered 3D spool hero, bottom material+badge.
+            body.pack_start(title_line, False, False, 0)
+            self.swatch.set_vexpand(True)
+            body.pack_start(self.swatch, True, True, 0)
+            body.pack_start(meta_line, False, False, 0)
+            self.status_badge.set_hexpand(True)
+            bottom_row.pack_start(self.status_badge, True, True, 0)
+            bottom_row.pack_end(self.unit_label, False, False, 0)
+            body.pack_start(bottom_row, False, False, 0)
+        else:
+            top_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            top_row.pack_start(self.swatch, False, False, 0)
+
+            name_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+            name_col.set_hexpand(True)
+            name_col.set_valign(Gtk.Align.CENTER)
+            name_col.pack_start(title_line, False, False, 0)
+            name_col.pack_start(meta_line, False, False, 0)
+            top_row.pack_start(name_col, True, True, 0)
+            body.pack_start(top_row, False, False, 0)
+
+            bottom_row.pack_start(self.status_badge, False, False, 0)
+            bottom_row.pack_end(self.unit_label, True, True, 0)
+            body.pack_start(bottom_row, False, False, 0)
+
         outer.pack_start(body, True, True, 0)
         self.add(outer)
 
@@ -758,7 +917,7 @@ class Panel(ScreenPanel):
         identity.set_hexpand(True)
         identity.set_valign(Gtk.Align.CENTER)
 
-        self._detail_swatch = _SpoolSwatch(size=36)
+        self._detail_swatch = _SpoolSwatch(size=44, show_feed=True)
         identity.pack_start(self._detail_swatch, False, False, 0)
 
         id_text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
@@ -1789,6 +1948,7 @@ class Panel(ScreenPanel):
             self._layout.columns,
             self._layout.tier,
             self._layout.text_scale,
+            self._layout.vertical_cards,
         )
 
         if signature != self._grid_signature:

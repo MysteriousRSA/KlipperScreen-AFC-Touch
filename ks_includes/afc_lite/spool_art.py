@@ -1,14 +1,15 @@
-"""Pure-Python geometry for the AMS-style filament spool graphic.
+"""Pure-Python geometry and shading helpers for the Bambu-AMS-style spool graphic.
 
-Kept free of GTK/cairo so the exact same numbers can be unit tested and
-mirrored in the browser preview. The GTK widget in `panels/afc_lite.py` only
-translates these values into cairo drawing calls.
+Kept free of GTK/cairo so every calculation can be unit tested and mirrored
+in the browser preview (`preview/index.html`).
 
-The spool is drawn as a front view of a reel:
-  * an outer translucent plastic flange (the rim you see around the filament),
-  * filament windings whose thickness follows how much filament is left,
-  * a plastic core with three cut-outs that rotate while the lane is busy,
-  * a small gloss highlight for depth.
+Each spool is drawn as a front-on 3D standing reel sitting inside an AMS bay:
+  * an optional top PTFE feed tube + feeder collar with status LED and moving
+    filament chevrons when loading/unloading,
+  * left and right dark bevelled spool flanges with AMS support rollers below,
+  * an inner core that shows when the spool is partially empty,
+  * a 3D-shaded cylindrical filament roll whose vertical span reflects how
+    much filament remains, with winding lines that scroll while busy.
 """
 
 from __future__ import annotations
@@ -17,29 +18,35 @@ import math
 from dataclasses import dataclass
 from typing import Optional, Tuple
 
-# Spool is never drawn thinner than this so a nearly-empty spool stays visible.
-MIN_FILL = 0.10
-# Reference spool size (g) used when a lane only reports remaining weight.
+MIN_FILL = 0.12
 REFERENCE_SPOOL_G = 1000
-# Below this pixel size the reel drops fine detail (winding lines, cut-outs).
-DETAIL_MIN_SIZE = 30
-SPOKE_COUNT = 3
-# Spin speed while a lane is busy (degrees per second) and redraw interval (ms).
-SPIN_DEG_PER_SEC = 150.0
-SPIN_INTERVAL_MS = 80
+DETAIL_MIN_SIZE = 28
+SPIN_INTERVAL_MS = 60
+SCROLL_CYCLES_PER_SEC = 1.6
 
 
 @dataclass(frozen=True)
-class SpoolGeometry:
-    """Radii (px) for one spool draw, all measured from the spool centre."""
+class AmsSpoolGeometry:
+    """Layout coordinates (px) for one 3D standing AMS spool render."""
 
-    flange_r: float
-    wind_outer_r: float
-    core_r: float
-    axle_r: float
-    cutout_orbit_r: float
-    cutout_r: float
-    winding_lines: Tuple[float, ...]
+    spool_x: float
+    spool_y: float
+    spool_w: float
+    spool_h: float
+    flange_w: float
+    body_x: float
+    body_w: float
+    core_y: float
+    core_h: float
+    filament_y: float
+    filament_h: float
+    roller_r: float
+    winding_ys: Tuple[float, ...]
+    show_feed: bool
+    tube_top_y: float
+    feeder_y: float
+    feeder_w: float
+    feeder_h: float
     detailed: bool
     has_filament: bool
 
@@ -48,13 +55,7 @@ def fill_fraction(
     weight_g: Optional[int],
     initial_g: Optional[int] = None,
 ) -> float:
-    """Return how full the spool looks (``MIN_FILL``..1.0).
-
-    * Unknown weight -> 1.0 (draw a full spool rather than guessing low).
-    * ``initial_g`` known (Spoolman) -> exact ratio.
-    * Otherwise the reference is 1 kg, or the next whole kg above the weight
-      for larger spools (so a 2 kg spool reporting 1.5 kg shows 75 %).
-    """
+    """Return how full the spool looks (`MIN_FILL`..1.0)."""
     if weight_g is None:
         return 1.0
     weight = max(0, int(weight_g))
@@ -65,50 +66,116 @@ def fill_fraction(
     return max(MIN_FILL, min(1.0, weight / ref))
 
 
-def spool_geometry(radius: float, fill: float, empty: bool = False, size: Optional[int] = None) -> SpoolGeometry:
-    """Compute reel radii for a spool of the given outer ``radius``."""
-    r = max(4.0, float(radius))
-    pixel_size = size if size is not None else int(round(r * 2))
-    detailed = pixel_size >= DETAIL_MIN_SIZE
+def mix_rgb(
+    base: Tuple[float, float, float],
+    target: Tuple[float, float, float],
+    amount: float,
+) -> Tuple[float, float, float]:
+    """Linearly interpolate between two 0..1 RGB triples."""
+    t = max(0.0, min(1.0, float(amount)))
+    return (
+        base[0] + (target[0] - base[0]) * t,
+        base[1] + (target[1] - base[1]) * t,
+        base[2] + (target[2] - base[2]) * t,
+    )
 
-    core_r = r * 0.36
-    axle_r = core_r * 0.30
-    flange_r = r
+
+def ams_spool_geometry(
+    width: float,
+    height: float,
+    fill: float,
+    empty: bool = False,
+    show_feed: bool = True,
+    phase: float = 0.0,
+) -> AmsSpoolGeometry:
+    """Compute bounding boxes and winding positions for an AMS standing spool."""
+    w = max(16.0, float(width))
+    h = max(16.0, float(height))
+    detailed = min(w, h) >= DETAIL_MIN_SIZE
+
+    use_feed = bool(show_feed and h >= 34.0)
+    if use_feed:
+        feed_zone = max(12.0, min(28.0, h * 0.24))
+        tube_top_y = 2.0
+        feeder_h = max(5.5, min(10.0, feed_zone * 0.42))
+        feeder_y = feed_zone - feeder_h
+        spool_top = feed_zone + 2.0
+    else:
+        tube_top_y = 0.0
+        feeder_y = 0.0
+        feeder_h = 0.0
+        spool_top = 2.0
+
+    roller_r = max(1.8, min(4.2, min(w, h) * 0.055)) if detailed else 0.0
+    bottom_pad = (roller_r * 1.6 + 2.0) if detailed else 2.0
+
+    avail_h = max(12.0, h - spool_top - bottom_pad)
+    avail_w = max(12.0, w - 4.0)
+
+    # Bambu standing spool is slightly narrower than tall when room permits.
+    spool_h = avail_h
+    spool_w = min(avail_w, max(avail_w * 0.88, spool_h * 0.88))
+    if not use_feed:
+        spool_w = min(avail_w, spool_h * 0.96)
+    spool_x = (w - spool_w) / 2.0
+    spool_y = spool_top
+
+    flange_w = max(2.6, min(9.0, spool_w * 0.13))
+    body_x = spool_x + flange_w
+    body_w = max(4.0, spool_w - 2.0 * flange_w)
+
+    core_h = spool_h * 0.56
+    core_y = spool_y + (spool_h - core_h) / 2.0
+
     if empty:
-        wind_outer = core_r
+        filament_h = 0.0
+        filament_y = spool_y + spool_h / 2.0
     else:
         f = max(MIN_FILL, min(1.0, float(fill)))
-        inner = core_r * 1.12
-        outer = r * 0.90
-        wind_outer = inner + (outer - inner) * f
+        min_fh = max(core_h * 0.72, spool_h * 0.34)
+        max_fh = spool_h * 0.92
+        filament_h = min_fh + (max_fh - min_fh) * f
+        filament_y = spool_y + (spool_h - filament_h) / 2.0
 
-    lines: Tuple[float, ...] = ()
-    if detailed and not empty and wind_outer - core_r > 4.0:
-        count = max(2, min(6, int((wind_outer - core_r) // 3.0)))
-        step = (wind_outer - core_r) / (count + 1)
-        lines = tuple(core_r + step * (i + 1) for i in range(count))
+    winding_ys: Tuple[float, ...] = ()
+    if detailed and not empty and filament_h >= 14.0:
+        line_count = max(4, min(11, int(filament_h // 6.5)))
+        spacing = filament_h / float(line_count)
+        offset = (float(phase) % 1.0) * spacing
+        ys = []
+        for i in range(line_count + 1):
+            y = filament_y + i * spacing + offset
+            # Keep winding lines comfortably inside the rounded filament caps.
+            if filament_y + 2.5 < y < filament_y + filament_h - 2.5:
+                ys.append(y)
+        winding_ys = tuple(ys)
 
-    return SpoolGeometry(
-        flange_r=flange_r,
-        wind_outer_r=wind_outer,
-        core_r=core_r,
-        axle_r=axle_r,
-        cutout_orbit_r=core_r * 0.64,
-        cutout_r=core_r * 0.20,
-        winding_lines=lines,
+    feeder_w = max(10.0, min(body_w * 0.65, 34.0))
+    return AmsSpoolGeometry(
+        spool_x=spool_x,
+        spool_y=spool_y,
+        spool_w=spool_w,
+        spool_h=spool_h,
+        flange_w=flange_w,
+        body_x=body_x,
+        body_w=body_w,
+        core_y=core_y,
+        core_h=core_h,
+        filament_y=filament_y,
+        filament_h=filament_h,
+        roller_r=roller_r,
+        winding_ys=winding_ys,
+        show_feed=use_feed,
+        tube_top_y=tube_top_y,
+        feeder_y=feeder_y,
+        feeder_w=feeder_w,
+        feeder_h=feeder_h,
         detailed=detailed,
         has_filament=not empty,
     )
 
 
-def spoke_angles(rotation_rad: float, count: int = SPOKE_COUNT) -> Tuple[float, ...]:
-    """Angles (radians) of the core cut-outs for the current rotation."""
-    n = max(1, int(count))
-    step = 2.0 * math.pi / n
-    return tuple((rotation_rad + step * i) % (2.0 * math.pi) for i in range(n))
-
-
-def advance_rotation(rotation_rad: float, elapsed_ms: float) -> float:
-    """Advance the spin angle by ``elapsed_ms`` at ``SPIN_DEG_PER_SEC``."""
-    delta = math.radians(SPIN_DEG_PER_SEC) * (max(0.0, elapsed_ms) / 1000.0)
-    return (rotation_rad + delta) % (2.0 * math.pi)
+def advance_phase(phase: float, elapsed_ms: float) -> float:
+    """Advance normalized 0..1 feed/scroll animation phase."""
+    delta = SCROLL_CYCLES_PER_SEC * (max(0.0, float(elapsed_ms)) / 1000.0)
+    return (float(phase) + delta) % 1.0

@@ -340,7 +340,7 @@ def _install_gtk_stubs():
         DrawingArea=_Widget, ScrolledWindow=_Widget, Stack=_Stack,
         CssProvider=_CssProvider, StyleContext=_StyleCtx,
         Orientation=types.SimpleNamespace(HORIZONTAL=0, VERTICAL=1),
-        Align=types.SimpleNamespace(CENTER=0),
+        Align=types.SimpleNamespace(CENTER=0, FILL=1),
         Justification=types.SimpleNamespace(CENTER=0),
         PolicyType=types.SimpleNamespace(AUTOMATIC=0, NEVER=1),
         StackTransitionType=types.SimpleNamespace(NONE=0, SLIDE_LEFT_RIGHT=1),
@@ -681,11 +681,12 @@ class TestPanelWithGtkStub(unittest.TestCase):
                 return types.SimpleNamespace(alpha=0.0, red=0.0, green=0.0, blue=0.0)
 
         class _Host:
-            def __init__(self, size):
-                self._size = size
+            def __init__(self, w, h):
+                self._w = w
+                self._h = h
 
             def get_allocation(self):
-                return types.SimpleNamespace(width=self._size, height=self._size)
+                return types.SimpleNamespace(width=self._w, height=self._h)
 
             def get_parent(self):
                 return None
@@ -693,25 +694,27 @@ class TestPanelWithGtkStub(unittest.TestCase):
             def get_style_context(self):
                 return _Ctx()
 
-        def _draw(size, dimmed, active, fill):
-            swatch = _SpoolSwatch(size=size)
+        def _draw(size, dimmed, active, fill, show_feed=True):
+            swatch = _SpoolSwatch(size=size, show_feed=show_feed)
             swatch.set_swatch("#E53935", dimmed=dimmed, active=active, fill=fill)
             cr = _Cr()
-            self.assertFalse(swatch._on_draw(_Host(size), cr))
+            w = int(round(size * 0.96)) if (show_feed and size >= 34) else size
+            h = int(round(size * 1.18)) if (show_feed and size >= 34) else size
+            self.assertFalse(swatch._on_draw(_Host(w, h), cr))
             return cr.calls
 
-        full = _draw(40, False, False, 1.0)
-        active = _draw(40, False, True, 0.3)
-        empty = _draw(40, True, False, 1.0)
-        small = _draw(20, False, False, 0.5)
+        full = _draw(64, False, False, 1.0)
+        active = _draw(64, False, True, 0.3)
+        empty = _draw(64, True, False, 1.0)
+        small = _draw(20, False, False, 0.5, show_feed=False)
 
-        # Empty slot is drawn as a dashed empty reel with no filament disc.
+        # Empty slot draws dashed flanges/core with fewer filled filament draws.
         self.assertIn(("set_dash", ([3.0, 2.5], 0)), empty)
         self.assertNotIn("set_dash", [c[0] for c in full if c[1] and c[1][0]])
         self.assertLess(len(empty), len(full))
-        # Active spool gets the extra green ring.
-        self.assertGreater(len(active), len(_draw(40, False, False, 0.3)))
-        # Small (colour picker) swatches skip the rotating core cut-outs.
+        # Active spool gets the extra green bay halo.
+        self.assertGreater(len(active), len(_draw(64, False, False, 0.3)))
+        # Small (colour picker) swatches drop feed tubes and winding lines.
         self.assertLess(len(small), len(full))
 
     def test_config_csv_brands_and_materials(self) -> None:

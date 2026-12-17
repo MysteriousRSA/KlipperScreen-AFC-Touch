@@ -184,10 +184,16 @@ class TestLayoutMath(unittest.TestCase):
     def test_standard_800x480(self) -> None:
         spec4 = compute_layout(800, 480, 4)
         self.assertEqual(spec4.tier, "standard")
-        self.assertEqual((spec4.columns, spec4.rows), (2, 2))
+        self.assertEqual((spec4.columns, spec4.rows), (4, 1))
+        self.assertTrue(spec4.vertical_cards)
+
+        spec4_scaled = compute_layout(800, 480, 4, text_scale=125)
+        self.assertEqual((spec4_scaled.columns, spec4_scaled.rows), (2, 2))
+        self.assertFalse(spec4_scaled.vertical_cards)
 
         spec8 = compute_layout(800, 480, 8)
         self.assertEqual((spec8.columns, spec8.rows), (4, 2))
+        self.assertFalse(spec8.vertical_cards)
         self.assertEqual(spec8.total_pages, 1)
 
     def test_portrait_480x800(self) -> None:
