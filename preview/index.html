@@ -366,8 +366,30 @@
     border-radius: var(--ks-radius);
     font-weight: 700;
     padding: 4px 10px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     cursor: pointer;
     transition: transform 0.08s ease, background 0.12s ease;
+  }
+
+  .afc-pager-btn,
+  .afc-quick-btn,
+  .afc-back-btn,
+  .afc-filter-chip,
+  .afc-choice-btn:not(.afc-color-btn) {
+    white-space: nowrap;
+  }
+
+  .afc-pager-btn,
+  .afc-quick-btn,
+  .afc-back-btn,
+  .afc-filter-chip {
+    flex: 0 0 auto;
+  }
+
+  .afc-pager-btn {
+    padding: 4px 6px;
   }
 
   .afc-pager-label {
@@ -480,6 +502,7 @@
     border-radius: 4px;
     padding: 1px 6px;
     font-weight: 700;
+    white-space: nowrap;
   }
 
   .afc-material-line { display: flex; align-items: center; gap: 5px; min-width: 0; }
@@ -551,10 +574,12 @@
   .afc-btn-danger    { background: #C62828; border-color: #E53935; border-bottom-color: #FF8A80; color: #FFFFFF; }
 
   .afc-detail-footer { display: flex; gap: 8px; flex: 0 0 auto; }
+  .afc-detail-footer.vertical { flex-direction: column; }
 
   .afc-spool-trigger-btn,
   .afc-edit-btn {
     flex: 1 1 0;
+    min-width: 0;
     appearance: none;
     background: linear-gradient(0deg, rgba(33, 150, 243, 0.14), rgba(33, 150, 243, 0.14)), var(--ks-btn-bg);
     color: var(--ks-text);
@@ -563,6 +588,9 @@
     border-radius: var(--ks-radius);
     font-weight: 700;
     padding: 8px 10px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     cursor: pointer;
   }
 
@@ -909,12 +937,17 @@ function fontScaleRatio(fontPt) {
   return pt >= 80 ? (pt / 100) : (pt / 12);
 }
 
+const MINOR_ROLES = new Set(["pill", "unit", "badge", "pager", "notice"]);
+
 function buildDynamicCss(tier, fontPt) {
   const idx = Math.max(0, TIER_ORDER.indexOf(tier));
   const ratio = fontScaleRatio(fontPt);
   const lines = [];
-  for (const [sel, sizes] of Object.values(FONT_ROLES)) {
-    const px = Math.max(14, Math.round(sizes[idx] * ratio));
+  for (const [role, [sel, sizes]] of Object.entries(FONT_ROLES)) {
+    const effRatio = (MINOR_ROLES.has(role) && ratio > 1.0)
+      ? 1.0 + (ratio - 1.0) * 0.45
+      : ratio;
+    const px = Math.max(14, Math.round(sizes[idx] * effRatio));
     lines.push(`${sel} { font-size: ${px}px; }`);
   }
   const extra = ratio >= 1.45 ? 6 : (ratio >= 1.15 ? 4 : 0);
@@ -999,14 +1032,18 @@ function computeLayout(width, height, laneCount, fontSize = 12) {
 
   if (pt >= 14) {
     if (tier === "standard") { columns = Math.min(columns, 2); lanesPerPage = 4; }
-    else if (tier === "portrait") { columns = (pt === 14 && w >= 420) ? 2 : 1; lanesPerPage = 4; }
+    else if (tier === "portrait") { columns = (pt === 14 && w >= 420) ? 2 : 1; lanesPerPage = w >= 420 ? 4 : 3; }
     else if ((tier === "large" || tier === "xlarge") && pt >= 17) { columns = Math.min(columns, 3); lanesPerPage = Math.min(lanesPerPage, 6); }
   }
-  if (pt >= 18) {
-    if ((tier === "ultra_compact" || tier === "compact") && count > 4) { columns = Math.min(columns, 2); lanesPerPage = 2; }
+  if (pt >= 16) {
+    if (tier === "ultra_compact" && count > 2) { columns = Math.min(columns, 2); lanesPerPage = 2; }
   }
-  if (count <= 4) {
-    lanesPerPage = Math.max(lanesPerPage, count);
+  if (pt >= 18) {
+    if (tier === "compact" && count > 2) { columns = Math.min(columns, 2); lanesPerPage = h < 380 ? 2 : Math.min(lanesPerPage, 4); }
+    else if ((tier === "standard" || tier === "portrait") && h < 500) { lanesPerPage = Math.min(lanesPerPage, 4); }
+  }
+  if (count <= 4 && !(pt >= 16 && tier === "ultra_compact")) {
+    lanesPerPage = Math.max(lanesPerPage, Math.min(count, 4));
   }
 
   const effW = Math.max(200, w - (2 * outerMargin));
@@ -1015,12 +1052,15 @@ function computeLayout(width, height, laneCount, fontSize = 12) {
   else if (!isPortrait && effW >= Math.floor(640 * (pt >= 18 ? 1.12 : 1))) spoolColumns = 2;
   else if (isPortrait && effW >= Math.floor(660 * scaleFactor)) spoolColumns = 2;
 
-  const brandColumns = Math.max(2, Math.min(5, Math.floor(effW / (195 * scaleFactor))));
-  const colorColumns = Math.max(2, Math.min(5, Math.floor(effW / (205 * scaleFactor))));
+  const minBc = effW < Math.floor(360 * scaleFactor) ? 1 : 2;
+  const brandColumns = Math.max(minBc, Math.min(5, Math.floor(effW / (205 * scaleFactor))));
+  const colorColumns = Math.max(minBc, Math.min(5, Math.floor(effW / (215 * scaleFactor))));
   const materialCap = w >= 1000 ? 6 : 4;
-  const materialColumns = Math.max(2, Math.min(materialCap, Math.floor(effW / (145 * scaleFactor))));
-  const weightColumns = Math.max(2, Math.min(4, Math.floor(effW / (110 * scaleFactor))));
+  const materialColumns = Math.max(2, Math.min(materialCap, Math.floor(effW / (150 * scaleFactor))));
+  const weightColumns = Math.max(2, Math.min(4, Math.floor(effW / (115 * scaleFactor))));
   const editColumns = Math.max(2, Math.min(8, materialColumns));
+
+  if (w < 560 && pt >= 16) stackDetailActions = true;
 
   const totalPages = Math.max(1, Math.ceil(count / lanesPerPage));
   const visibleOnPage = Math.min(count, lanesPerPage);
@@ -1527,16 +1567,20 @@ function render() {
           <button class="afc-quick-btn" id="settingsBackBtn">← Back</button>
           <div class="afc-header-text" style="flex:1 1 auto;">Display Settings</div>
         </div>
-        <div class="afc-section-title">Font Size</div>
-        <div class="afc-choice-row">
-          ${[12, 14, 16, 18].map(s => `
-            <button class="afc-choice-btn ${sim.textScale === s ? "afc-choice-current" : ""}" data-set-scale="${s}">${s}pt</button>
-          `).join("")}
-        </div>
-        <div class="afc-section-title">High Contrast Mode</div>
-        <div class="afc-choice-row">
-          <button class="afc-choice-btn ${!sim.highContrast ? "afc-choice-current" : ""}" id="hcOffBtn">Standard Theme</button>
-          <button class="afc-choice-btn ${sim.highContrast ? "afc-choice-current" : ""}" id="hcOnBtn">High Contrast</button>
+        <div class="afc-spool-scroll">
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <div class="afc-section-title">Font Size</div>
+            <div class="afc-choice-row">
+              ${[12, 14, 16, 18].map(s => `
+                <button class="afc-choice-btn ${sim.textScale === s ? "afc-choice-current" : ""}" data-set-scale="${s}">${s}pt</button>
+              `).join("")}
+            </div>
+            <div class="afc-section-title">High Contrast Mode</div>
+            <div class="afc-choice-row">
+              <button class="afc-choice-btn ${!sim.highContrast ? "afc-choice-current" : ""}" id="hcOffBtn">Standard Theme</button>
+              <button class="afc-choice-btn ${sim.highContrast ? "afc-choice-current" : ""}" id="hcOnBtn">High Contrast</button>
+            </div>
+          </div>
         </div>
       </div>`;
     document.getElementById("settingsBackBtn").onclick = () => { sim.subpage = "overview"; render(); };
@@ -1832,7 +1876,7 @@ function render() {
             </div>
           </div>
         </div>
-        <div class="afc-detail-footer">
+        <div class="afc-detail-footer ${layout.stackDetailActions ? "vertical" : ""}">
           <button class="afc-edit-btn" id="saveLaneOnlyBtn">Save to Lane</button>
           <button class="afc-spool-trigger-btn afc-btn-primary" id="saveSyncSpoolmanBtn">Save &amp; Sync Spoolman</button>
         </div>

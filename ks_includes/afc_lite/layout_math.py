@@ -172,16 +172,21 @@ def compute_layout(width: int, height: int, lane_count: int, font_size: int = 12
             columns, lanes_per_page = min(columns, 2), 4
         elif tier == "portrait":
             columns = 2 if (pt == 14 and w >= 420) else 1
-            lanes_per_page = 4
+            lanes_per_page = 4 if w >= 420 else 3
         elif tier in ("large", "xlarge") and pt >= 17:
             columns = min(columns, 3)
             lanes_per_page = min(lanes_per_page, 6)
-    if pt >= 18:
-        if tier in ("ultra_compact", "compact") and count > 4:
+    if pt >= 16:
+        if tier == "ultra_compact" and count > 2:
             columns, lanes_per_page = min(columns, 2), 2
+    if pt >= 18:
+        if tier == "compact" and count > 2:
+            columns, lanes_per_page = min(columns, 2), (2 if h < 380 else min(lanes_per_page, 4))
+        elif tier in ("standard", "portrait") and h < 500:
+            lanes_per_page = min(lanes_per_page, 4)
 
-    if count <= 4:
-        lanes_per_page = max(lanes_per_page, count)
+    if count <= 4 and not (pt >= 16 and tier == "ultra_compact"):
+        lanes_per_page = max(lanes_per_page, min(count, 4))
 
     # Derive sub-grid column counts directly from effective pixel width & font size.
     eff_w = max(200, w - (2 * outer_margin))
@@ -194,12 +199,16 @@ def compute_layout(width: int, height: int, lane_count: int, font_size: int = 12
     else:
         spool_columns = 1
 
-    brand_columns = max(2, min(5, int(eff_w // (195 * scale_factor))))
-    color_columns = max(2, min(5, int(eff_w // (205 * scale_factor))))
+    min_bc = 1 if eff_w < int(360 * scale_factor) else 2
+    brand_columns = max(min_bc, min(5, int(eff_w // (205 * scale_factor))))
+    color_columns = max(min_bc, min(5, int(eff_w // (215 * scale_factor))))
     material_cap = 6 if w >= 1000 else 4
-    material_columns = max(2, min(material_cap, int(eff_w // (145 * scale_factor))))
-    weight_columns = max(2, min(4, int(eff_w // (110 * scale_factor))))
+    material_columns = max(2, min(material_cap, int(eff_w // (150 * scale_factor))))
+    weight_columns = max(2, min(4, int(eff_w // (115 * scale_factor))))
     edit_columns = max(2, min(8, material_columns))
+
+    if w < 560 and pt >= 16:
+        stack_detail_actions = True
 
     total_pages = max(1, math.ceil(count / lanes_per_page))
     visible_on_page = min(count, lanes_per_page)

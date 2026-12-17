@@ -228,7 +228,20 @@ class TestAccessibilityAndData(unittest.TestCase):
             for pt in (12, 14, 16, 18):
                 for n in (1, 2, 3, 4):
                     spec = compute_layout(w, h, n, font_size=pt)
-                    self.assertEqual(spec.total_pages, 1, f"{w}x{h} font={pt}pt n={n}")
+                    expected_pages = 2 if (w == 480 and h == 272 and pt >= 16 and n > 2) else 1
+                    self.assertEqual(spec.total_pages, expected_pages, f"{w}x{h} font={pt}pt n={n}")
+
+        # Narrow screens at large text sizes drop to 1 brand/color column and stack actions.
+        narrow_large = compute_layout(320, 240, 4, font_size=18)
+        self.assertEqual(narrow_large.brand_columns, 1)
+        self.assertEqual(narrow_large.color_columns, 1)
+        self.assertTrue(narrow_large.stack_detail_actions)
+
+        # Minor roles (badges, pills, units, pager) scale gently so headings keep space.
+        fonts_12 = font_sizes_for("standard", 12)
+        fonts_18 = font_sizes_for("standard", 18)
+        self.assertEqual(round(fonts_18["header"] / fonts_12["header"], 1), 1.5)
+        self.assertLess(fonts_18["badge"], round(fonts_12["badge"] * 1.5))
 
     def test_spool_selection_recent_and_material_sort(self) -> None:
         spools = (
@@ -470,6 +483,7 @@ class TestPanelWithGtkStub(unittest.TestCase):
 
         self.panel._on_open_settings(self.panel._settings_btn)
         self.assertEqual(self.panel._stack.get_visible_child_name(), "settings")
+        self.assertGreaterEqual(len(self.panel._settings_page.get_children()), 2)
         self.panel.deactivate()
         self.assertEqual(self.panel._stack.get_visible_child_name(), "overview")
 

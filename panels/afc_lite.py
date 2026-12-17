@@ -577,6 +577,8 @@ class _LaneCard(Gtk.Button):
 
         self.tool_badge = Gtk.Label()
         self.tool_badge.set_valign(Gtk.Align.CENTER)
+        if hasattr(self.tool_badge, "set_single_line_mode"):
+            self.tool_badge.set_single_line_mode(True)
         self.tool_badge.get_style_context().add_class("afc-tool-pill")
 
         title_line = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
@@ -600,6 +602,9 @@ class _LaneCard(Gtk.Button):
         bottom_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         self.status_badge = Gtk.Label()
         self.status_badge.set_xalign(0.5)
+        self.status_badge.set_ellipsize(Pango.EllipsizeMode.END)
+        if hasattr(self.status_badge, "set_single_line_mode"):
+            self.status_badge.set_single_line_mode(True)
         self.status_badge.get_style_context().add_class("afc-status-badge")
 
         self.unit_label = Gtk.Label()
@@ -810,6 +815,17 @@ class Panel(ScreenPanel):
             if hasattr(scroll, "set_min_content_height"):
                 scroll.set_min_content_height(60)
 
+    @staticmethod
+    def _configure_single_line_button(btn: Gtk.Button) -> Gtk.Button:
+        """Prevent multi-line wrapping inside action/header buttons at large font sizes."""
+        child = btn.get_child() if hasattr(btn, "get_child") else None
+        if child is not None:
+            if hasattr(child, "set_ellipsize"):
+                child.set_ellipsize(Pango.EllipsizeMode.END)
+            if hasattr(child, "set_single_line_mode"):
+                child.set_single_line_mode(True)
+        return btn
+
     # ------------------------------------------------------------------
     # UI Construction
     # ------------------------------------------------------------------
@@ -896,6 +912,7 @@ class Panel(ScreenPanel):
         self._back_btn = Gtk.Button(label="← Back")
         self._back_btn.set_can_focus(False)
         self._back_btn.get_style_context().add_class("afc-back-btn")
+        self._configure_single_line_button(self._back_btn)
         self._back_btn.connect("clicked", self._on_back_clicked)
         top_bar.pack_start(self._back_btn, False, False, 0)
 
@@ -926,6 +943,8 @@ class Panel(ScreenPanel):
 
         self._detail_badge = Gtk.Label(label="● READY")
         self._detail_badge.set_valign(Gtk.Align.CENTER)
+        if hasattr(self._detail_badge, "set_single_line_mode"):
+            self._detail_badge.set_single_line_mode(True)
         self._detail_badge.get_style_context().add_class("afc-status-badge")
         identity.pack_end(self._detail_badge, False, False, 0)
 
@@ -944,6 +963,7 @@ class Panel(ScreenPanel):
         self._preheat_btn.get_style_context().add_class("afc-edit-btn")
         self._preheat_btn.get_style_context().add_class("afc-btn-warn")
         self._preheat_btn.get_style_context().add_class("color2")
+        self._configure_single_line_button(self._preheat_btn)
         self._preheat_btn.connect("clicked", self._on_preheat_clicked)
         page.pack_start(self._preheat_btn, False, False, 0)
 
@@ -981,6 +1001,7 @@ class Panel(ScreenPanel):
         self._edit_trigger_btn.set_can_focus(False)
         self._edit_trigger_btn.get_style_context().add_class("afc-edit-btn")
         self._edit_trigger_btn.get_style_context().add_class("color1")
+        self._configure_single_line_button(self._edit_trigger_btn)
         self._edit_trigger_btn.connect("clicked", self._on_open_edit)
         self._detail_footer.pack_start(self._edit_trigger_btn, True, True, 0)
 
@@ -988,6 +1009,7 @@ class Panel(ScreenPanel):
         self._spool_trigger_btn.set_can_focus(False)
         self._spool_trigger_btn.get_style_context().add_class("afc-spool-trigger-btn")
         self._spool_trigger_btn.get_style_context().add_class("color1")
+        self._configure_single_line_button(self._spool_trigger_btn)
         self._spool_trigger_btn.connect("clicked", self._on_open_spoolman)
         self._detail_footer.pack_start(self._spool_trigger_btn, True, True, 0)
 
@@ -1007,6 +1029,7 @@ class Panel(ScreenPanel):
         back_btn = Gtk.Button(label="← Back")
         back_btn.set_can_focus(False)
         back_btn.get_style_context().add_class("afc-quick-btn")
+        self._configure_single_line_button(back_btn)
         back_btn.connect("clicked", self._on_subpage_back_to_detail)
         top_bar.pack_start(back_btn, False, False, 0)
 
@@ -1101,6 +1124,7 @@ class Panel(ScreenPanel):
         back_btn = Gtk.Button(label="← Back")
         back_btn.set_can_focus(False)
         back_btn.get_style_context().add_class("afc-quick-btn")
+        self._configure_single_line_button(back_btn)
         back_btn.connect("clicked", self._on_subpage_back_to_detail)
         top_bar.pack_start(back_btn, False, False, 0)
 
@@ -1175,6 +1199,7 @@ class Panel(ScreenPanel):
         back_btn = Gtk.Button(label="← Back")
         back_btn.set_can_focus(False)
         back_btn.get_style_context().add_class("afc-quick-btn")
+        self._configure_single_line_button(back_btn)
         back_btn.connect("clicked", self._on_subpage_back_to_detail)
         top_bar.pack_start(back_btn, False, False, 0)
 
@@ -1234,26 +1259,28 @@ class Panel(ScreenPanel):
         scroll.add(body)
         page.pack_start(scroll, True, True, 0)
 
-        footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        footer.set_homogeneous(True)
-        footer.set_hexpand(True)
+        self._new_spool_footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self._new_spool_footer.set_homogeneous(True)
+        self._new_spool_footer.set_hexpand(True)
 
         self._new_lane_only_btn = Gtk.Button(label="Save to Lane")
         self._new_lane_only_btn.set_can_focus(False)
         self._new_lane_only_btn.get_style_context().add_class("afc-edit-btn")
         self._new_lane_only_btn.get_style_context().add_class("color1")
+        self._configure_single_line_button(self._new_lane_only_btn)
         self._new_lane_only_btn.connect("clicked", self._on_save_new_spool_lane_only)
-        footer.pack_start(self._new_lane_only_btn, True, True, 0)
+        self._new_spool_footer.pack_start(self._new_lane_only_btn, True, True, 0)
 
         self._new_sync_spoolman_btn = Gtk.Button(label="Save & Sync Spoolman")
         self._new_sync_spoolman_btn.set_can_focus(False)
         self._new_sync_spoolman_btn.get_style_context().add_class("afc-spool-trigger-btn")
         self._new_sync_spoolman_btn.get_style_context().add_class("afc-btn-primary")
         self._new_sync_spoolman_btn.get_style_context().add_class("color3")
+        self._configure_single_line_button(self._new_sync_spoolman_btn)
         self._new_sync_spoolman_btn.connect("clicked", self._on_save_new_spool_sync_spoolman)
-        footer.pack_start(self._new_sync_spoolman_btn, True, True, 0)
+        self._new_spool_footer.pack_start(self._new_sync_spoolman_btn, True, True, 0)
 
-        page.pack_start(footer, False, False, 0)
+        page.pack_start(self._new_spool_footer, False, False, 0)
         return page
 
     def _build_brands_page(self) -> Gtk.Box:
@@ -1269,11 +1296,13 @@ class Panel(ScreenPanel):
         back_btn = Gtk.Button(label="← Back")
         back_btn.set_can_focus(False)
         back_btn.get_style_context().add_class("afc-quick-btn")
+        self._configure_single_line_button(back_btn)
         back_btn.connect("clicked", self._on_brands_back)
         top_bar.pack_start(back_btn, False, False, 0)
 
         title = Gtk.Label(label="Select Brand")
         title.set_xalign(0.0)
+        title.set_ellipsize(Pango.EllipsizeMode.END)
         title.get_style_context().add_class("afc-header-text")
         top_bar.pack_start(title, True, True, 0)
 
@@ -1355,11 +1384,13 @@ class Panel(ScreenPanel):
         back_btn = Gtk.Button(label="← Back")
         back_btn.set_can_focus(False)
         back_btn.get_style_context().add_class("afc-quick-btn")
+        self._configure_single_line_button(back_btn)
         back_btn.connect("clicked", self._on_materials_back)
         top_bar.pack_start(back_btn, False, False, 0)
 
         title = Gtk.Label(label="Select Material")
         title.set_xalign(0.0)
+        title.set_ellipsize(Pango.EllipsizeMode.END)
         title.get_style_context().add_class("afc-header-text")
         top_bar.pack_start(title, True, True, 0)
         page.pack_start(top_bar, False, False, 0)
@@ -1394,90 +1425,94 @@ class Panel(ScreenPanel):
         back_btn = Gtk.Button(label="← Back")
         back_btn.set_can_focus(False)
         back_btn.get_style_context().add_class("afc-quick-btn")
+        self._configure_single_line_button(back_btn)
         back_btn.connect("clicked", self._on_settings_back)
         top_bar.pack_start(back_btn, False, False, 0)
 
         title = Gtk.Label(label="Display Settings")
         title.set_xalign(0.0)
+        title.set_ellipsize(Pango.EllipsizeMode.END)
         title.get_style_context().add_class("afc-header-text")
         top_bar.pack_start(title, True, True, 0)
         page.pack_start(top_bar, False, False, 0)
+
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_hexpand(True)
+        scroll.set_vexpand(True)
+        scroll.set_kinetic_scrolling(True)
+        scroll.set_capture_button_press(True)
+        self._constrain_scrolled_window(scroll, horizontal=False)
+
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        body.set_hexpand(True)
 
         # Font Size Section
         size_hdr = Gtk.Label(label="Font Size")
         size_hdr.set_xalign(0.0)
         size_hdr.get_style_context().add_class("afc-section-title")
-        page.pack_start(size_hdr, False, False, 0)
+        body.pack_start(size_hdr, False, False, 0)
 
         size_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         size_row.set_homogeneous(True)
         self._scale_btns: Dict[int, Gtk.Button] = {}
         for pt in VALID_FONT_PTS:
-            btn = Gtk.Button(label=f"{pt}pt")
-            btn.set_can_focus(False)
-            btn.get_style_context().add_class("afc-choice-btn")
+            btn = self._make_choice_button(f"{pt}pt")
             btn.connect("clicked", lambda _w, s=pt: self._on_set_text_scale(s))
             size_row.pack_start(btn, True, True, 0)
             self._scale_btns[pt] = btn
-        page.pack_start(size_row, False, False, 0)
+        body.pack_start(size_row, False, False, 0)
 
         # High Contrast Section
         hc_hdr = Gtk.Label(label="High Contrast Mode")
         hc_hdr.set_xalign(0.0)
         hc_hdr.get_style_context().add_class("afc-section-title")
-        page.pack_start(hc_hdr, False, False, 0)
+        body.pack_start(hc_hdr, False, False, 0)
 
         hc_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         hc_row.set_homogeneous(True)
-        self._hc_off_btn = Gtk.Button(label="Standard Theme")
-        self._hc_off_btn.set_can_focus(False)
-        self._hc_off_btn.get_style_context().add_class("afc-choice-btn")
+        self._hc_off_btn = self._make_choice_button("Standard Theme")
         self._hc_off_btn.connect("clicked", lambda _w: self._on_set_high_contrast(False))
         hc_row.pack_start(self._hc_off_btn, True, True, 0)
 
-        self._hc_on_btn = Gtk.Button(label="High Contrast")
-        self._hc_on_btn.set_can_focus(False)
-        self._hc_on_btn.get_style_context().add_class("afc-choice-btn")
+        self._hc_on_btn = self._make_choice_button("High Contrast")
         self._hc_on_btn.connect("clicked", lambda _w: self._on_set_high_contrast(True))
         hc_row.pack_start(self._hc_on_btn, True, True, 0)
-        page.pack_start(hc_row, False, False, 0)
+        body.pack_start(hc_row, False, False, 0)
 
         anim_hdr = Gtk.Label(label="Slide Animations")
         anim_hdr.set_xalign(0.0)
         anim_hdr.get_style_context().add_class("afc-section-title")
-        page.pack_start(anim_hdr, False, False, 0)
+        body.pack_start(anim_hdr, False, False, 0)
 
         anim_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         anim_row.set_homogeneous(True)
         self._anim_btns: Dict[str, Gtk.Button] = {}
         for mode, label in (("off", "Off"), ("auto", "Auto (System)"), ("on", "On")):
-            btn = Gtk.Button(label=label)
-            btn.set_can_focus(False)
-            btn.get_style_context().add_class("afc-choice-btn")
+            btn = self._make_choice_button(label)
             btn.connect("clicked", lambda _w, m=mode: self._on_set_animations(m))
             anim_row.pack_start(btn, True, True, 0)
             self._anim_btns[mode] = btn
-        page.pack_start(anim_row, False, False, 0)
+        body.pack_start(anim_row, False, False, 0)
 
         prompt_hdr = Gtk.Label(label="Auto-Prompt on Filament Insert")
         prompt_hdr.set_xalign(0.0)
         prompt_hdr.get_style_context().add_class("afc-section-title")
-        page.pack_start(prompt_hdr, False, False, 0)
+        body.pack_start(prompt_hdr, False, False, 0)
 
         prompt_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         prompt_row.set_homogeneous(True)
-        self._prompt_on_btn = Gtk.Button(label="On")
-        self._prompt_on_btn.set_can_focus(False)
-        self._prompt_on_btn.get_style_context().add_class("afc-choice-btn")
+        self._prompt_on_btn = self._make_choice_button("On")
         self._prompt_on_btn.connect("clicked", lambda _w: self._on_set_auto_prompt(True))
         prompt_row.pack_start(self._prompt_on_btn, True, True, 0)
 
-        self._prompt_off_btn = Gtk.Button(label="Off")
-        self._prompt_off_btn.set_can_focus(False)
-        self._prompt_off_btn.get_style_context().add_class("afc-choice-btn")
+        self._prompt_off_btn = self._make_choice_button("Off")
         self._prompt_off_btn.connect("clicked", lambda _w: self._on_set_auto_prompt(False))
         prompt_row.pack_start(self._prompt_off_btn, True, True, 0)
-        page.pack_start(prompt_row, False, False, 0)
+        body.pack_start(prompt_row, False, False, 0)
+
+        scroll.add(body)
+        page.pack_start(scroll, True, True, 0)
 
         return page
 
@@ -1759,6 +1794,8 @@ class Panel(ScreenPanel):
         )
         if self._action_box.get_orientation() != target_orient:
             self._action_box.set_orientation(target_orient)
+        if self._new_spool_footer.get_orientation() != target_orient:
+            self._new_spool_footer.set_orientation(target_orient)
 
     def _effective_viewport_size(self) -> Tuple[int, int]:
         if self._alloc_width >= 160 and self._alloc_height >= 160:

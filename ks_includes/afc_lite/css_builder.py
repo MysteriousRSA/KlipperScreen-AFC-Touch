@@ -68,6 +68,9 @@ _PREFIX = ".afc-lite-root "
 DEFAULT_FONT_PT = 12
 
 
+_MINOR_ROLES = {"pill", "unit", "badge", "pager", "notice"}
+
+
 def _font_scale_ratio(font_pt: int) -> float:
     pt = int(font_pt or DEFAULT_FONT_PT)
     # Accept legacy percentage values (>= 80) if passed directly in callers/tests.
@@ -76,8 +79,12 @@ def _font_scale_ratio(font_pt: int) -> float:
     return pt / float(DEFAULT_FONT_PT)
 
 
-def scaled_font_px(base: int, font_pt: int) -> int:
-    return max(MIN_FONT_PX, int(round(base * _font_scale_ratio(font_pt))))
+def scaled_font_px(base: int, font_pt: int, role: str = "") -> int:
+    ratio = _font_scale_ratio(font_pt)
+    if role in _MINOR_ROLES and ratio > 1.0:
+        # Chrome/badges scale modestly so large titles keep room without wrapping.
+        ratio = 1.0 + (ratio - 1.0) * 0.45
+    return max(MIN_FONT_PX, int(round(base * ratio)))
 
 
 def tier_index(tier: str) -> int:
@@ -93,7 +100,7 @@ def _prefixed(selectors: str) -> str:
 
 def font_sizes_for(tier: str, font_pt: int) -> Dict[str, int]:
     idx = tier_index(tier)
-    return {role: scaled_font_px(sizes[idx], font_pt) for role, (_sel, sizes) in FONT_ROLES.items()}
+    return {role: scaled_font_px(sizes[idx], font_pt, role=role) for role, (_sel, sizes) in FONT_ROLES.items()}
 
 
 def touch_min_for(tier: str, font_pt: int) -> Dict[str, int]:
@@ -112,7 +119,7 @@ def build_css(tier: str, font_pt: int = DEFAULT_FONT_PT) -> str:
     idx = tier_index(tier)
 
     for role, (selectors, sizes) in FONT_ROLES.items():
-        rules.append(f"{_prefixed(selectors)} {{ font-size: {scaled_font_px(sizes[idx], font_pt)}px; }}")
+        rules.append(f"{_prefixed(selectors)} {{ font-size: {scaled_font_px(sizes[idx], font_pt, role=role)}px; }}")
 
     touch = touch_min_for(tier, font_pt)
     rules.append(
