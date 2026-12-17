@@ -196,6 +196,30 @@ class TestLayoutMath(unittest.TestCase):
         self.assertTrue(spec.stack_detail_actions)
         self.assertEqual(spec.columns, 2)
 
+    def test_adaptive_wide_square_small_portrait_and_xlarge(self) -> None:
+        # Small 3.5" portrait uses 1 column
+        small_p = compute_layout(320, 480, 4)
+        self.assertEqual(small_p.tier, "portrait")
+        self.assertEqual(small_p.columns, 1)
+
+        # Wide bar 800x320 keeps 1 row so cards don't clip vertically
+        bar = compute_layout(800, 320, 4)
+        self.assertEqual(bar.rows, 1)
+        self.assertEqual(bar.columns, 4)
+        self.assertTrue(bar.compact_header)
+
+        # Square 480x480 stays compact with 1 spool column
+        sq = compute_layout(480, 480, 4)
+        self.assertEqual(sq.tier, "compact")
+        self.assertEqual(sq.spool_columns, 1)
+
+        # Large 1280x800 / 1920x1080 uses xlarge tier and 12 lanes/page for >8 lanes
+        xl = compute_layout(1280, 800, 12)
+        self.assertEqual(xl.tier, "xlarge")
+        self.assertEqual(xl.lanes_per_page, 12)
+        self.assertEqual(xl.spool_columns, 3)
+        self.assertGreaterEqual(xl.brand_columns, 4)
+
 
 class TestSpoolmanData(unittest.TestCase):
     def test_parse_spoolman_proxy_envelope_and_multi_color(self) -> None:

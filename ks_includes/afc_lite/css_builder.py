@@ -15,38 +15,38 @@ MIN_FONT_PX = 14
 MIN_TEXT_OPACITY = 0.85
 
 # Tier order used by every table below.
-TIER_ORDER: Tuple[str, ...] = ("ultra_compact", "compact", "standard", "portrait", "large")
+TIER_ORDER: Tuple[str, ...] = ("ultra_compact", "compact", "standard", "portrait", "large", "xlarge")
 
 # role -> (selectors, per-tier base font px)
-FONT_ROLES: Dict[str, Tuple[str, Tuple[int, int, int, int, int]]] = {
-    "header":       (".afc-header-text",                 (14, 14, 15, 15, 18)),
+FONT_ROLES: Dict[str, Tuple[str, Tuple[int, int, int, int, int, int]]] = {
+    "header":       (".afc-header-text",                 (14, 14, 15, 15, 18, 21)),
     "button":       ("button.afc-quick-btn, button.afc-pager-btn, button.afc-filter-chip, "
-                     "button.afc-back-btn, button.afc-choice-btn", (14, 14, 14, 15, 16)),
-    "title":        (".afc-lane-title",                  (15, 16, 18, 18, 20)),
-    "material":     (".afc-lane-material",               (14, 14, 15, 15, 16)),
-    "weight":       (".afc-lane-weight",                 (14, 14, 14, 14, 15)),
-    "badge":        (".afc-status-badge",                (14, 14, 14, 14, 15)),
-    "pill":         (".afc-tool-pill, .afc-spool-tag",   (14, 14, 14, 14, 14)),
-    "unit":         (".afc-lane-unit",                   (14, 14, 14, 14, 14)),
-    "pager":        (".afc-pager-label",                 (14, 14, 14, 14, 15)),
-    "detail_title": (".afc-detail-title",                (16, 17, 18, 18, 20)),
-    "detail_sub":   (".afc-detail-subtitle",             (14, 14, 15, 15, 16)),
-    "notice":       (".afc-notice-banner",               (14, 14, 14, 14, 15)),
-    "action":       ("button.afc-action-btn",            (16, 17, 20, 20, 22)),
-    "trigger":      ("button.afc-spool-trigger-btn, button.afc-edit-btn", (14, 15, 16, 16, 17)),
-    "spool_name":   (".afc-spool-name",                  (15, 15, 16, 16, 17)),
-    "spool_meta":   (".afc-spool-meta",                  (14, 14, 14, 14, 15)),
-    "section":      (".afc-section-title",               (14, 15, 16, 16, 17)),
-    "swatch_name":  (".afc-swatch-name",                 (14, 14, 14, 14, 15)),
-    "empty_title":  (".afc-empty-title",                 (18, 19, 20, 20, 22)),
-    "empty_sub":    (".afc-empty-subtitle, .afc-spool-status-label", (14, 14, 15, 15, 16)),
+                     "button.afc-back-btn, button.afc-choice-btn", (14, 14, 14, 15, 16, 18)),
+    "title":        (".afc-lane-title",                  (15, 16, 18, 18, 20, 24)),
+    "material":     (".afc-lane-material",               (14, 14, 15, 15, 16, 19)),
+    "weight":       (".afc-lane-weight",                 (14, 14, 14, 14, 15, 17)),
+    "badge":        (".afc-status-badge",                (14, 14, 14, 14, 15, 17)),
+    "pill":         (".afc-tool-pill, .afc-spool-tag",   (14, 14, 14, 14, 14, 16)),
+    "unit":         (".afc-lane-unit",                   (14, 14, 14, 14, 14, 16)),
+    "pager":        (".afc-pager-label",                 (14, 14, 14, 14, 15, 17)),
+    "detail_title": (".afc-detail-title",                (16, 17, 18, 18, 20, 24)),
+    "detail_sub":   (".afc-detail-subtitle",             (14, 14, 15, 15, 16, 19)),
+    "notice":       (".afc-notice-banner",               (14, 14, 14, 14, 15, 17)),
+    "action":       ("button.afc-action-btn",            (16, 17, 20, 20, 22, 26)),
+    "trigger":      ("button.afc-spool-trigger-btn, button.afc-edit-btn", (14, 15, 16, 16, 17, 19)),
+    "spool_name":   (".afc-spool-name",                  (15, 15, 16, 16, 17, 20)),
+    "spool_meta":   (".afc-spool-meta",                  (14, 14, 14, 14, 15, 17)),
+    "section":      (".afc-section-title",               (14, 15, 16, 16, 17, 19)),
+    "swatch_name":  (".afc-swatch-name",                 (14, 14, 14, 14, 15, 17)),
+    "empty_title":  (".afc-empty-title",                 (18, 19, 20, 20, 22, 26)),
+    "empty_sub":    (".afc-empty-subtitle, .afc-spool-status-label", (14, 14, 15, 15, 16, 18)),
 }
 
-# Minimum touch-target height (px) per role: (ultra_compact, everything else).
-TOUCH_MIN: Dict[str, Tuple[int, int]] = {
-    "button": (40, 44),
-    "trigger": (40, 48),
-    "action": (48, 56),
+# Minimum touch-target height (px) per role: (ultra_compact, standard/portrait/large, xlarge).
+TOUCH_MIN: Dict[str, Tuple[int, int, int]] = {
+    "button": (40, 44, 52),
+    "trigger": (40, 48, 56),
+    "action": (48, 56, 68),
 }
 
 # Text opacity per selector. Every value must stay >= MIN_TEXT_OPACITY.
@@ -86,10 +86,10 @@ def font_sizes_for(tier: str, text_scale: int) -> Dict[str, int]:
 
 
 def touch_min_for(tier: str, text_scale: int) -> Dict[str, int]:
-    compact = tier == "ultra_compact"
+    idx = 0 if tier == "ultra_compact" else (2 if tier == "xlarge" else 1)
     extra = 4 if text_scale >= 125 else 0
     return {
-        role: (vals[0] if compact else vals[1]) + extra
+        role: vals[idx] + extra
         for role, vals in TOUCH_MIN.items()
     }
 
@@ -118,7 +118,12 @@ def build_css(tier: str, text_scale: int = 100) -> str:
     for selector, opacity in TEXT_OPACITY.items():
         rules.append(f"{_PREFIX}{selector} {{ opacity: {opacity}; }}")
 
-    card_padding = "5px 8px 5px 6px" if tier == "ultra_compact" else "8px 10px 8px 8px"
+    if tier == "ultra_compact":
+        card_padding = "5px 8px 5px 6px"
+    elif tier == "xlarge":
+        card_padding = "12px 14px 12px 10px"
+    else:
+        card_padding = "8px 10px 8px 8px"
     rules.append(f"{_PREFIX}button.afc-lane-card {{ padding: {card_padding}; }}")
 
     return "\n".join(rules) + "\n"

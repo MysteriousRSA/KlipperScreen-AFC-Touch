@@ -694,6 +694,20 @@ class TestPanelWithGtkStub(unittest.TestCase):
         self.panel._on_lane_selected("lane1")
         self.assertIn("205/55°", self.panel._detail_subtitle.get_text())
 
+    def test_live_size_allocate_adapts_layout(self) -> None:
+        # Initial screen stub is 480x272 (ultra_compact)
+        self.assertEqual(self.panel._layout.tier, "ultra_compact")
+
+        # Resize/rotate to 480x800 portrait via GTK size-allocate
+        self.panel._on_root_size_allocate(self.panel._root, types.SimpleNamespace(width=480, height=800))
+        self.assertEqual(self.panel._layout.tier, "portrait")
+        self.assertIn("afc-tier-portrait", self.panel._root.get_style_context().classes)
+
+        # Resize to 1280x800 xlarge display
+        self.panel._on_root_size_allocate(self.panel._root, types.SimpleNamespace(width=1280, height=800))
+        self.assertEqual(self.panel._layout.tier, "xlarge")
+        self.assertIn("afc-tier-xl", self.panel._root.get_style_context().classes)
+
     def test_settings_cfg_roundtrip_and_reload(self) -> None:
         from ks_includes.afc_lite.settings import default_settings_path, ensure_settings_file
 

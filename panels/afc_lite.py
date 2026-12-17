@@ -474,11 +474,14 @@ class Panel(ScreenPanel):
         self._new_spool_syncing: bool = False
         self._materials_return_page: str = "new_spool"
 
-        # Root container
+        self._alloc_width: int = 0
+        self._alloc_height: int = 0
+        self._relayout_pending: bool = False
         self._root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self._root.set_hexpand(True)
         self._root.set_vexpand(True)
         self._root.get_style_context().add_class("afc-lite-root")
+        self._root.connect("size-allocate", self._on_root_size_allocate)
 
         self._stack = Gtk.Stack()
         self._stack.set_hexpand(True)
@@ -1434,6 +1437,7 @@ class Panel(ScreenPanel):
             "afc-tier-md",
             "afc-tier-portrait",
             "afc-tier-lg",
+            "afc-tier-xl",
         ):
             root_ctx.remove_class(cls)
         root_ctx.add_class(layout.css_class)
@@ -1474,9 +1478,51 @@ class Panel(ScreenPanel):
         if self._action_box.get_orientation() != target_orient:
             self._action_box.set_orientation(target_orient)
 
+    def _effective_viewport_size(self) -> Tuple[int, int]:
+        if self._alloc_width >= 160 and self._alloc_height >= 160:
+            return self._alloc_width, self._alloc_height
+        return (
+            getattr(self._screen, "width", 800),
+            getattr(self._screen, "height", 480),
+        )
+
+    def _on_root_size_allocate(self, _widget: Gtk.Widget, alloc: Any) -> None:
+        w = int(getattr(alloc, "width", 0) or 0)
+        h = int(getattr(alloc, "height", 0) or 0)
+        if w < 160 or h < 160:
+            return
+        if abs(w - self._alloc_width) < 12 and abs(h - self._alloc_height) < 12:
+            return
+        self._alloc_width = w
+        self._alloc_height = h
+        new_layout = compute_layout(w, h, len(self._state.lanes), self._settings.text_scale)
+        if new_layout != self._layout and not self._relayout_pending:
+            self._relayout_pending = True
+            GLib.idle_add(self._relayout_after_allocate)
+
+    def _relayout_after_allocate(self) -> bool:
+        self._relayout_pending = False
+        self._render()
+        active = self._stack.get_visible_child_name()
+        lane = self._state.get_lane(self._selected_lane) if self._selected_lane else None
+        if active == "edit" and lane is not None:
+            self._render_edit_view(lane)
+            self._root.show_all()
+        elif active == "new_spool" and lane is not None:
+            self._render_new_spool_view(lane)
+            self._root.show_all()
+        elif active == "brands":
+            self._render_brands_view()
+            self._root.show_all()
+        elif active == "materials":
+            self._render_materials_view()
+            self._root.show_all()
+        elif active == "spoolman":
+            self._render_spool_list()
+        return False
+
     def _render(self) -> None:
-        width = getattr(self._screen, "width", 800)
-        height = getattr(self._screen, "height", 480)
+        width, height = self._effective_viewport_size()
         lane_count = len(self._state.lanes)
         self._layout = compute_layout(
             width, height, lane_count, self._settings.text_scale
@@ -2144,7 +2190,7 @@ class Panel(ScreenPanel):
                 grid.remove(child)
                 child.destroy()
 
-        mat_cols = max(2, min(4, self._layout.edit_columns))
+        mat_cols = self._layout.material_columns
         mat_choices = top_material_choices(
             self._settings.recent_materials,
             slots=mat_cols * 2,
@@ -2159,7 +2205,7 @@ class Panel(ScreenPanel):
         more_mat_btn.connect("clicked", lambda _w: self._on_open_more_materials("edit"))
         self._edit_material_grid.attach(more_mat_btn, len(mat_choices) % mat_cols, len(mat_choices) // mat_cols, 1, 1)
 
-        col_cols = max(2, min(3, self._layout.edit_columns))
+        col_cols = self._layout.color_columns
         for idx, (cname, chex) in enumerate(self._active_colors()):
             btn = Gtk.Button()
             btn.set_can_focus(False)
@@ -2191,7 +2237,7 @@ class Panel(ScreenPanel):
         for other in self._state.lanes:
             if other.name != lane.name:
                 runout_choices.append((other.display_name, other.name))
-        runout_cols = max(2, min(3, self._layout.edit_columns))
+        runout_cols = self._layout.brand_columns
         for idx, (label, target) in enumerate(runout_choices):
             is_cur = (target is None and lane.runout_lane is None) or (target == lane.runout_lane)
             btn = self._make_choice_button(label, active=is_cur)
@@ -2336,7 +2382,7 @@ class Panel(ScreenPanel):
                 grid.remove(child)
                 child.destroy()
 
-        cols = max(2, min(3, self._layout.edit_columns))
+        cols = self._layout.brand_columns
         brand_choices = top_brand_choices(
             self._settings.recent_brands,
             self._settings.custom_brands,
@@ -2353,7 +2399,7 @@ class Panel(ScreenPanel):
         more_btn.connect("clicked", self._on_open_more_brands)
         self._new_brand_grid.attach(more_btn, more_idx % cols, more_idx // cols, 1, 1)
 
-        mat_cols = max(2, min(4, self._layout.edit_columns))
+        mat_cols = self._layout.material_columns
         mat_choices = top_material_choices(
             self._settings.recent_materials,
             slots=mat_cols * 2,
@@ -2387,9 +2433,10 @@ class Panel(ScreenPanel):
             row.pack_start(lbl, True, True, 0)
             btn.add(row)
             btn.connect("clicked", lambda w, c=chex, n=cname: self._on_new_select_color(w, c, n))
-            self._new_color_grid.attach(btn, idx % cols, idx // cols, 1, 1)
+            col_cols = self._layout.color_columns
+            self._new_color_grid.attach(btn, idx % col_cols, idx // col_cols, 1, 1)
 
-        w_cols = max(2, min(4, len(WEIGHT_PRESETS)))
+        w_cols = max(2, min(self._layout.weight_columns, len(WEIGHT_PRESETS)))
         for idx, wg in enumerate(WEIGHT_PRESETS):
             lbl = "1 kg" if wg == 1000 else f"{wg} g"
             btn = Gtk.Button(label=lbl)
@@ -2429,7 +2476,7 @@ class Panel(ScreenPanel):
             self._all_brands_grid.remove(child)
             child.destroy()
 
-        cols = max(2, min(3, self._layout.edit_columns))
+        cols = self._layout.brand_columns
         brands = ordered_brands(
             self._settings.recent_brands,
             self._settings.custom_brands,
@@ -2587,7 +2634,7 @@ class Panel(ScreenPanel):
             self._all_materials_grid.remove(child)
             child.destroy()
 
-        cols = max(2, min(4, self._layout.edit_columns))
+        cols = self._layout.material_columns
         current_mat = self._new_material
         if self._materials_return_page == "edit" and self._selected_lane is not None:
             lane = self._state.get_lane(self._selected_lane)

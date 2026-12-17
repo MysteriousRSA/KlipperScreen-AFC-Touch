@@ -1,8 +1,10 @@
-"""Responsive layout calculator for small KlipperScreen displays.
+"""Responsive layout calculator for KlipperScreen displays of all sizes.
 
-Covers ultra-compact 4.3" displays (480x272, 480x400), standard 4.3"/5"
-displays (800x480), portrait panels (480x800), and larger screens. The text
-size setting (100/125/150 %) reduces grid density so cards stay legible.
+Covers small 3.5"–4.3" displays (320x240, 480x272, 480x400), square displays
+(480x480, 720x720), standard 5"–7" panels (800x480, 1024x600), wide bar screens
+(800x320, 1280x400), portrait panels (320x480, 480x800, 720x1280), and large
+HD displays (1280x800, 1920x1080). The text size setting (100/125/150 %) adjusts
+card and sub-grid column counts so labels stay legible without overflowing.
 """
 
 from __future__ import annotations
@@ -31,63 +33,94 @@ class LayoutSpec:
     text_scale: int = 100
     spool_columns: int = 1
     edit_columns: int = 4
+    brand_columns: int = 3
+    material_columns: int = 4
+    color_columns: int = 3
+    weight_columns: int = 4
 
 
 def compute_layout(width: int, height: int, lane_count: int, text_scale: int = 100) -> LayoutSpec:
     """Calculate grid geometry and density flags for a given screen size."""
-    w = max(320, int(width or 800))
-    h = max(240, int(height or 480))
+    w = max(240, int(width or 800))
+    h = max(200, int(height or 480))
     count = max(1, int(lane_count))
     scale = text_scale if text_scale in (100, 125, 150) else 100
 
-    is_portrait = h > w
+    is_portrait = h > w + 20
 
     if is_portrait:
         tier = "portrait"
         css_class = "afc-tier-portrait"
-        columns = 2 if count > 2 else 1
-        lanes_per_page = 8
-        swatch_size = 36
-        card_spacing = 10
-        outer_margin = 10
+        if w < 400:
+            columns = 1
+            lanes_per_page = 4
+            swatch_size = 30
+            card_spacing = 8
+            outer_margin = 8
+            compact_header = True
+        elif w >= 680:
+            columns = 3 if count >= 7 else (2 if count >= 2 else 1)
+            lanes_per_page = 9 if columns == 3 else 8
+            swatch_size = 42
+            card_spacing = 12
+            outer_margin = 14
+            compact_header = False
+        else:
+            columns = 2 if count > 2 else 1
+            lanes_per_page = 8 if h >= 680 else 6
+            swatch_size = 36
+            card_spacing = 10
+            outer_margin = 10
+            compact_header = False
         show_weight = True
-        show_unit_label = True
-        compact_header = False
+        show_unit_label = w >= 380
         stack_detail_actions = True
-        spool_columns = 1
-        edit_columns = 4
-    elif w <= 520 and h <= 320:
+    elif h <= 340 and w <= 560:
         tier = "ultra_compact"
         css_class = "afc-tier-xs"
-        columns = 2 if count >= 2 else 1
-        lanes_per_page = 4
-        swatch_size = 26
+        columns = 1 if (w < 380 or count == 1) else 2
+        lanes_per_page = 2 if w < 380 else 4
+        swatch_size = 24 if w < 380 else 26
         card_spacing = 6
         outer_margin = 6
         show_weight = False
         show_unit_label = False
         compact_header = True
         stack_detail_actions = False
-        spool_columns = 1
-        edit_columns = 4
-    elif w <= 560 and h <= 440:
+    elif h <= 340 and w > 560:
+        # Wide, short bar displays (e.g. 800x320, 1024x320) work best with 1 row.
+        tier = "compact"
+        css_class = "afc-tier-sm"
+        columns = min(count, 4 if w >= 740 else 3)
+        lanes_per_page = columns
+        swatch_size = 28
+        card_spacing = 8
+        outer_margin = 8
+        show_weight = w >= 720
+        show_unit_label = False
+        compact_header = True
+        stack_detail_actions = False
+    elif w <= 600 and h <= 560:
         tier = "compact"
         css_class = "afc-tier-sm"
         columns = 2 if count >= 2 else 1
-        lanes_per_page = 4
+        lanes_per_page = 6 if (h >= 460 and count > 4) else 4
         swatch_size = 32
         card_spacing = 8
         outer_margin = 8
         show_weight = True
-        show_unit_label = False
+        show_unit_label = h >= 460
         compact_header = False
         stack_detail_actions = False
-        spool_columns = 1
-        edit_columns = 4
-    elif w <= 860:
+    elif w < 960 and h < 760:
         tier = "standard"
         css_class = "afc-tier-md"
-        columns = 4 if count > 4 else (2 if count >= 2 else 1)
+        if count > 4:
+            columns = 4 if w >= 700 else 3
+        elif count >= 2:
+            columns = 2
+        else:
+            columns = 1
         lanes_per_page = 8
         swatch_size = 38 if count <= 4 else 30
         card_spacing = 12 if count <= 4 else 8
@@ -96,13 +129,11 @@ def compute_layout(width: int, height: int, lane_count: int, text_scale: int = 1
         show_unit_label = True
         compact_header = False
         stack_detail_actions = False
-        spool_columns = 2
-        edit_columns = 8
-    else:
+    elif w < 1260 and h < 760:
         tier = "large"
         css_class = "afc-tier-lg"
         columns = 4 if count >= 4 else count
-        lanes_per_page = 8
+        lanes_per_page = 12 if (h >= 640 and count > 8) else 8
         swatch_size = 44
         card_spacing = 14
         outer_margin = 16
@@ -110,27 +141,54 @@ def compute_layout(width: int, height: int, lane_count: int, text_scale: int = 1
         show_unit_label = True
         compact_header = False
         stack_detail_actions = False
-        spool_columns = 2
-        edit_columns = 8
+    else:
+        tier = "xlarge"
+        css_class = "afc-tier-xl"
+        columns = 4 if count >= 4 else count
+        lanes_per_page = 12 if count > 8 else 8
+        swatch_size = 48
+        card_spacing = 16
+        outer_margin = 20
+        show_weight = True
+        show_unit_label = True
+        compact_header = False
+        stack_detail_actions = False
 
     # Larger text needs bigger cards: fewer columns/lanes per page.
     if scale >= 125:
         if tier == "standard":
             columns, lanes_per_page = min(columns, 2), 4
         elif tier == "portrait":
-            columns = 2 if scale == 125 else 1
+            columns = 2 if (scale == 125 and w >= 420) else 1
             lanes_per_page = 4
-        elif tier == "large" and scale >= 150:
+        elif tier in ("large", "xlarge") and scale >= 150:
             columns = min(columns, 3)
-        edit_columns = max(3, edit_columns * 3 // 4)
+            lanes_per_page = min(lanes_per_page, 6)
     if scale >= 150:
         if tier in ("ultra_compact", "compact") and count > 4:
             columns, lanes_per_page = min(columns, 2), 2
-        spool_columns = 1
-        edit_columns = max(2, edit_columns * 2 // 3)
 
     if count <= 4:
         lanes_per_page = max(lanes_per_page, count)
+
+    # Derive sub-grid column counts directly from effective pixel width & text scale.
+    eff_w = max(200, w - (2 * outer_margin))
+    scale_factor = scale / 100.0
+    if tier == "xlarge" and scale == 100 and eff_w >= 1120:
+        spool_columns = 3
+    elif not is_portrait and eff_w >= int(640 * (1.12 if scale >= 150 else 1.0)):
+        spool_columns = 2
+    elif is_portrait and eff_w >= int(660 * scale_factor):
+        spool_columns = 2
+    else:
+        spool_columns = 1
+
+    brand_columns = max(2, min(5, int(eff_w // (195 * scale_factor))))
+    color_columns = max(2, min(5, int(eff_w // (195 * scale_factor))))
+    material_cap = 6 if w >= 1000 else 4
+    material_columns = max(2, min(material_cap, int(eff_w // (145 * scale_factor))))
+    weight_columns = max(2, min(4, int(eff_w // (110 * scale_factor))))
+    edit_columns = max(2, min(8, material_columns))
 
     total_pages = max(1, math.ceil(count / lanes_per_page))
     visible_on_page = min(count, lanes_per_page)
@@ -153,4 +211,8 @@ def compute_layout(width: int, height: int, lane_count: int, text_scale: int = 1
         text_scale=scale,
         spool_columns=spool_columns,
         edit_columns=edit_columns,
+        brand_columns=brand_columns,
+        material_columns=material_columns,
+        color_columns=color_columns,
+        weight_columns=weight_columns,
     )

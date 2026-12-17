@@ -44,7 +44,7 @@ Built specifically for **small touchscreens** (4.3"–5", from `480×272` and `4
   - **Unload**, **Reset**, and **Eject Spool** all use a two-tap confirmation (`Tap Again`, auto-resets after 4s).
   - Manual filament actions are locked while a print is actively running.
 - **Live Status & Remembered State**: Polls AFC live so spool inserts and removals update immediately, shows `Next` lane during prints and active `busy` stage, and keeps your most recently used brands, materials, and spools at the top.
-- **Responsive Small-Screen Layout**: Automatically scales spacing, typography, and pagination (hiding the pager when you have 4 or fewer lanes) across `480×272`, `480×400`, `800×480`, `480×800`, and `1024×600+`.
+- **Responsive Small-Screen Layout**: Automatically scales spacing, typography, touch targets, and grid columns from `320×240`, `480×272`, `480×400`, bar displays (`800×320`), square displays (`480×480`, `720×720`), standard (`800×480`, `1024×600`), and portrait (`320×480`, `480×800`) up to HD screens (`1280×800`, `1920×1080`), dynamically adapting to KlipperScreen's actual allocated panel area (hiding the pager when you have 4 or fewer lanes).
 
 ---
 
@@ -72,12 +72,13 @@ chmod +x scripts/install.sh scripts/uninstall.sh
 ```
 
 The installer will automatically:
-1. Link the panel (`panels/afc_lite.py`) and helper package (`ks_includes/afc_lite`) into `~/KlipperScreen/`
-2. Install the `afc-lite.svg` menu icon into your KlipperScreen theme folders
-3. Link `afc_lite_menu.conf` into `~/printer_data/config/` and add `[include afc_lite_menu.conf]` to `KlipperScreen.conf` *(a timestamped backup is created first)*
-4. Configure the Moonraker `update_manager` include (`moonraker_afc_touch.conf`) if `moonraker.conf` is present
-5. Seed `~/printer_data/config/AFC_Touch/` with editable `brands.csv`, `materials.csv`, `colors.csv`, and `settings.cfg`
-6. Restart `KlipperScreen.service`
+1. Back up unmodified originals of every file it touches into `~/printer_data/config/AFC_Touch/unmodified_backups/`
+2. Link the panel (`panels/afc_lite.py`) and helper package (`ks_includes/afc_lite`) into `~/KlipperScreen/`
+3. Install the `afc-lite.svg` menu icon into your KlipperScreen theme folders
+4. Link `afc_lite_menu.conf` into `~/printer_data/config/` and add `[include afc_lite_menu.conf]` to `KlipperScreen.conf`
+5. Configure the Moonraker `update_manager` include (`moonraker_afc_touch.conf`) if `moonraker.conf` is present
+6. Seed `~/printer_data/config/AFC_Touch/` with editable `brands.csv`, `materials.csv`, `colors.csv`, and `settings.cfg`
+7. Restart `KlipperScreen.service`
 
 ### Custom Install Paths
 If KlipperScreen or your printer config is in a non-default folder, pass environment variables:
@@ -163,6 +164,7 @@ sudo systemctl restart moonraker.service
 cd ~/KlipperScreen-AFC-Touch
 ./scripts/uninstall.sh
 ```
+Uninstalling automatically creates a timestamped backup of `~/printer_data/config/AFC_Touch` at `~/printer_data/config/AFC_Touch_backup_<timestamp>/` and restores all KlipperScreen and Moonraker files back to their exact unmodified pre-install state (or safely strips AFC Touch's lines while preserving later manual edits). If you reinstall later, `install.sh` automatically restores your presets and settings from the newest `AFC_Touch_backup_*`.
 
 ---
 
