@@ -40,7 +40,6 @@ class AmsSpoolGeometry:
     core_h: float
     filament_y: float
     filament_h: float
-    roller_r: float
     winding_ys: Tuple[float, ...]
     show_feed: bool
     tube_top_y: float
@@ -106,10 +105,7 @@ def ams_spool_geometry(
         feeder_h = 0.0
         spool_top = 2.0
 
-    roller_r = max(1.8, min(4.2, min(w, h) * 0.055)) if detailed else 0.0
-    bottom_pad = (roller_r * 1.6 + 2.0) if detailed else 2.0
-
-    avail_h = max(12.0, h - spool_top - bottom_pad)
+    avail_h = max(12.0, h - spool_top - 3.0)
     avail_w = max(12.0, w - 4.0)
 
     # Bambu standing spool is slightly narrower than tall when room permits.
@@ -163,7 +159,6 @@ def ams_spool_geometry(
         core_h=core_h,
         filament_y=filament_y,
         filament_h=filament_h,
-        roller_r=roller_r,
         winding_ys=winding_ys,
         show_feed=use_feed,
         tube_top_y=tube_top_y,

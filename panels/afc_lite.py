@@ -456,20 +456,6 @@ class _SpoolSwatch(Gtk.DrawingArea):
             if empty:
                 cr.set_dash([], 0)
 
-        # 5. AMS drive/support rollers beneath flanges.
-        if geo.roller_r > 0.0:
-            ry = geo.spool_y + geo.spool_h + geo.roller_r * 0.55
-            for rx in (
-                geo.spool_x + geo.flange_w * 0.5,
-                right_flange_x + geo.flange_w * 0.5,
-            ):
-                cr.arc(rx, ry, geo.roller_r, 0, full_circle)
-                cr.set_source_rgba(0.20, 0.22, 0.26, 0.85 if empty else 0.95)
-                cr.fill_preserve()
-                cr.set_source_rgba(0.55, 0.60, 0.68, 0.45 if empty else 0.75)
-                cr.set_line_width(0.9)
-                cr.stroke()
-
         return False
 
 

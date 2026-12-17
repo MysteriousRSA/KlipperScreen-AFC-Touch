@@ -1097,9 +1097,8 @@ function spoolSvg(size, hex, opts = {}) {
   const feederY = useFeed ? feedZone - feederH : 0;
   const spoolTop = useFeed ? feedZone + 2 : 2;
 
-  const rollerR = detailed ? Math.max(1.8, Math.min(4.2, Math.min(w, h) * 0.055)) : 0;
-  const bottomPad = detailed ? (rollerR * 1.6 + 2) : 2;
-  const spoolH = Math.max(12, h - spoolTop - bottomPad);
+  const availH = Math.max(12, h - spoolTop - 3);
+  const spoolH = availH;
   const availW = Math.max(12, w - 4);
   const spoolW = useFeed ? Math.min(availW, Math.max(availW * 0.88, spoolH * 0.88)) : Math.min(availW, spoolH * 0.96);
   const spoolX = (w - spoolW) / 2;
@@ -1202,14 +1201,6 @@ function spoolSvg(size, hex, opts = {}) {
   const fRad = Math.min(4, flangeW * 0.55);
   for (const fx of [spoolX, rFlangeX]) {
     out += `<rect x="${fx}" y="${spoolTop}" width="${flangeW}" height="${spoolH}" rx="${fRad}" fill="rgba(61,69,82,${dimmed ? 0.28 : 0.94})" stroke="rgba(153,163,184,${dimmed ? 0.5 : 0.85})" stroke-width="1.1"${dimmed ? ' stroke-dasharray="3 2.5"' : ""}/>`;
-  }
-
-  // AMS drive/support rollers underneath
-  if (rollerR > 0) {
-    const ry = spoolTop + spoolH + rollerR * 0.55;
-    for (const rx of [spoolX + flangeW * 0.5, rFlangeX + flangeW * 0.5]) {
-      out += `<circle cx="${rx}" cy="${ry}" r="${rollerR}" fill="rgba(51,56,66,${dimmed ? 0.85 : 0.95})" stroke="rgba(140,153,173,${dimmed ? 0.45 : 0.75})" stroke-width="0.9"/>`;
-    }
   }
 
   return out + `</svg>`;
