@@ -29,6 +29,15 @@ from ks_includes.afc_lite.presets import (
 )
 
 _HEX6_RE = re.compile(r"^#?([0-9A-Fa-f]{6})$")
+_CSV_CACHE: Dict[Tuple[str, str], Tuple[Tuple[int, int, int], object]] = {}
+
+
+def _file_sig(path: str) -> Optional[Tuple[int, int, int]]:
+    try:
+        st = os.stat(path)
+        return (int(st.st_mtime_ns), int(st.st_size), int(st.st_ino))
+    except OSError:
+        return None
 
 
 def default_afc_touch_config_dir() -> str:
@@ -170,8 +179,12 @@ def ensure_config_csvs(
 def load_brands_csv(config_dir: Optional[str] = None) -> Tuple[str, ...]:
     """Read brands from `brands.csv`. Returns empty tuple if missing/empty."""
     path = brands_csv_path(config_dir)
-    if not os.path.exists(path):
+    sig = _file_sig(path)
+    if sig is None:
         return ()
+    cached = _CSV_CACHE.get(("brands", path))
+    if cached is not None and cached[0] == sig:
+        return cached[1]  # type: ignore[return-value]
 
     out = []
     seen = set()
@@ -193,7 +206,9 @@ def load_brands_csv(config_dir: Optional[str] = None) -> Tuple[str, ...]:
     except OSError as exc:
         logging.warning("AFC Touch: could not read %s: %s", path, exc)
         return ()
-    return tuple(out)
+    result = tuple(out)
+    _CSV_CACHE[("brands", path)] = (sig, result)
+    return result
 
 
 def append_brand_csv(brand_name: str, config_dir: Optional[str] = None) -> bool:
@@ -218,8 +233,13 @@ def load_materials_csv(
     Returns `((), {})` if the file is missing or has no valid rows.
     """
     path = materials_csv_path(config_dir)
-    if not os.path.exists(path):
+    sig = _file_sig(path)
+    if sig is None:
         return (), {}
+    cached = _CSV_CACHE.get(("materials", path))
+    if cached is not None and cached[0] == sig:
+        mats, temps_tuple = cached[1]  # type: ignore[misc]
+        return mats, dict(temps_tuple)
 
     materials = []
     temps: Dict[str, Tuple[int, int]] = {}
@@ -248,7 +268,9 @@ def load_materials_csv(
     except OSError as exc:
         logging.warning("AFC Touch: could not read %s: %s", path, exc)
         return (), {}
-    return tuple(materials), temps
+    result_mats = tuple(materials)
+    _CSV_CACHE[("materials", path)] = (sig, (result_mats, tuple(temps.items())))
+    return result_mats, temps
 
 
 def _parse_temp_cell(raw: str, fallback: int, lo: int, hi: int) -> int:
@@ -265,8 +287,12 @@ def _parse_temp_cell(raw: str, fallback: int, lo: int, hi: int) -> int:
 def load_colors_csv(config_dir: Optional[str] = None) -> Tuple[Tuple[str, str], ...]:
     """Read `(name, #RRGGBB)` pairs from `colors.csv`. Returns `()` if missing/empty."""
     path = colors_csv_path(config_dir)
-    if not os.path.exists(path):
+    sig = _file_sig(path)
+    if sig is None:
         return ()
+    cached = _CSV_CACHE.get(("colors", path))
+    if cached is not None and cached[0] == sig:
+        return cached[1]  # type: ignore[return-value]
 
     out = []
     seen = set()
@@ -292,4 +318,6 @@ def load_colors_csv(config_dir: Optional[str] = None) -> Tuple[Tuple[str, str], 
     except OSError as exc:
         logging.warning("AFC Touch: could not read %s: %s", path, exc)
         return ()
-    return tuple(out)
+    result = tuple(out)
+    _CSV_CACHE[("colors", path)] = (sig, result)
+    return result

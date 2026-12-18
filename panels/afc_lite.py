@@ -159,6 +159,17 @@ class _SpoolSwatch(Gtk.DrawingArea):
         self._timer_id: Optional[int] = None
         self._last_tick = 0.0
         self._size = size
+        self._base_rgb: Tuple[float, float, float] = (0.5, 0.5, 0.5)
+        self._grad_stops: Tuple[
+            Tuple[float, float, float],
+            Tuple[float, float, float],
+            Tuple[float, float, float],
+        ] = ((0.4, 0.4, 0.4), (0.6, 0.6, 0.6), (0.3, 0.3, 0.3))
+        self._outline_rgba: Tuple[float, float, float, float] = (1.0, 1.0, 1.0, 0.22)
+        self._winding_rgba: Tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.16)
+        self._cached_geo_key: Optional[Tuple[Any, ...]] = None
+        self._cached_geo: Any = None
+        self._refresh_shade_cache()
         self._set_widget_size(size)
         self.set_valign(Gtk.Align.CENTER)
         self.set_halign(Gtk.Align.CENTER)
@@ -192,7 +203,9 @@ class _SpoolSwatch(Gtk.DrawingArea):
             and self._spinning == spinning
             and self._show_feed == new_feed
         )
-        self._hex_color = hex_color
+        if self._hex_color != hex_color:
+            self._hex_color = hex_color
+            self._refresh_shade_cache()
         self._dimmed = dimmed
         self._active = active
         self._fill = new_fill
@@ -202,11 +215,34 @@ class _SpoolSwatch(Gtk.DrawingArea):
             self._set_widget_size(self._size)
         self._sync_timer()
         if changed:
+            self._cached_geo_key = None
             self.queue_draw()
+
+    def _refresh_shade_cache(self) -> None:
+        base = hex_to_rgb_float(self._hex_color)
+        self._base_rgb = base
+        self._grad_stops = (
+            mix_rgb(base, (0.0, 0.0, 0.0), 0.26),
+            mix_rgb(base, (1.0, 1.0, 1.0), 0.24),
+            mix_rgb(base, (0.0, 0.0, 0.0), 0.38),
+        )
+        dark = is_dark_color(self._hex_color)
+        very_light = is_very_light_color(self._hex_color)
+        if dark:
+            self._outline_rgba = (0.85, 0.88, 0.94, 0.65)
+        elif very_light:
+            self._outline_rgba = (0.15, 0.18, 0.24, 0.55)
+        else:
+            self._outline_rgba = (1.0, 1.0, 1.0, 0.22)
+        if dark and not very_light:
+            self._winding_rgba = (1.0, 1.0, 1.0, 0.13)
+        else:
+            self._winding_rgba = (0.0, 0.0, 0.0, 0.16)
 
     def set_diameter(self, size: int) -> None:
         if self._size != size:
             self._size = size
+            self._cached_geo_key = None
             self._set_widget_size(size)
             self.queue_draw()
 
@@ -273,17 +309,21 @@ class _SpoolSwatch(Gtk.DrawingArea):
         empty = self._dimmed
         full_circle = 2.0 * math.pi
         phase = self._rotation if (self._spinning and not empty) else 0.0
-
-        geo = ams_spool_geometry(
-            w,
-            h,
-            self._fill,
-            empty=empty,
-            show_feed=getattr(self, "_show_feed", False),
-            phase=phase,
-        )
-        r, g, b = hex_to_rgb_float(self._hex_color)
-        base_rgb = (r, g, b)
+        show_feed = getattr(self, "_show_feed", False)
+        geo_key = (round(w, 1), round(h, 1), round(self._fill, 3), empty, show_feed, round(phase, 3))
+        if geo_key != self._cached_geo_key or self._cached_geo is None:
+            self._cached_geo = ams_spool_geometry(
+                w,
+                h,
+                self._fill,
+                empty=empty,
+                show_feed=show_feed,
+                phase=phase,
+            )
+            self._cached_geo_key = geo_key
+        geo = self._cached_geo
+        base_rgb = self._base_rgb
+        r, g, b = base_rgb
         cx = w / 2.0
 
         # Active loaded halo around spool bay.
@@ -394,9 +434,7 @@ class _SpoolSwatch(Gtk.DrawingArea):
                 fil_r,
             )
             if cairo is not None:
-                top_c = mix_rgb(base_rgb, (0.0, 0.0, 0.0), 0.26)
-                hi_c = mix_rgb(base_rgb, (1.0, 1.0, 1.0), 0.24)
-                bot_c = mix_rgb(base_rgb, (0.0, 0.0, 0.0), 0.38)
+                top_c, hi_c, bot_c = self._grad_stops
                 pat = cairo.LinearGradient(0.0, geo.filament_y, 0.0, geo.filament_y + geo.filament_h)
                 pat.add_color_stop_rgba(0.0, *top_c, 1.0)
                 pat.add_color_stop_rgba(0.28, *hi_c, 1.0)
@@ -407,21 +445,13 @@ class _SpoolSwatch(Gtk.DrawingArea):
                 cr.set_source_rgba(r, g, b, 1.0)
             cr.fill_preserve()
 
-            if is_dark_color(self._hex_color):
-                cr.set_source_rgba(0.85, 0.88, 0.94, 0.65)
-            elif is_very_light_color(self._hex_color):
-                cr.set_source_rgba(0.15, 0.18, 0.24, 0.55)
-            else:
-                cr.set_source_rgba(1.0, 1.0, 1.0, 0.22)
+            cr.set_source_rgba(*self._outline_rgba)
             cr.set_line_width(1.0)
             cr.stroke()
 
             # Curved horizontal winding lines (scroll vertically when busy).
             if geo.winding_ys:
-                if is_dark_color(self._hex_color) and not is_very_light_color(self._hex_color):
-                    cr.set_source_rgba(1.0, 1.0, 1.0, 0.13)
-                else:
-                    cr.set_source_rgba(0.0, 0.0, 0.0, 0.16)
+                cr.set_source_rgba(*self._winding_rgba)
                 cr.set_line_width(0.85)
                 x1 = geo.body_x + 2.0
                 x2 = geo.body_x + geo.body_w - 2.0
@@ -815,6 +845,7 @@ class _LaneCard(Gtk.Button):
 
         outer.pack_start(body, True, True, 0)
         self.add(outer)
+        self._last_render_key: Optional[tuple] = None
 
     def _handle_click(self, _widget: Gtk.Widget) -> None:
         self._on_select(self.lane_name)
@@ -822,6 +853,27 @@ class _LaneCard(Gtk.Button):
     def update_lane(self, lane: LaneInfo, layout: LayoutSpec, show_unit: bool) -> None:
         self.lane_name = lane.name
         dimmed = lane.status == STATUS_EMPTY
+        show_w = bool(layout.show_weight and lane.weight_display and not dimmed)
+        show_u = bool(show_unit and layout.show_unit_label and lane.unit)
+        render_key = (
+            lane.name,
+            lane.display_name,
+            lane.color_hex,
+            lane.status,
+            lane.is_active,
+            lane.is_next,
+            lane.weight_g,
+            lane.material_display,
+            lane.badge_text,
+            lane.unit if show_u else "",
+            layout.swatch_size,
+            show_w,
+            show_u,
+            _SpoolSwatch.animations_enabled,
+        )
+        if render_key == self._last_render_key:
+            return
+        self._last_render_key = render_key
 
         self.accent_bar.set_color(lane.color_hex, dimmed=dimmed)
         self.swatch.set_diameter(layout.swatch_size)
@@ -908,6 +960,8 @@ class Panel(ScreenPanel):
         self._afc_live_data: Dict[str, Any] = {}
         self._force_sync_once: bool = False
         self._pending_fallback_sync: bool = False
+        self._panel_active: bool = False
+        self._applied_metrics_key: Optional[tuple] = None
         self._refresh_banner: str = ""
 
         self._grid_signature: Optional[tuple] = None
@@ -975,6 +1029,7 @@ class Panel(ScreenPanel):
 
         self._root.pack_start(self._stack, True, True, 0)
         self.content.add(self._root)
+        self._root.show_all()
 
     @staticmethod
     def _constrain_scrolled_window(scroll: Gtk.ScrolledWindow, horizontal: bool = False) -> None:
@@ -1790,6 +1845,7 @@ class Panel(ScreenPanel):
         return self._csv_colors or COLOR_PRESETS
 
     def activate(self) -> None:
+        self._panel_active = True
         self._settings = load_settings()
         self._apply_stack_transition()
         self._reload_csv_presets()
@@ -1804,6 +1860,7 @@ class Panel(ScreenPanel):
         self._resync_incomplete_spool_lanes()
 
     def deactivate(self) -> None:
+        self._panel_active = False
         self._stop_poll_timer()
         self._remove_keyboard_safe()
         self._reset_eject_arm()
@@ -1819,18 +1876,33 @@ class Panel(ScreenPanel):
     def process_update(self, action: str, data: dict) -> None:
         if action == "notify_spoolman_status_changed" and isinstance(data, dict):
             if data.get("spoolman_connected"):
-                if self._is_spoolman_enabled():
+                self._spools_loaded = False
+                if self._panel_active and self._is_spoolman_enabled():
                     self._fetch_spoolman_spools(force=True)
                     self._resync_incomplete_spool_lanes()
             return
-        if action != "notify_status_update" or not isinstance(data, dict):
+        if not self._panel_active or action != "notify_status_update" or not isinstance(data, dict):
             return
-        if not any(
-            key in ("print_stats", "extruder", "AFC") or key.startswith("AFC_")
+        afc_or_print = any(
+            key in ("print_stats", "AFC") or key.startswith("AFC_")
             for key in data.keys()
-        ):
-            return
+        )
+        if not afc_or_print:
+            ext = data.get("extruder")
+            if not isinstance(ext, dict) or not self._extruder_crossed_cold_threshold(ext):
+                return
         self._sync_from_printer()
+
+    def _extruder_crossed_cold_threshold(self, ext: Dict[str, Any]) -> bool:
+        temp = ext.get("temperature")
+        if not isinstance(temp, (int, float)) or isinstance(temp, bool):
+            return False
+        if self._state.extruder_temp_c is None:
+            return True
+        target = ext.get("target")
+        target_hot = isinstance(target, (int, float)) and not isinstance(target, bool) and float(target) >= 170.0
+        now_cold = (not target_hot) and float(temp) < 170.0
+        return now_cold != self._state.is_nozzle_cold
 
     # ------------------------------------------------------------------
     # State Sync & Rendering
@@ -1848,7 +1920,7 @@ class Panel(ScreenPanel):
 
     def _start_poll_timer(self) -> None:
         self._stop_poll_timer()
-        self._poll_timer_id = GLib.timeout_add_seconds(1, self._on_poll_timer)
+        self._poll_timer_id = GLib.timeout_add_seconds(2, self._on_poll_timer)
 
     def _stop_poll_timer(self) -> None:
         if self._poll_timer_id is not None:
@@ -1856,6 +1928,9 @@ class Panel(ScreenPanel):
             self._poll_timer_id = None
 
     def _on_poll_timer(self) -> bool:
+        if not self._panel_active:
+            self._poll_timer_id = None
+            return False
         self._poll_afc_status()
         return True
 
@@ -1914,20 +1989,19 @@ class Panel(ScreenPanel):
         status = response.get("result", {}).get("status")
         if not isinstance(status, dict) or not status:
             return
-        prev_cold = self._state.is_nozzle_cold
         changed = self._force_sync_once
         self._force_sync_once = False
+        ext_payload = None
         for key, val in status.items():
             if key == "extruder":
                 self._afc_live_data[key] = val
+                ext_payload = val
                 continue
             if self._afc_live_data.get(key) != val:
                 self._afc_live_data[key] = val
                 changed = True
-        if not changed:
-            # Only re-sync for extruder if cold/hot threshold crossed
-            temp_state = parse_afc_state(self._merged_printer_data())
-            if temp_state.is_nozzle_cold != prev_cold:
+        if not changed and isinstance(ext_payload, dict):
+            if self._extruder_crossed_cold_threshold(ext_payload):
                 changed = True
         if changed:
             self._sync_from_printer()
@@ -1991,6 +2065,16 @@ class Panel(ScreenPanel):
             logging.error("Failed to apply dynamic AFC Lite CSS: %s", exc)
 
     def _apply_layout_metrics(self, layout: LayoutSpec) -> None:
+        _w, vh = self._effective_viewport_size()
+        compact_inline = layout.stack_detail_actions and layout.tier in ("ultra_compact", "compact") and vh < 420
+        icon_px = 26 if compact_inline else (
+            36 if layout.tier in ("ultra_compact", "compact") else (52 if layout.tier in ("large", "xlarge") else 44)
+        )
+        metrics_key = (layout, self._settings.high_contrast, compact_inline, icon_px)
+        if metrics_key == self._applied_metrics_key:
+            return
+        self._applied_metrics_key = metrics_key
+
         root_ctx = self._root.get_style_context()
         for cls in (
             "afc-tier-xs",
@@ -2041,12 +2125,7 @@ class Panel(ScreenPanel):
         if self._new_spool_footer.get_orientation() != target_orient:
             self._new_spool_footer.set_orientation(target_orient)
 
-        _w, vh = self._effective_viewport_size()
-        compact_inline = layout.stack_detail_actions and layout.tier in ("ultra_compact", "compact") and vh < 420
         inner_orient = Gtk.Orientation.HORIZONTAL if compact_inline else Gtk.Orientation.VERTICAL
-        icon_px = 26 if compact_inline else (
-            36 if layout.tier in ("ultra_compact", "compact") else (52 if layout.tier in ("large", "xlarge") else 44)
-        )
         for box, icon in (
             (self._primary_action_box, self._primary_action_icon),
             (self._secondary_action_box, self._secondary_action_icon),
@@ -2087,16 +2166,16 @@ class Panel(ScreenPanel):
         lane = self._state.get_lane(self._selected_lane) if self._selected_lane else None
         if active == "edit" and lane is not None:
             self._render_edit_view(lane)
-            self._root.show_all()
+            self._edit_page.show_all()
         elif active == "new_spool" and lane is not None:
             self._render_new_spool_view(lane)
-            self._root.show_all()
+            self._new_spool_page.show_all()
         elif active == "brands":
             self._render_brands_view()
-            self._root.show_all()
+            self._brands_page.show_all()
         elif active == "materials":
             self._render_materials_view()
-            self._root.show_all()
+            self._materials_page.show_all()
         elif active == "spoolman":
             self._render_spool_list()
         return False
@@ -2112,13 +2191,11 @@ class Panel(ScreenPanel):
         active_page = self._stack.get_visible_child_name()
         if active_page == "settings":
             self._render_settings_view()
-            self._root.show_all()
             return
 
         if not self._state.available or lane_count == 0:
             self._selected_lane = None
             self._stack.set_visible_child_name("unavailable")
-            self._root.show_all()
             return
 
         if self._current_page >= self._layout.total_pages:
@@ -2141,7 +2218,6 @@ class Panel(ScreenPanel):
         else:
             self._stack.set_visible_child_name("overview")
 
-        self._root.show_all()
         self._apply_conditional_visibility()
 
     def _render_header(self) -> None:
@@ -2241,6 +2317,7 @@ class Panel(ScreenPanel):
         if signature != self._grid_signature:
             for child in self._grid.get_children():
                 self._grid.remove(child)
+                child.destroy()
             self._cards.clear()
 
             cols = self._layout.columns
@@ -2252,6 +2329,7 @@ class Panel(ScreenPanel):
                 self._cards[lane.name] = card
 
             self._grid_signature = signature
+            self._grid.show_all()
 
         show_unit = len(self._state.units) > 1
         for lane in page_lanes:
@@ -2480,16 +2558,6 @@ class Panel(ScreenPanel):
             self._spool_trigger_btn.hide()
         else:
             self._spool_trigger_btn.show()
-
-        show_unit = len(self._state.units) > 1
-        for lane_name, card in self._cards.items():
-            lane = self._state.get_lane(lane_name)
-            if lane is not None:
-                card.tool_badge.hide()
-                if not (self._layout.show_weight and lane.weight_display and lane.status != STATUS_EMPTY):
-                    card.weight_label.hide()
-                if not (show_unit and self._layout.show_unit_label and lane.unit):
-                    card.unit_label.hide()
 
     def _set_notice(self, text: str, level: Optional[str]) -> None:
         self._detail_notice.set_text(text)
@@ -2816,7 +2884,6 @@ class Panel(ScreenPanel):
         self._reset_header_arm()
         self._render_settings_view()
         self._stack.set_visible_child_name("settings")
-        self._root.show_all()
 
     def _on_settings_back(self, _widget: Gtk.Widget) -> None:
         self._render()
@@ -2954,7 +3021,40 @@ class Panel(ScreenPanel):
         self._edit_notice.hide()
         self._render_edit_view(lane)
         self._stack.set_visible_child_name("edit")
-        self._root.show_all()
+        self._edit_page.show_all()
+
+    def _attach_color_swatch_grid(
+        self,
+        grid: Gtk.Grid,
+        active_hex: Optional[str],
+        on_pick: Any,
+    ) -> None:
+        """Populate a color-swatch choice grid cleanly without duplicating button code."""
+        col_cols = self._layout.color_columns
+        target_hex = active_hex.upper() if active_hex else None
+        for idx, (cname, chex) in enumerate(self._active_colors()):
+            btn = Gtk.Button()
+            btn.set_can_focus(False)
+            btn.set_hexpand(True)
+            btn.get_style_context().add_class("afc-choice-btn")
+            if target_hex is not None and chex.upper() == target_hex:
+                btn.get_style_context().add_class("afc-choice-current")
+                btn.get_style_context().add_class("active")
+
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            swatch = _SpoolSwatch(size=self._layout.color_swatch_size)
+            swatch.set_swatch(chex, dimmed=False, active=False)
+            row.pack_start(swatch, False, False, 0)
+
+            lbl = Gtk.Label(label=cname)
+            lbl.set_xalign(0.0)
+            lbl.set_ellipsize(Pango.EllipsizeMode.END)
+            lbl.get_style_context().add_class("afc-swatch-name")
+            row.pack_start(lbl, True, True, 0)
+
+            btn.add(row)
+            btn.connect("clicked", lambda w, c=chex, n=cname, cb=on_pick: cb(w, c, n))
+            grid.attach(btn, idx % col_cols, idx // col_cols, 1, 1)
 
     def _render_edit_view(self, lane: LaneInfo) -> None:
         self._reload_csv_presets()
@@ -2991,33 +3091,11 @@ class Panel(ScreenPanel):
         more_mat_btn.connect("clicked", lambda _w: self._on_open_more_materials("edit"))
         self._edit_material_grid.attach(more_mat_btn, len(mat_choices) % mat_cols, len(mat_choices) // mat_cols, 1, 1)
 
-        col_cols = self._layout.color_columns
-        for idx, (cname, chex) in enumerate(self._active_colors()):
-            btn = Gtk.Button()
-            btn.set_can_focus(False)
-            btn.set_hexpand(True)
-            btn.get_style_context().add_class("afc-choice-btn")
-            if lane.has_custom_color and lane.color_hex == chex.upper():
-                btn.get_style_context().add_class("afc-choice-current")
-                btn.get_style_context().add_class("active")
-
-            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-            swatch = _SpoolSwatch(size=self._layout.color_swatch_size)
-            swatch.set_swatch(chex, dimmed=False, active=False)
-            row.pack_start(swatch, False, False, 0)
-
-            lbl = Gtk.Label(label=cname)
-            lbl.set_xalign(0.0)
-            lbl.set_ellipsize(Pango.EllipsizeMode.END)
-            lbl.get_style_context().add_class("afc-swatch-name")
-            row.pack_start(lbl, True, True, 0)
-
-            btn.add(row)
-            btn.connect(
-                "clicked",
-                lambda w, c=chex, n=cname: self._on_pick_color(w, c, n),
-            )
-            self._edit_color_grid.attach(btn, idx % col_cols, idx // col_cols, 1, 1)
+        self._attach_color_swatch_grid(
+            self._edit_color_grid,
+            lane.color_hex if lane.has_custom_color else None,
+            self._on_pick_color,
+        )
 
         runout_choices: List[Tuple[str, Optional[str]]] = [("None", None)]
         for other in self._state.lanes:
@@ -3126,7 +3204,7 @@ class Panel(ScreenPanel):
         self._set_new_spool_notice("", None)
         self._render_new_spool_view(lane)
         self._stack.set_visible_child_name("new_spool")
-        self._root.show_all()
+        self._new_spool_page.show_all()
 
     def _set_new_spool_notice(self, text: str, level: Optional[str]) -> None:
         self._new_spool_notice.set_text(text)
@@ -3236,27 +3314,11 @@ class Panel(ScreenPanel):
         more_mat_btn.connect("clicked", lambda _w: self._on_open_more_materials("new_spool"))
         self._new_mat_grid.attach(more_mat_btn, len(mat_choices) % mat_cols, len(mat_choices) // mat_cols, 1, 1)
 
-        for idx, (cname, chex) in enumerate(self._active_colors()):
-            btn = Gtk.Button()
-            btn.set_can_focus(False)
-            btn.set_hexpand(True)
-            btn.get_style_context().add_class("afc-choice-btn")
-            if chex.upper() == self._new_color_hex.upper():
-                btn.get_style_context().add_class("afc-choice-current")
-                btn.get_style_context().add_class("active")
-            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-            swatch = _SpoolSwatch(size=self._layout.color_swatch_size)
-            swatch.set_swatch(chex, dimmed=False, active=False)
-            row.pack_start(swatch, False, False, 0)
-            lbl = Gtk.Label(label=cname)
-            lbl.set_xalign(0.0)
-            lbl.set_ellipsize(Pango.EllipsizeMode.END)
-            lbl.get_style_context().add_class("afc-swatch-name")
-            row.pack_start(lbl, True, True, 0)
-            btn.add(row)
-            btn.connect("clicked", lambda w, c=chex, n=cname: self._on_new_select_color(w, c, n))
-            col_cols = self._layout.color_columns
-            self._new_color_grid.attach(btn, idx % col_cols, idx // col_cols, 1, 1)
+        self._attach_color_swatch_grid(
+            self._new_color_grid,
+            self._new_color_hex,
+            self._on_new_select_color,
+        )
 
         w_cols = max(2, min(self._layout.weight_columns, len(WEIGHT_PRESETS)))
         for idx, wg in enumerate(WEIGHT_PRESETS):
@@ -3290,7 +3352,7 @@ class Panel(ScreenPanel):
     def _on_open_more_brands(self, _widget: Gtk.Widget) -> None:
         self._render_brands_view()
         self._stack.set_visible_child_name("brands")
-        self._root.show_all()
+        self._brands_page.show_all()
 
     def _render_brands_view(self) -> None:
         self._reload_csv_presets()
@@ -3324,7 +3386,7 @@ class Panel(ScreenPanel):
             if lane is not None:
                 self._render_new_spool_view(lane)
                 self._stack.set_visible_child_name("new_spool")
-                self._root.show_all()
+                self._new_spool_page.show_all()
                 return
         self._stack.set_visible_child_name("overview")
 
@@ -3338,7 +3400,6 @@ class Panel(ScreenPanel):
     def _on_open_add_brand(self, _widget: Gtk.Widget) -> None:
         self._brand_entry.set_text("")
         self._stack.set_visible_child_name("add_brand")
-        self._root.show_all()
         if hasattr(self._screen, "show_keyboard"):
             try:
                 self._screen.show_keyboard(
@@ -3352,7 +3413,7 @@ class Panel(ScreenPanel):
         self._remove_keyboard_safe()
         self._render_brands_view()
         self._stack.set_visible_child_name("brands")
-        self._root.show_all()
+        self._brands_page.show_all()
 
     def _on_save_custom_brand(self, *_args) -> None:
         text = self._brand_entry.get_text().strip()[:32]
@@ -3367,7 +3428,7 @@ class Panel(ScreenPanel):
         else:
             self._render_brands_view()
             self._stack.set_visible_child_name("brands")
-            self._root.show_all()
+            self._brands_page.show_all()
 
     def _build_temp_steppers(self, on_step: Any) -> Tuple[Gtk.Box, Gtk.Label, Gtk.Label]:
         """Build touch-friendly -5°C / +5°C stepper rows for extruder and bed."""
@@ -3448,7 +3509,7 @@ class Panel(ScreenPanel):
         self._materials_return_page = return_page
         self._render_materials_view()
         self._stack.set_visible_child_name("materials")
-        self._root.show_all()
+        self._materials_page.show_all()
 
     def _render_materials_view(self) -> None:
         self._reload_csv_presets()
@@ -3484,7 +3545,7 @@ class Panel(ScreenPanel):
                 self._refresh_edit_temp_labels()
                 self._show_edit_feedback(f"Set {lane.display_name} material to {material}")
                 self._stack.set_visible_child_name("edit")
-                self._root.show_all()
+                self._edit_page.show_all()
                 return
         self._new_material = material
         self._new_extruder_temp, self._new_bed_temp = default_temps_for_material(
@@ -3499,7 +3560,7 @@ class Panel(ScreenPanel):
             if lane is not None:
                 self._render_edit_view(lane)
                 self._stack.set_visible_child_name("edit")
-                self._root.show_all()
+                self._edit_page.show_all()
                 return
         self._return_to_new_spool()
 
@@ -3743,7 +3804,7 @@ class Panel(ScreenPanel):
         self._reset_eject_arm()
         self._render_spoolman_view(lane)
         self._stack.set_visible_child_name("spoolman")
-        self._root.show_all()
+        self._spoolman_page.show_all()
         self._apply_conditional_visibility()
         stale = (time.monotonic() - self._spools_fetched_at) > 30.0
         if not self._spools_loading and (not self._spools_loaded or stale):

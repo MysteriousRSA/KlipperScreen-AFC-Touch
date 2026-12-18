@@ -1594,6 +1594,8 @@ function syncToolbarControls() {
   if (animBtn) animBtn.classList.toggle("active", sim.animations);
 }
 
+let _lastDynamicCssKey = "";
+
 function render() {
   const screen = document.getElementById("ksScreen");
   const actionbar = document.getElementById("ksActionBar");
@@ -1606,7 +1608,11 @@ function render() {
   const layout = computeLayout(sim.width, sim.height, sim.lanes.length, sim.textScale, sim.layoutMode);
   const isPortrait = sim.height > sim.width;
 
-  document.getElementById("dynamicScaleCss").textContent = buildDynamicCss(layout.tier, layout.textScale);
+  const dynKey = `${layout.tier}:${layout.textScale}`;
+  if (dynKey !== _lastDynamicCssKey) {
+    _lastDynamicCssKey = dynKey;
+    document.getElementById("dynamicScaleCss").textContent = buildDynamicCss(layout.tier, layout.textScale);
+  }
   syncToolbarControls();
 
   screen.className = `ks-screen theme-${sim.theme}${isPortrait ? " portrait-shell" : ""}`;

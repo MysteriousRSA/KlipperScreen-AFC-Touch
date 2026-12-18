@@ -944,6 +944,32 @@ class TestPanelWithGtkStub(unittest.TestCase):
         self.assertEqual(len(attempts), 2)
         self.assertEqual(res, [])
 
+    def test_inactive_panel_and_non_threshold_extruder_updates_skip_rerender(self) -> None:
+        sync_calls = []
+        orig_sync = self.panel._sync_from_printer
+        self.panel._sync_from_printer = lambda: (sync_calls.append(1), orig_sync())
+
+        # Active panel ignores minor extruder ticks that don't cross 170C
+        self.panel._printer.data["extruder"] = {"temperature": 210.0, "target": 210.0}
+        self.panel.process_update("notify_status_update", {"extruder": {"temperature": 210.0, "target": 210.0}})
+        self.assertEqual(len(sync_calls), 1)
+        self.panel.process_update("notify_status_update", {"extruder": {"temperature": 211.5, "target": 210.0}})
+        self.assertEqual(len(sync_calls), 1)
+
+        # Inactive panel ignores background print/extruder updates cleanly
+        self.panel.deactivate()
+        self.panel.process_update("notify_status_update", {"AFC": {"current_load": "lane1"}})
+        self.panel.process_update("notify_status_update", {"extruder": {"temperature": 35.0, "target": 0.0}})
+        self.assertEqual(len(sync_calls), 1)
+
+        # Reactivating syncs latest state cleanly
+        self.panel.activate()
+        self.assertEqual(len(sync_calls), 2)
+
+        # Same-state _on_afc_query_response with sub-threshold extruder tick skips sync
+        self.panel._on_afc_query_response({"result": {"status": {"extruder": {"temperature": 212.0, "target": 210.0}}}})
+        self.assertEqual(len(sync_calls), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
