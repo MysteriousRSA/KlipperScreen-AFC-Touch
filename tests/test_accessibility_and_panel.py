@@ -1051,6 +1051,78 @@ class TestPanelWithGtkStub(unittest.TestCase):
         self.panel._on_afc_query_response({"result": {"status": {"extruder": {"temperature": 212.0, "target": 210.0}}}})
         self.assertEqual(len(sync_calls), 2)
 
+    def test_safety_checks_cooldown_busy_bom_back_and_high_temp(self) -> None:
+        from ks_includes.afc_lite.config_csv import brands_csv_path, load_brands_csv
+
+        # 1. UTF-8 BOM in brands.csv still strips the 'brand' header row cleanly.
+        b_path = brands_csv_path()
+        with open(b_path, "w", encoding="utf-8-sig") as fh:
+            fh.write("brand\nAcme\n")
+        self.assertEqual(load_brands_csv(), ("Acme",))
+
+        # 2. High-temp steppers allow up to 450C extruder / 160C bed (PEEK 380C stays intact).
+        self.panel._edit_extruder_temp = 380
+        self.panel._step_edit_temp("extruder", 5)
+        self.assertEqual(self.panel._edit_extruder_temp, 385)
+        self.panel._edit_extruder_temp = 448
+        self.panel._step_edit_temp("extruder", 5)
+        self.assertEqual(self.panel._edit_extruder_temp, 450)
+        self.panel._edit_bed_temp = 158
+        self.panel._step_edit_temp("bed", 5)
+        self.assertEqual(self.panel._edit_bed_temp, 160)
+
+        # 3. Motion cooldown blocks rapid double-tap CHANGE_TOOL; busy_stage blocks too.
+        self.sent_gcodes.clear()
+        self.panel._on_lane_selected("lane1")
+        self.panel._on_primary_lane_action(self.panel._primary_action_btn)
+        self.panel._on_primary_lane_action(self.panel._primary_action_btn)
+        self.assertEqual(self.sent_gcodes, ["CHANGE_TOOL LANE=lane1"])
+        self.panel._last_motion_gcode_ts = 0.0
+        self.panel._printer.data["AFC"]["current_state"] = "Loading Lane 1"
+        self.panel._sync_from_printer()
+        self.panel._on_primary_lane_action(self.panel._primary_action_btn)
+        self.assertEqual(self.sent_gcodes, ["CHANGE_TOOL LANE=lane1"])
+
+        # Clear busy state and test back() stepping through sub-pages cleanly.
+        self.panel._printer.data["AFC"]["current_state"] = "Idle"
+        self.panel._sync_from_printer()
+        self.panel._on_open_edit(self.panel._edit_trigger_btn)
+        self.panel._on_open_more_brands(self.panel._edit_trigger_btn, return_page="edit")
+        self.panel._on_open_add_brand(self.panel._edit_trigger_btn)
+        self.assertTrue(self.panel.back())
+        self.assertEqual(self.panel._stack.get_visible_child_name(), "brands")
+        self.assertTrue(self.panel.back())
+        self.assertEqual(self.panel._stack.get_visible_child_name(), "edit")
+        self.assertTrue(self.panel.back())
+        self.assertEqual(self.panel._stack.get_visible_child_name(), "detail")
+        self.assertTrue(self.panel.back())
+        self.assertEqual(self.panel._stack.get_visible_child_name(), "overview")
+        self.assertFalse(self.panel.back())
+
+        # 4. Automatic _resync_incomplete_spool_lanes throttles repeated SET_SPOOL_ID.
+        self.sent_gcodes.clear()
+        self.panel._printer.data["AFC_stepper lane1"] = {
+            "prep": True, "spool_id": 7, "material": "", "map": "T0", "status": "Ready",
+        }
+        self.panel._sync_from_printer()
+        self.panel._resync_incomplete_spool_lanes()
+        self.assertEqual(self.sent_gcodes, ["SET_SPOOL_ID LANE=lane1 SPOOL_ID=7"])
+        self.panel._resync_incomplete_spool_lanes()
+        self.assertEqual(self.sent_gcodes, ["SET_SPOOL_ID LANE=lane1 SPOOL_ID=7"])
+        self.panel._resync_incomplete_spool_lanes(force=True)
+        self.assertEqual(len(self.sent_gcodes), 2)
+
+        # 5. _on_spoolman_create_done ignores UI/G-code mutations when inactive or printing.
+        self.sent_gcodes.clear()
+        self.panel.deactivate()
+        self.panel._on_spoolman_create_done(self.panel._root, "lane1", "Lane 1", 99, "")
+        self.assertEqual(self.sent_gcodes, [])
+        self.panel.activate()
+        self.panel._printer.data["print_stats"] = {"state": "printing"}
+        self.panel._sync_from_printer()
+        self.panel._on_spoolman_create_done(self.panel._root, "lane1", "Lane 1", 99, "")
+        self.assertEqual(self.sent_gcodes, [])
+
 
 if __name__ == "__main__":
     unittest.main()

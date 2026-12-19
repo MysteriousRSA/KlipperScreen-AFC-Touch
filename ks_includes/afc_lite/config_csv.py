@@ -189,7 +189,7 @@ def load_brands_csv(config_dir: Optional[str] = None) -> Tuple[str, ...]:
     out = []
     seen = set()
     try:
-        with open(path, "r", encoding="utf-8", newline="") as handle:
+        with open(path, "r", encoding="utf-8-sig", errors="replace", newline="") as handle:
             reader = csv.reader(handle)
             for idx, row in enumerate(reader):
                 if not row:
@@ -245,7 +245,7 @@ def load_materials_csv(
     temps: Dict[str, Tuple[int, int]] = {}
     seen = set()
     try:
-        with open(path, "r", encoding="utf-8", newline="") as handle:
+        with open(path, "r", encoding="utf-8-sig", errors="replace", newline="") as handle:
             reader = csv.reader(handle)
             for idx, row in enumerate(reader):
                 if not row:
@@ -297,7 +297,7 @@ def load_colors_csv(config_dir: Optional[str] = None) -> Tuple[Tuple[str, str], 
     out = []
     seen = set()
     try:
-        with open(path, "r", encoding="utf-8", newline="") as handle:
+        with open(path, "r", encoding="utf-8-sig", errors="replace", newline="") as handle:
             reader = csv.reader(handle)
             for idx, row in enumerate(reader):
                 if len(row) < 2:

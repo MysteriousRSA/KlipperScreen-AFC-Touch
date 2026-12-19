@@ -1867,9 +1867,9 @@ function render() {
       sim.editTempsLane = lane.name;
     }
     document.getElementById("editExtMinus").onclick = () => { sim.editExtruderTemp = Math.max(150, sim.editExtruderTemp - 5); render(); };
-    document.getElementById("editExtPlus").onclick = () => { sim.editExtruderTemp = Math.min(350, sim.editExtruderTemp + 5); render(); };
+    document.getElementById("editExtPlus").onclick = () => { sim.editExtruderTemp = Math.min(450, sim.editExtruderTemp + 5); render(); };
     document.getElementById("editBedMinus").onclick = () => { sim.editBedTemp = Math.max(0, sim.editBedTemp - 5); render(); };
-    document.getElementById("editBedPlus").onclick = () => { sim.editBedTemp = Math.min(150, sim.editBedTemp + 5); render(); };
+    document.getElementById("editBedPlus").onclick = () => { sim.editBedTemp = Math.min(160, sim.editBedTemp + 5); render(); };
     document.getElementById("applyEditTempsBtn").onclick = () => {
       lane.temp = sim.editExtruderTemp;
       lane.bedTemp = sim.editBedTemp;
@@ -2114,9 +2114,9 @@ function render() {
       };
     });
     document.getElementById("newExtMinus").onclick = () => { sim.newExtruderTemp = Math.max(150, sim.newExtruderTemp - 5); render(); };
-    document.getElementById("newExtPlus").onclick = () => { sim.newExtruderTemp = Math.min(350, sim.newExtruderTemp + 5); render(); };
+    document.getElementById("newExtPlus").onclick = () => { sim.newExtruderTemp = Math.min(450, sim.newExtruderTemp + 5); render(); };
     document.getElementById("newBedMinus").onclick = () => { sim.newBedTemp = Math.max(0, sim.newBedTemp - 5); render(); };
-    document.getElementById("newBedPlus").onclick = () => { sim.newBedTemp = Math.min(150, sim.newBedTemp + 5); render(); };
+    document.getElementById("newBedPlus").onclick = () => { sim.newBedTemp = Math.min(160, sim.newBedTemp + 5); render(); };
     root.querySelectorAll("[data-new-color]").forEach(b => { b.onclick = () => { sim.newColorHex = b.dataset.newColor; sim.newColorName = b.dataset.newCname; render(); }; });
     root.querySelectorAll("[data-new-weight]").forEach(b => { b.onclick = () => { sim.newWeight = parseInt(b.dataset.newWeight, 10); render(); }; });
 

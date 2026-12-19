@@ -645,6 +645,6 @@ def gcode_set_weight(lane_name: str, weight_g: int) -> str:
 def gcode_set_spool_temp(lane_name: str, extruder_temp: int, bed_temp: int) -> str:
     """Build AFC G-code to set extruder and bed temperatures on a lane."""
     safe_lane = _validate_lane_name(lane_name)
-    safe_ext = max(0, min(420, int(extruder_temp)))
+    safe_ext = max(0, min(450, int(extruder_temp)))
     safe_bed = max(0, min(160, int(bed_temp)))
     return f"AFC_SET_SPOOL_TEMP LANE={safe_lane} BED_TEMP={safe_bed} EXTRUDER_TEMP={safe_ext}"

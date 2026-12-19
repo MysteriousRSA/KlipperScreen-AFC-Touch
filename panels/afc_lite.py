@@ -1000,6 +1000,8 @@ class Panel(ScreenPanel):
         self._new_brand: str = "Generic"
         self._edit_brand: str = "Generic"
         self._brands_return_page: str = "new_spool"
+        self._last_motion_gcode_ts: float = 0.0
+        self._last_spool_resync_ts: Dict[str, float] = {}
         self._new_material: str = "PLA"
         self._new_color_name: str = "White"
         self._new_color_hex: str = "#FFFFFF"
@@ -1897,6 +1899,29 @@ class Panel(ScreenPanel):
     def _active_colors(self) -> Tuple[Tuple[str, str], ...]:
         return self._csv_colors or COLOR_PRESETS
 
+    def back(self) -> bool:
+        """Step back through AFC Touch sub-pages before leaving the panel."""
+        active = self._stack.get_visible_child_name()
+        if active == "add_brand":
+            self._on_add_brand_cancel()
+            return True
+        if active == "brands":
+            self._on_brands_back(self._root)
+            return True
+        if active == "materials":
+            self._on_materials_back(self._root)
+            return True
+        if active in ("edit", "new_spool", "spoolman"):
+            self._on_subpage_back_to_detail(self._root)
+            return True
+        if active == "settings":
+            self._on_settings_back(self._root)
+            return True
+        if active == "detail":
+            self._on_back_clicked(self._root)
+            return True
+        return False
+
     def activate(self) -> None:
         self._panel_active = True
         self._settings = load_settings()
@@ -1932,7 +1957,7 @@ class Panel(ScreenPanel):
                 self._spools_loaded = False
                 if self._panel_active and self._is_spoolman_enabled():
                     self._fetch_spoolman_spools(force=True)
-                    self._resync_incomplete_spool_lanes()
+                    self._resync_incomplete_spool_lanes(force=True)
             return
         if not self._panel_active or action != "notify_status_update" or not isinstance(data, dict):
             return
@@ -2072,9 +2097,12 @@ class Panel(ScreenPanel):
         self._prev_lane_prep = {lane.name: lane.prep_sensor for lane in self._state.lanes}
 
         if not was_printing and self._state.is_printing:
+            self._remove_keyboard_safe()
             self._reset_eject_arm()
             self._reset_header_arm()
             self._clear_feedback_timer()
+            self._edit_notice.hide()
+            self._new_spool_notice.hide()
             self._selected_lane = None
             if self._stack.get_visible_child_name() != "overview":
                 self._stack.set_visible_child_name("overview")
@@ -2232,6 +2260,8 @@ class Panel(ScreenPanel):
 
     def _relayout_after_allocate(self) -> bool:
         self._relayout_pending = False
+        if not self._panel_active:
+            return False
         self._render()
         active = self._stack.get_visible_child_name()
         lane = self._state.get_lane(self._selected_lane) if self._selected_lane else None
@@ -2684,6 +2714,8 @@ class Panel(ScreenPanel):
 
     def _on_refresh_follow_poll(self) -> bool:
         self._refresh_follow_timer_id = None
+        if not self._panel_active:
+            return False
         self._force_sync_once = True
         self._poll_afc_status()
         if self._pending_fallback_sync:
@@ -2725,18 +2757,23 @@ class Panel(ScreenPanel):
                 logging.debug("AFC Touch refresh objects.list failed: %s", exc)
         self._discover_and_poll_afc()
 
-    def _resync_incomplete_spool_lanes(self) -> None:
+    def _resync_incomplete_spool_lanes(self, force: bool = False) -> None:
         """Heal loaded lanes that have a Spoolman ID but missing metadata (e.g. boot 503 race)."""
-        if self._state.is_printing or not self._is_spoolman_enabled():
+        if self._state.is_printing or self._state.busy_stage or not self._is_spoolman_enabled():
             return
-        incomplete = [
-            lane
-            for lane in self._state.lanes
-            if lane.status != STATUS_EMPTY and lane.spool_id is not None and not lane.material
-        ]
+        now = time.monotonic()
+        incomplete = []
+        for lane in self._state.lanes:
+            if lane.status == STATUS_EMPTY or lane.spool_id is None or lane.material:
+                continue
+            last_ts = self._last_spool_resync_ts.get(lane.name, 0.0)
+            if not force and last_ts > 0.0 and (now - last_ts) < 30.0:
+                continue
+            incomplete.append(lane)
         if not incomplete:
             return
         for lane in incomplete:
+            self._last_spool_resync_ts[lane.name] = now
             self._send_gcode(self._refresh_btn, gcode_set_spool_id(lane.name, lane.spool_id))
         self._pending_fallback_sync = True
         self._fetch_spoolman_spools(force=True)
@@ -2772,9 +2809,11 @@ class Panel(ScreenPanel):
         synced_count = 0
         spoolman_enabled = self._is_spoolman_enabled()
         if spoolman_enabled:
-            if not self._state.is_printing:
+            if not self._state.is_printing and not self._state.busy_stage:
+                now = time.monotonic()
                 for lane in self._state.lanes:
                     if lane.status != STATUS_EMPTY and lane.spool_id is not None:
+                        self._last_spool_resync_ts[lane.name] = now
                         self._send_gcode(widget, gcode_set_spool_id(lane.name, lane.spool_id))
                         synced_count += 1
             self._pending_fallback_sync = synced_count > 0
@@ -2851,12 +2890,23 @@ class Panel(ScreenPanel):
                 return
         self._stack.set_visible_child_name("overview")
 
+    def _motion_action_allowed(self) -> bool:
+        if self._state.is_printing or self._state.busy_stage:
+            return False
+        now = time.monotonic()
+        if self._last_motion_gcode_ts > 0.0 and (now - self._last_motion_gcode_ts) < 1.5:
+            return False
+        self._last_motion_gcode_ts = now
+        return True
+
     def _on_quick_action(self, widget: Gtk.Widget) -> None:
         if self._state.is_printing or self._state.busy_stage:
             return
         if self._state.error_state or self._state.active_lane is not None:
             if not self._header_armed:
                 self._arm_header_action()
+                return
+            if not self._motion_action_allowed():
                 return
             self._reset_header_arm()
             if self._state.active_lane is not None:
@@ -2866,6 +2916,8 @@ class Panel(ScreenPanel):
             self._render_header()
             return
 
+        if not self._motion_action_allowed():
+            return
         self._send_gcode(widget, gcode_prep())
 
     def _arm_header_action(self) -> None:
@@ -2887,7 +2939,7 @@ class Panel(ScreenPanel):
             self._header_arm_timer_id = None
 
     def _on_primary_lane_action(self, widget: Gtk.Widget) -> None:
-        if self._state.is_printing or self._selected_lane is None:
+        if self._selected_lane is None or not self._motion_action_allowed():
             return
         lane = self._state.get_lane(self._selected_lane)
         if lane is None:
@@ -2909,18 +2961,22 @@ class Panel(ScreenPanel):
             self._show_temporary_feedback(f"Loading {lane.display_name}...")
 
     def _on_secondary_lane_action(self, widget: Gtk.Widget) -> None:
-        if self._state.is_printing or self._selected_lane is None:
+        if self._state.is_printing or self._state.busy_stage or self._selected_lane is None:
             return
         lane = self._state.get_lane(self._selected_lane)
         if lane is None:
             return
 
         if lane.is_active and (lane.status == STATUS_ERROR or self._state.error_state):
+            if not self._motion_action_allowed():
+                return
             self._send_gcode(widget, gcode_reset())
             self._show_temporary_feedback("Cleared AFC error")
             return
 
         if lane.status == STATUS_EMPTY and not self._state.error_state:
+            if not self._motion_action_allowed():
+                return
             self._send_gcode(widget, gcode_load_lane(lane.name))
             self._show_temporary_feedback(f"Loading {lane.display_name}...")
             return
@@ -2929,6 +2985,8 @@ class Panel(ScreenPanel):
             self._arm_eject(lane)
             return
 
+        if not self._motion_action_allowed():
+            return
         self._reset_eject_arm()
         self._send_gcode(widget, gcode_eject_lane(lane.name))
         self._show_temporary_feedback(f"Ejecting {lane.display_name}...")
@@ -3233,7 +3291,7 @@ class Panel(ScreenPanel):
         )
 
     def _on_preheat_clicked(self, widget: Gtk.Widget) -> None:
-        if self._state.is_printing or self._selected_lane is None:
+        if self._state.is_printing or self._state.busy_stage or self._selected_lane is None:
             return
         lane = self._state.get_lane(self._selected_lane)
         if lane is None:
@@ -3258,7 +3316,7 @@ class Panel(ScreenPanel):
         self._edit_notice.show()
 
     def _on_pick_runout(self, widget: Gtk.Widget, target: Optional[str], label: str) -> None:
-        if self._state.is_printing or self._selected_lane is None:
+        if self._state.is_printing or self._state.busy_stage or self._selected_lane is None:
             return
         lane = self._state.get_lane(self._selected_lane)
         if lane is None:
@@ -3269,7 +3327,7 @@ class Panel(ScreenPanel):
         self._show_edit_feedback(msg)
 
     def _on_pick_material(self, widget: Gtk.Widget, material: str) -> None:
-        if self._state.is_printing or self._selected_lane is None:
+        if self._state.is_printing or self._state.busy_stage or self._selected_lane is None:
             return
         lane = self._state.get_lane(self._selected_lane)
         if lane is None:
@@ -3285,7 +3343,7 @@ class Panel(ScreenPanel):
         self._show_edit_feedback(f"Set {lane.display_name} material to {material}")
 
     def _on_pick_color(self, widget: Gtk.Widget, color_hex: str, color_label: str) -> None:
-        if self._state.is_printing or self._selected_lane is None:
+        if self._state.is_printing or self._state.busy_stage or self._selected_lane is None:
             return
         lane = self._state.get_lane(self._selected_lane)
         if lane is None:
@@ -3373,42 +3431,6 @@ class Panel(ScreenPanel):
         lbl.set_hexpand(True)
         btn.add(lbl)
         return btn
-
-    @staticmethod
-    def _build_action_button(
-        label: str, icon_kind: str, on_clicked
-    ) -> Tuple[Gtk.Button, Gtk.Box, _ActionIcon, Gtk.Label]:
-        """Create a large touch tile containing a centered vector icon and label."""
-        btn = Gtk.Button()
-        btn.set_can_focus(False)
-        btn.set_hexpand(True)
-        btn.set_vexpand(True)
-        btn.get_style_context().add_class("afc-action-btn")
-        btn.connect("clicked", on_clicked)
-
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        box.set_halign(Gtk.Align.CENTER)
-        box.set_valign(Gtk.Align.CENTER)
-
-        icon = _ActionIcon(kind=icon_kind, size=44)
-        lbl = Gtk.Label(label=label)
-        lbl.set_xalign(0.5)
-        lbl.set_ellipsize(Pango.EllipsizeMode.END)
-        if hasattr(lbl, "set_single_line_mode"):
-            lbl.set_single_line_mode(True)
-        lbl.get_style_context().add_class("afc-action-label")
-
-        box.pack_start(icon, False, False, 0)
-        box.pack_start(lbl, False, False, 0)
-        btn.add(box)
-        return btn, box, icon, lbl
-
-    @staticmethod
-    def _set_action_button(
-        icon: _ActionIcon, label: Gtk.Label, kind: str, text: str, accent_hex: str
-    ) -> None:
-        icon.set_kind(kind, accent_hex)
-        label.set_text(text)
 
     def _render_new_spool_view(self, lane: LaneInfo) -> None:
         self._reload_csv_presets()
@@ -3620,20 +3642,20 @@ class Panel(ScreenPanel):
 
     def _step_edit_temp(self, kind: str, delta: int) -> None:
         if kind == "extruder":
-            self._edit_extruder_temp = max(150, min(350, self._edit_extruder_temp + delta))
+            self._edit_extruder_temp = max(150, min(450, self._edit_extruder_temp + delta))
         else:
-            self._edit_bed_temp = max(0, min(150, self._edit_bed_temp + delta))
+            self._edit_bed_temp = max(0, min(160, self._edit_bed_temp + delta))
         self._refresh_edit_temp_labels()
 
     def _step_new_temp(self, kind: str, delta: int) -> None:
         if kind == "extruder":
-            self._new_extruder_temp = max(150, min(350, self._new_extruder_temp + delta))
+            self._new_extruder_temp = max(150, min(450, self._new_extruder_temp + delta))
         else:
-            self._new_bed_temp = max(0, min(150, self._new_bed_temp + delta))
+            self._new_bed_temp = max(0, min(160, self._new_bed_temp + delta))
         self._refresh_new_temp_labels()
 
     def _on_apply_edit_temps(self, widget: Gtk.Widget) -> None:
-        if self._state.is_printing or self._selected_lane is None:
+        if self._state.is_printing or self._state.busy_stage or self._selected_lane is None:
             return
         lane = self._state.get_lane(self._selected_lane)
         if lane is None:
@@ -3686,6 +3708,11 @@ class Panel(ScreenPanel):
         self._settings = push_recent_material(self._settings, material)
         save_settings(self._settings)
         if self._materials_return_page == "edit" and self._selected_lane is not None:
+            if self._state.is_printing or self._state.busy_stage:
+                self._show_edit_feedback("Cannot change material while printing or busy")
+                self._stack.set_visible_child_name("edit")
+                self._edit_page.show_all()
+                return
             lane = self._state.get_lane(self._selected_lane)
             if lane is not None:
                 self._send_gcode(widget, gcode_set_material(lane.name, material))
@@ -3784,7 +3811,7 @@ class Panel(ScreenPanel):
         ws = getattr(self._screen, "_ws", None)
         if ws is not None and hasattr(ws, "send_method"):
             if getattr(ws, "connected", True) is False:
-                self._reconnect_ws_if_needed()
+                GLib.idle_add(self._reconnect_ws_if_needed_idle)
             params: Dict[str, Any] = {
                 "use_v2_response": True,
                 "request_method": method,
@@ -3858,8 +3885,12 @@ class Panel(ScreenPanel):
             if not transient:
                 raise
             time.sleep(0.35)
-            self._reconnect_ws_if_needed()
+            GLib.idle_add(self._reconnect_ws_if_needed_idle)
             return self._spoolman_proxy_once(method, path, body=body, query=query)
+
+    def _reconnect_ws_if_needed_idle(self) -> bool:
+        self._reconnect_ws_if_needed()
+        return False
 
     def _spoolman_create_worker(self, widget: Gtk.Widget, params: Tuple[Any, ...]) -> None:
         lane_name, lane_display, brand, material, cname, chex, weight_g, ext_temp, bed_temp = params
@@ -3905,7 +3936,7 @@ class Panel(ScreenPanel):
                 lane_name,
                 lane_display,
                 None,
-                f"Spoolman sync failed ({detail})." if detail else "Could not sync to Spoolman. Saved to lane instead?",
+                f"Spoolman sync failed ({detail})." if detail else "Could not sync to Spoolman. Try Save to Lane instead.",
             )
 
     def _on_spoolman_create_done(
@@ -3920,8 +3951,15 @@ class Panel(ScreenPanel):
         self._new_lane_only_btn.set_sensitive(not self._state.is_printing)
         self._new_sync_spoolman_btn.set_sensitive(not self._state.is_printing)
 
+        if not self._panel_active:
+            return False
+
         if error or spool_id is None:
             self._set_new_spool_notice(error or "Spoolman sync failed.", "error")
+            return False
+
+        if self._state.is_printing:
+            self._set_new_spool_notice(f"Created #{spool_id} in Spoolman (assign after print).", "info")
             return False
 
         self._settings = push_recent_spool(self._settings, spool_id)
@@ -3947,7 +3985,7 @@ class Panel(ScreenPanel):
         return True
 
     def _on_open_spoolman(self, _widget: Gtk.Widget) -> None:
-        if self._state.is_printing or self._selected_lane is None:
+        if self._state.is_printing or self._state.busy_stage or self._selected_lane is None:
             return
         lane = self._state.get_lane(self._selected_lane)
         if lane is None:
@@ -3962,7 +4000,7 @@ class Panel(ScreenPanel):
             self._fetch_spoolman_spools(force=True)
 
     def _on_clear_spool(self, widget: Gtk.Widget) -> None:
-        if self._state.is_printing or self._selected_lane is None:
+        if self._state.is_printing or self._state.busy_stage or self._selected_lane is None:
             return
         lane = self._state.get_lane(self._selected_lane)
         if lane is None:
@@ -3972,7 +4010,7 @@ class Panel(ScreenPanel):
         self._show_temporary_feedback(f"Cleared Spoolman spool from {lane.display_name}")
 
     def _on_pick_spool(self, widget: Gtk.Widget, spool: SpoolInfo) -> None:
-        if self._state.is_printing or self._selected_lane is None:
+        if self._state.is_printing or self._state.busy_stage or self._selected_lane is None:
             return
         lane = self._state.get_lane(self._selected_lane)
         if lane is None:
@@ -4035,6 +4073,8 @@ class Panel(ScreenPanel):
             self._spools_fetched_at = time.monotonic()
             self._spools_error = ""
 
+        if not self._panel_active:
+            return False
         if self._selected_lane is not None and self._stack.get_visible_child_name() == "spoolman":
             lane = self._state.get_lane(self._selected_lane)
             if lane is not None:
