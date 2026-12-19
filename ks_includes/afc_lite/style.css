@@ -82,9 +82,9 @@
     background-color: rgba(76, 175, 80, 0.16);
 }
 .afc-lite-root button.afc-lane-card.afc-card-next {
-    border-color: #F59E0B;
-    border-bottom-color: #FFB300;
-    background-color: rgba(255, 179, 0, 0.14);
+    border-color: #00796B;
+    border-bottom-color: #26A69A;
+    background-color: rgba(0, 150, 136, 0.16);
 }
 .afc-lite-root button.afc-lane-card.afc-card-ready {
     background-color: rgba(127, 127, 127, 0.16);
@@ -121,7 +121,7 @@
 }
 .afc-lite-root .afc-badge-loaded { background-color: #2E7D32; color: #FFFFFF; }
 .afc-lite-root .afc-badge-next,
-.afc-lite-root .afc-badge-next label { background-color: #FFB300; color: #000000; }
+.afc-lite-root .afc-badge-next label { background-color: #00695C; color: #FFFFFF; }
 .afc-lite-root .afc-badge-ready {
     background-color: rgba(33, 150, 243, 0.20);
     border: 1px solid rgba(33, 150, 243, 0.55);
@@ -228,11 +228,11 @@
 .afc-lite-root.afc-hc button label { color: #FFFFFF; }
 .afc-lite-root.afc-hc button.afc-lane-card { border-width: 2px; border-bottom-width: 4px; }
 .afc-lite-root.afc-hc button.afc-lane-card.afc-card-loaded { background-color: #000000; border-color: #00E676; }
-.afc-lite-root.afc-hc button.afc-lane-card.afc-card-next { background-color: #000000; border-color: #FFAB00; }
+.afc-lite-root.afc-hc button.afc-lane-card.afc-card-next { background-color: #000000; border-color: #1DE9B6; }
 .afc-lite-root.afc-hc button.afc-lane-card.afc-card-error { background-color: #000000; border-color: #FF5252; }
 .afc-lite-root.afc-hc button.afc-lane-card.afc-card-busy { background-color: #000000; border-color: #40C4FF; }
 .afc-lite-root.afc-hc .afc-badge-loaded { background-color: #00E676; color: #000000; }
-.afc-lite-root.afc-hc .afc-badge-next { background-color: #FFAB00; color: #000000; }
+.afc-lite-root.afc-hc .afc-badge-next { background-color: #1DE9B6; color: #000000; }
 .afc-lite-root.afc-hc .afc-badge-ready { background-color: #FFFFFF; color: #000000; border: none; }
 .afc-lite-root.afc-hc .afc-badge-empty { background-color: #000000; color: #FFFFFF; border: 1px solid #FFFFFF; }
 .afc-lite-root.afc-hc .afc-badge-error { background-color: #FF5252; color: #000000; }

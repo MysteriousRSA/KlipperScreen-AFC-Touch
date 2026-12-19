@@ -25,7 +25,7 @@ THEME_PALETTES: Dict[str, Dict[str, str]] = {
 # Fixed semantic colors (identical in every theme).
 BADGE_COLORS = {
     "loaded": ("#FFFFFF", "#2E7D32"),
-    "next": ("#000000", "#FFB300"),
+    "next": ("#FFFFFF", "#00695C"),
     "error": ("#FFFFFF", "#C62828"),
     "busy": ("#FFFFFF", "#0277BD"),
 }
@@ -35,7 +35,7 @@ FILTER_ACTIVE = ("#FFFFFF", "#1976D2")
 # Tinted overlays (rgb, alpha) used for card states, badges and notices.
 TINTS = {
     "loaded": ("#4CAF50", 0.14),
-    "next": ("#FFB300", 0.14),
+    "next": ("#009688", 0.16),
     "error": ("#EF5350", 0.14),
     "busy": ("#29B6F6", 0.14),
     "ready_badge": ("#2196F3", 0.20),
@@ -50,7 +50,7 @@ TINTS = {
 HIGH_CONTRAST_PAIRS: List[Tuple[str, str, str]] = [
     ("hc text on black", "#FFFFFF", "#000000"),
     ("hc loaded badge", "#000000", "#00E676"),
-    ("hc next badge", "#000000", "#FFAB00"),
+    ("hc next badge", "#000000", "#1DE9B6"),
     ("hc ready badge", "#000000", "#FFFFFF"),
     ("hc error badge", "#000000", "#FF5252"),
     ("hc busy badge", "#000000", "#40C4FF"),
