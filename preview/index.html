@@ -1458,7 +1458,9 @@ const sim = {
   customBrands: [],
   recentMaterials: [],
   materialsReturnPage: "new_spool",
+  brandsReturnPage: "new_spool",
   newBrand: "Generic",
+  editBrand: "Generic",
   newMaterial: "PLA",
   newColorName: "White",
   newColorHex: "#FFFFFF",
@@ -1790,6 +1792,11 @@ function render() {
     const colCols = layout.colorColumns;
     const brandCols = layout.brandColumns;
     const topMatsEdit = orderedMaterials(sim.recentMaterials).slice(0, Math.max(1, matCols * 2 - 1));
+    const topBrandsEdit = orderedBrands(sim.recentBrands, sim.customBrands).slice(0, Math.max(1, brandCols * 2 - 1));
+    const matchedSpool = lane.spoolId ? SAMPLE_SPOOLS.find(s => s.id === lane.spoolId) : null;
+    if (sim.editTempsLane !== lane.name && matchedSpool && matchedSpool.vendor) {
+      sim.editBrand = matchedSpool.vendor;
+    }
     const runoutChoices = [{ label: "None", name: null }, ...sim.lanes.filter(l => l.name !== lane.name).map(l => ({ label: l.display, name: l.name }))];
 
     root.innerHTML = `
@@ -1837,6 +1844,13 @@ function render() {
               </div>
               <button class="afc-choice-btn afc-btn-primary" id="applyEditTempsBtn">Apply Temps</button>
             </div>
+            <div class="afc-section-title">Brand</div>
+            <div class="afc-choice-grid" style="grid-template-columns:repeat(${brandCols}, minmax(0, 1fr));">
+              ${topBrandsEdit.map(b => `
+                <button class="afc-choice-btn ${sim.editBrand.toLowerCase() === b.toLowerCase() ? "afc-choice-current" : ""}" data-edit-brand="${b}">${b}</button>
+              `).join("")}
+              <button class="afc-choice-btn" id="moreBrandsEditBtn">More...</button>
+            </div>
           </div>
         </div>
       </div>`;
@@ -1870,6 +1884,17 @@ function render() {
       };
     });
     document.getElementById("moreMatsEditBtn").onclick = () => { sim.materialsReturnPage = "edit"; sim.subpage = "materials"; render(); };
+    document.getElementById("moreBrandsEditBtn").onclick = () => { sim.brandsReturnPage = "edit"; sim.subpage = "brands"; render(); };
+    root.querySelectorAll("[data-edit-brand]").forEach(btn => {
+      btn.onclick = () => {
+        const brand = btn.dataset.editBrand;
+        sim.editBrand = brand;
+        sim.newBrand = brand;
+        sim.recentBrands = [brand, ...sim.recentBrands.filter(x => x.toLowerCase() !== brand.toLowerCase())];
+        showFeedback(`Selected brand ${brand} for ${lane.display}`);
+        render();
+      };
+    });
     root.querySelectorAll("[data-pick-mat]").forEach(btn => {
       btn.onclick = () => {
         const mat = btn.dataset.pickMat;
@@ -1903,6 +1928,7 @@ function render() {
   if (sim.selectedLane && sim.subpage === "brands") {
     const cols = Math.max(2, Math.min(4, layout.editColumns));
     const allBrands = orderedBrands(sim.recentBrands, sim.customBrands);
+    const activeBrand = sim.brandsReturnPage === "edit" ? sim.editBrand : sim.newBrand;
     root.innerHTML = `
       <div class="afc-page" style="padding:${layout.outerMargin}px; gap:${layout.cardSpacing}px;">
         <div class="afc-header-bar">
@@ -1913,19 +1939,21 @@ function render() {
         <div class="afc-spool-scroll">
           <div class="afc-choice-grid" style="grid-template-columns:repeat(${cols}, minmax(0, 1fr));">
             ${allBrands.map(b => `
-              <button class="afc-choice-btn ${sim.newBrand === b ? "afc-choice-current" : ""}" data-pick-brand="${b}">${b}</button>
+              <button class="afc-choice-btn ${activeBrand.toLowerCase() === b.toLowerCase() ? "afc-choice-current" : ""}" data-pick-brand="${b}">${b}</button>
             `).join("")}
           </div>
         </div>
       </div>`;
-    document.getElementById("brandsBackBtn").onclick = () => { sim.subpage = "new_spool"; render(); };
+    document.getElementById("brandsBackBtn").onclick = () => { sim.subpage = sim.brandsReturnPage === "edit" ? "edit" : "new_spool"; render(); };
     document.getElementById("addBrandBtn").onclick = () => {
       const name = (prompt("Enter custom brand name:") || "").trim().slice(0, 32);
       if (name) {
         if (!sim.customBrands.some(b => b.toLowerCase() === name.toLowerCase())) sim.customBrands.push(name);
         sim.recentBrands = [name, ...sim.recentBrands.filter(b => b.toLowerCase() !== name.toLowerCase())];
         sim.newBrand = name;
-        sim.subpage = "new_spool";
+        sim.editBrand = name;
+        if (sim.brandsReturnPage === "edit") showFeedback(`Selected brand ${name}`);
+        sim.subpage = sim.brandsReturnPage === "edit" ? "edit" : "new_spool";
         render();
       }
     };
@@ -1934,7 +1962,9 @@ function render() {
         const name = b.dataset.pickBrand;
         sim.recentBrands = [name, ...sim.recentBrands.filter(x => x.toLowerCase() !== name.toLowerCase())];
         sim.newBrand = name;
-        sim.subpage = "new_spool";
+        sim.editBrand = name;
+        if (sim.brandsReturnPage === "edit") showFeedback(`Selected brand ${name}`);
+        sim.subpage = sim.brandsReturnPage === "edit" ? "edit" : "new_spool";
         render();
       };
     });
@@ -2059,7 +2089,7 @@ function render() {
       </div>`;
 
     document.getElementById("newSpoolBackBtn").onclick = () => { sim.subpage = "detail"; render(); };
-    document.getElementById("moreBrandsBtn").onclick = () => { sim.subpage = "brands"; render(); };
+    document.getElementById("moreBrandsBtn").onclick = () => { sim.brandsReturnPage = "new_spool"; sim.subpage = "brands"; render(); };
     root.querySelectorAll("[data-new-brand]").forEach(b => {
       b.onclick = () => {
         sim.newBrand = b.dataset.newBrand;

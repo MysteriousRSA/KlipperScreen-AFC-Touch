@@ -512,6 +512,21 @@ class TestPanelWithGtkStub(unittest.TestCase):
         self.assertIn("SET_COLOR LANE=lane1 COLOR=E53935", self.sent_gcodes)
         self.assertIn("SET_RUNOUT LANE=lane1 RUNOUT=lane2", self.sent_gcodes)
 
+        # Pick brand directly on Edit page, then open More... and add a custom brand returning to Edit.
+        self.assertGreaterEqual(len(self.panel._edit_brand_grid.get_children()), 2)
+        self.panel._on_pick_edit_brand(self.panel._edit_trigger_btn, "Polymaker")
+        self.assertEqual(self.panel._stack.get_visible_child_name(), "edit")
+        self.assertEqual(self.panel._edit_brand, "Polymaker")
+        self.assertEqual(self.panel._new_brand, "Polymaker")
+        self.assertEqual(load_settings().recent_brands[0], "Polymaker")
+        self.panel._on_open_more_brands(self.panel._edit_trigger_btn, return_page="edit")
+        self.assertEqual(self.panel._stack.get_visible_child_name(), "brands")
+        self.panel._brand_entry.set_text("CustomCo")
+        self.panel._on_save_custom_brand()
+        self.assertEqual(self.panel._stack.get_visible_child_name(), "edit")
+        self.assertEqual(self.panel._edit_brand, "CustomCo")
+        self.assertIn("CustomCo", self.panel._csv_brands)
+
         # Toggle accessibility settings and verify persistence
         self.panel._on_set_text_scale(18)
         self.panel._on_set_high_contrast(True)

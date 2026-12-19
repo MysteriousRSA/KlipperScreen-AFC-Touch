@@ -998,6 +998,8 @@ class Panel(ScreenPanel):
         self._spools_error: str = ""
         self._prev_lane_prep: Dict[str, bool] = {}
         self._new_brand: str = "Generic"
+        self._edit_brand: str = "Generic"
+        self._brands_return_page: str = "new_spool"
         self._new_material: str = "PLA"
         self._new_color_name: str = "White"
         self._new_color_hex: str = "#FFFFFF"
@@ -1408,6 +1410,17 @@ class Panel(ScreenPanel):
         apply_temps_btn.connect("clicked", self._on_apply_edit_temps)
         edit_temp_box.pack_start(apply_temps_btn, False, False, 0)
         body.pack_start(edit_temp_box, False, False, 0)
+
+        brand_hdr = Gtk.Label(label="Brand")
+        brand_hdr.set_xalign(0.0)
+        brand_hdr.get_style_context().add_class("afc-section-title")
+        body.pack_start(brand_hdr, False, False, 0)
+
+        self._edit_brand_grid = Gtk.Grid()
+        self._edit_brand_grid.set_column_homogeneous(True)
+        self._edit_brand_grid.set_column_spacing(6)
+        self._edit_brand_grid.set_row_spacing(6)
+        body.pack_start(self._edit_brand_grid, False, False, 0)
 
         scroll.add(body)
         page.pack_start(scroll, True, True, 0)
@@ -3122,7 +3135,12 @@ class Panel(ScreenPanel):
         )
         self._refresh_edit_temp_labels()
 
-        for grid in (self._edit_material_grid, self._edit_color_grid, self._edit_runout_grid):
+        for grid in (
+            self._edit_material_grid,
+            self._edit_color_grid,
+            self._edit_runout_grid,
+            self._edit_brand_grid,
+        ):
             for child in grid.get_children():
                 grid.remove(child)
                 child.destroy()
@@ -3158,6 +3176,36 @@ class Panel(ScreenPanel):
             btn = self._make_choice_button(label, active=is_cur)
             btn.connect("clicked", lambda w, t=target, lbl=label: self._on_pick_runout(w, t, lbl))
             self._edit_runout_grid.attach(btn, idx % runout_cols, idx // runout_cols, 1, 1)
+
+        matched_vendor = ""
+        if lane.spool_id:
+            for sp in self._spools:
+                if sp.spool_id == lane.spool_id and sp.vendor:
+                    matched_vendor = sp.vendor
+                    break
+        if matched_vendor:
+            self._edit_brand = matched_vendor
+        elif not self._edit_brand:
+            self._edit_brand = (
+                self._settings.recent_brands[0] if self._settings.recent_brands else "Generic"
+            )
+        brand_cols = self._layout.brand_columns
+        brand_choices = top_brand_choices(
+            self._settings.recent_brands,
+            self._settings.custom_brands,
+            slots=brand_cols * 2,
+            csv_brands=self._csv_brands,
+        )
+        for idx, brand in enumerate(brand_choices):
+            btn = self._make_choice_button(brand, active=(brand.lower() == self._edit_brand.lower()))
+            btn.connect("clicked", lambda w, b=brand: self._on_pick_edit_brand(w, b))
+            self._edit_brand_grid.attach(btn, idx % brand_cols, idx // brand_cols, 1, 1)
+
+        more_brand_btn = self._make_choice_button("More...", active=False)
+        more_brand_btn.connect("clicked", lambda _w: self._on_open_more_brands(_w, return_page="edit"))
+        self._edit_brand_grid.attach(
+            more_brand_btn, len(brand_choices) % brand_cols, len(brand_choices) // brand_cols, 1, 1
+        )
 
     def _on_preheat_clicked(self, widget: Gtk.Widget) -> None:
         if self._state.is_printing or self._selected_lane is None:
@@ -3220,6 +3268,19 @@ class Panel(ScreenPanel):
         self._send_gcode(widget, gcode_set_color(lane.name, color_hex))
         self._highlight_edit_choice(self._edit_color_grid, widget)
         self._show_edit_feedback(f"Set {lane.display_name} color to {color_label}")
+
+    def _on_pick_edit_brand(self, widget: Gtk.Widget, brand: str) -> None:
+        if self._selected_lane is None:
+            return
+        lane = self._state.get_lane(self._selected_lane)
+        if lane is None:
+            return
+        self._edit_brand = brand
+        self._new_brand = brand
+        self._settings = push_recent_brand(self._settings, brand)
+        save_settings(self._settings)
+        self._highlight_edit_choice(self._edit_brand_grid, widget)
+        self._show_edit_feedback(f"Selected brand {brand} for {lane.display_name}")
 
     # ------------------------------------------------------------------
     # New Spool Creator & Spoolman Sync
@@ -3347,7 +3408,7 @@ class Panel(ScreenPanel):
 
         more_idx = len(brand_choices)
         more_btn = self._make_choice_button("More...", active=False)
-        more_btn.connect("clicked", self._on_open_more_brands)
+        more_btn.connect("clicked", lambda w: self._on_open_more_brands(w, return_page="new_spool"))
         self._new_brand_grid.attach(more_btn, more_idx % cols, more_idx // cols, 1, 1)
 
         mat_cols = self._layout.material_columns
@@ -3400,7 +3461,8 @@ class Panel(ScreenPanel):
         save_settings(self._settings)
         self._highlight_edit_choice(self._new_brand_grid, widget)
 
-    def _on_open_more_brands(self, _widget: Gtk.Widget) -> None:
+    def _on_open_more_brands(self, _widget: Gtk.Widget, return_page: str = "new_spool") -> None:
+        self._brands_return_page = return_page
         self._render_brands_view()
         self._stack.set_visible_child_name("brands")
         self._brands_page.show_all()
@@ -3412,34 +3474,46 @@ class Panel(ScreenPanel):
             child.destroy()
 
         cols = self._layout.brand_columns
+        active_brand = self._edit_brand if self._brands_return_page == "edit" else self._new_brand
         brands = ordered_brands(
             self._settings.recent_brands,
             self._settings.custom_brands,
             csv_brands=self._csv_brands,
         )
         for idx, brand in enumerate(brands):
-            btn = self._make_choice_button(brand, active=(brand == self._new_brand))
+            btn = self._make_choice_button(brand, active=(brand.lower() == active_brand.lower()))
             btn.connect("clicked", lambda _w, b=brand: self._on_pick_brand_from_more(b))
             self._all_brands_grid.attach(btn, idx % cols, idx // cols, 1, 1)
 
     def _on_pick_brand_from_more(self, brand: str) -> None:
         self._new_brand = brand
+        self._edit_brand = brand
         self._settings = push_recent_brand(self._settings, brand)
         save_settings(self._settings)
-        self._return_to_new_spool()
+        self._return_from_brands(selected_brand=brand)
 
     def _on_brands_back(self, _widget: Gtk.Widget) -> None:
-        self._return_to_new_spool()
+        self._return_from_brands()
 
-    def _return_to_new_spool(self) -> None:
+    def _return_from_brands(self, selected_brand: Optional[str] = None) -> None:
         if self._selected_lane is not None:
             lane = self._state.get_lane(self._selected_lane)
             if lane is not None:
+                if self._brands_return_page == "edit":
+                    self._render_edit_view(lane)
+                    if selected_brand:
+                        self._show_edit_feedback(f"Selected brand {selected_brand} for {lane.display_name}")
+                    self._stack.set_visible_child_name("edit")
+                    self._edit_page.show_all()
+                    return
                 self._render_new_spool_view(lane)
                 self._stack.set_visible_child_name("new_spool")
                 self._new_spool_page.show_all()
                 return
         self._stack.set_visible_child_name("overview")
+
+    def _return_to_new_spool(self) -> None:
+        self._return_from_brands()
 
     def _remove_keyboard_safe(self) -> None:
         if hasattr(self._screen, "remove_keyboard"):
@@ -3471,11 +3545,12 @@ class Panel(ScreenPanel):
         self._remove_keyboard_safe()
         if text:
             self._new_brand = text
+            self._edit_brand = text
             self._settings = add_custom_brand(self._settings, text)
             save_settings(self._settings)
             append_brand_csv(text)
             self._reload_csv_presets()
-            self._return_to_new_spool()
+            self._return_from_brands(selected_brand=text)
         else:
             self._render_brands_view()
             self._stack.set_visible_child_name("brands")
