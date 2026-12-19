@@ -121,8 +121,10 @@ class TestAccessibilityAndData(unittest.TestCase):
         self.assertEqual(state.busy_stage, "Loading Lane 1")
         l1, l2 = state.lanes
         self.assertTrue(l1.is_next)
-        self.assertEqual(l1.badge_text, "→ NEXT")
+        self.assertEqual(l1.visual_state, "next")
+        self.assertEqual(l1.badge_text, "→ UP NEXT")
         self.assertEqual(l1.color_name, "White")
+        self.assertEqual(l2.visual_state, "loaded")
         self.assertEqual(l2.badge_text, "✓ LOADED")
 
         self.assertEqual(gcode_set_color("lane1", "#ff5500"), "SET_COLOR LANE=lane1 COLOR=FF5500")
@@ -455,9 +457,17 @@ class TestPanelWithGtkStub(unittest.TestCase):
         self.panel._quick_action_btn.click()
         self.assertEqual(self.sent_gcodes, ["TOOL_UNLOAD"])
 
+        # lane1 is AFC's next_lane -> dedicated 'next' card and badge classes
+        card1 = self.panel._cards["lane1"]
+        self.assertIn("afc-card-next", card1.get_style_context().classes)
+        self.assertIn("afc-badge-next", card1.status_badge.get_style_context().classes)
+        self.assertEqual(card1.status_badge.get_text(), "→ UP NEXT")
+
         # Open lane1 -> Edit -> pick PETG and Red
         self.panel._on_lane_selected("lane1")
         self.assertEqual(self.panel._stack.get_visible_child_name(), "detail")
+        self.assertIn("afc-badge-next", self.panel._detail_badge.get_style_context().classes)
+        self.assertEqual(self.panel._detail_badge.get_text(), "→ UP NEXT")
         self.panel._edit_trigger_btn.click()
         self.assertEqual(self.panel._stack.get_visible_child_name(), "edit")
         self.panel._on_pick_material(self.panel._edit_trigger_btn, "PETG")

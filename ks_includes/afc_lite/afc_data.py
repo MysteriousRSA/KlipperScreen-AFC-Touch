@@ -171,10 +171,17 @@ class LaneInfo:
         return STATUS_LABELS.get(self.status, "Ready")
 
     @property
-    def badge_text(self) -> str:
-        """Badge text with a leading shape icon; 'NEXT' marks the upcoming lane."""
+    def visual_state(self) -> str:
+        """CSS state key for card/badge styling ('next' when up next & ready)."""
         if self.is_next and self.status == STATUS_READY:
-            return "→ NEXT"
+            return "next"
+        return self.status
+
+    @property
+    def badge_text(self) -> str:
+        """Badge text with a leading shape icon; 'UP NEXT' marks the upcoming lane."""
+        if self.is_next and self.status == STATUS_READY:
+            return "→ UP NEXT"
         icon = STATUS_ICONS.get(self.status, "")
         return f"{icon} {self.status_label.upper()}".strip()
 

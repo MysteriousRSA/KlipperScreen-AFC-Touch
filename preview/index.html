@@ -444,6 +444,11 @@
     border-bottom-color: var(--ks-c3);
     background: linear-gradient(0deg, rgba(76, 175, 80, 0.15), rgba(76, 175, 80, 0.15)), var(--ks-btn-bg);
   }
+  .afc-lane-card.afc-card-next {
+    border-color: #F59E0B;
+    border-bottom-color: #FFB300;
+    background: linear-gradient(0deg, rgba(255, 179, 0, 0.14), rgba(255, 179, 0, 0.14)), var(--ks-btn-bg);
+  }
   .afc-lane-card.afc-card-ready { border-bottom-color: rgba(127, 127, 127, 0.55); }
   .afc-lane-card.afc-card-empty { border-bottom-color: rgba(127, 127, 127, 0.30); }
   .afc-lane-card.afc-card-error {
@@ -525,6 +530,7 @@
   }
 
   .afc-badge-loaded { background: #2E7D32; color: #FFFFFF; }
+  .afc-badge-next   { background: #FFB300; color: #000000; }
   .afc-badge-ready  { background: rgba(33, 150, 243, 0.20); border: 1px solid rgba(33, 150, 243, 0.55); color: var(--ks-text); }
   .afc-badge-empty  { background: rgba(127, 127, 127, 0.18); color: var(--ks-text); }
   .afc-badge-error  { background: #C62828; color: #FFFFFF; }
@@ -693,9 +699,11 @@
   .afc-lite-root.afc-hc button { background: #000000; color: #FFFFFF; border: 2px solid #FFFFFF; }
   .afc-lite-root.afc-hc button.afc-lane-card { border-width: 2px; border-bottom-width: 4px; }
   .afc-lite-root.afc-hc button.afc-lane-card.afc-card-loaded { border-color: #00E676; }
+  .afc-lite-root.afc-hc button.afc-lane-card.afc-card-next { border-color: #FFAB00; }
   .afc-lite-root.afc-hc button.afc-lane-card.afc-card-error { border-color: #FF5252; }
   .afc-lite-root.afc-hc button.afc-lane-card.afc-card-busy { border-color: #40C4FF; }
   .afc-lite-root.afc-hc .afc-badge-loaded { background: #00E676; color: #000000; }
+  .afc-lite-root.afc-hc .afc-badge-next { background: #FFAB00; color: #000000; }
   .afc-lite-root.afc-hc .afc-badge-ready { background: #FFFFFF; color: #000000; border: none; }
   .afc-lite-root.afc-hc .afc-badge-empty { background: #000000; color: #FFFFFF; border: 1px solid #FFFFFF; }
   .afc-lite-root.afc-hc .afc-badge-error { background: #FF5252; color: #000000; }
@@ -1569,9 +1577,16 @@ function simulateClearSpool(lane) {
   render();
 }
 
-function badgeTextFor(lane) {
+function visualStateFor(lane) {
   if (sim.nextLane === lane.name && !lane.active && lane.status === "ready") {
-    return "→ NEXT";
+    return "next";
+  }
+  return lane.status;
+}
+
+function badgeTextFor(lane) {
+  if (visualStateFor(lane) === "next") {
+    return "→ UP NEXT";
   }
   const icon = STATUS_ICONS[lane.status] || "";
   return `${icon} ${lane.status.toUpperCase()}`.trim();
@@ -2194,7 +2209,7 @@ function render() {
               <div class="afc-detail-title">${lane.display} · ${lane.tool}</div>
               <div class="afc-detail-subtitle">${subParts.join(" · ")}</div>
             </div>
-            <span class="afc-status-badge afc-badge-${lane.status}">${badgeTextFor(lane)}</span>
+            <span class="afc-status-badge afc-badge-${visualStateFor(lane)}">${badgeTextFor(lane)}</span>
           </div>
         </div>
         ${noticeHtml}
@@ -2309,10 +2324,11 @@ function render() {
     const unitHtml = (showUnit && layout.showUnitLabel)
       ? `<span class="afc-lane-unit">${lane.unit}</span>` : "";
     const svgHtml = spoolSvg(layout.swatchSize, lane.color, { dimmed, active: lane.active, fill: fillFraction(lane.weight), spinning: lane.status === "busy", showFeed: true });
+    const vState = visualStateFor(lane);
     const barW = (layout.tier === "ultra_compact" || layout.tier === "compact" || layout.tier === "portrait") ? 3 : 5;
     if (layout.verticalCards) {
       return `
-      <button class="afc-lane-card afc-card-vertical afc-card-${lane.status}" data-lane="${lane.name}" style="gap:${barW === 3 ? 3 : 6}px;">
+      <button class="afc-lane-card afc-card-vertical afc-card-${vState}" data-lane="${lane.name}" style="gap:${barW === 3 ? 3 : 6}px;">
         <div class="afc-accent-bar" style="flex:0 0 ${barW}px;background:${lane.color};opacity:${dimmed ? 0.32 : 0.95};"></div>
         <div class="afc-card-body">
           <div class="afc-spool-swatch">${svgHtml}</div>
@@ -2324,14 +2340,14 @@ function render() {
             ${weightHtml}
           </div>
           <div class="afc-card-bottom">
-            <span class="afc-status-badge afc-badge-${lane.status}" style="flex:1 1 auto;">${badgeTextFor(lane)}</span>
+            <span class="afc-status-badge afc-badge-${vState}" style="flex:1 1 auto;">${badgeTextFor(lane)}</span>
             ${unitHtml}
           </div>
         </div>
       </button>`;
     }
     return `
-      <button class="afc-lane-card afc-card-${lane.status}" data-lane="${lane.name}">
+      <button class="afc-lane-card afc-card-${vState}" data-lane="${lane.name}">
         <div class="afc-accent-bar" style="background:${lane.color};opacity:${dimmed ? 0.32 : 0.95};"></div>
         <div class="afc-card-body">
           <div class="afc-card-top">
@@ -2347,7 +2363,7 @@ function render() {
             </div>
           </div>
           <div class="afc-card-bottom">
-            <span class="afc-status-badge afc-badge-${lane.status}">${badgeTextFor(lane)}</span>
+            <span class="afc-status-badge afc-badge-${vState}">${badgeTextFor(lane)}</span>
             ${unitHtml}
           </div>
         </div>

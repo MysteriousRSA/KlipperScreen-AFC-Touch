@@ -734,6 +734,7 @@ class _LaneCard(Gtk.Button):
 
     _STATUS_CLASSES = (
         "afc-card-loaded",
+        "afc-card-next",
         "afc-card-ready",
         "afc-card-empty",
         "afc-card-error",
@@ -741,6 +742,7 @@ class _LaneCard(Gtk.Button):
     )
     _BADGE_CLASSES = (
         "afc-badge-loaded",
+        "afc-badge-next",
         "afc-badge-ready",
         "afc-badge-empty",
         "afc-badge-error",
@@ -909,17 +911,18 @@ class _LaneCard(Gtk.Button):
             self.unit_label.set_no_show_all(True)
             self.unit_label.hide()
 
+        visual = lane.visual_state
         card_ctx = self.get_style_context()
         for cls in self._STATUS_CLASSES + ("active",):
             card_ctx.remove_class(cls)
-        card_ctx.add_class(f"afc-card-{lane.status}")
+        card_ctx.add_class(f"afc-card-{visual}")
         if lane.is_active:
             card_ctx.add_class("active")
 
         badge_ctx = self.status_badge.get_style_context()
         for cls in self._BADGE_CLASSES:
             badge_ctx.remove_class(cls)
-        badge_ctx.add_class(f"afc-badge-{lane.status}")
+        badge_ctx.add_class(f"afc-badge-{visual}")
 
 
 class Panel(ScreenPanel):
@@ -2374,7 +2377,7 @@ class Panel(ScreenPanel):
         badge_ctx = self._detail_badge.get_style_context()
         for cls in _LaneCard._BADGE_CLASSES:
             badge_ctx.remove_class(cls)
-        badge_ctx.add_class(f"afc-badge-{lane.status}")
+        badge_ctx.add_class(f"afc-badge-{lane.visual_state}")
 
         p_ctx = self._primary_action_btn.get_style_context()
         s_ctx = self._secondary_action_btn.get_style_context()
