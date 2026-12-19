@@ -927,11 +927,34 @@ class TestPanelWithGtkStub(unittest.TestCase):
                 os.environ["AFC_LITE_SETTINGS"] = prev
 
     def test_settings_layout_mode_switch_updates_layout_and_persists(self) -> None:
+        # Use 4 lanes on 800x480 so Lanes (4x1) vs Grid (2x2) visibly changes grid signature.
+        self.panel._screen.width = 800
+        self.panel._screen.height = 480
+        self.panel._printer.data["AFC"]["lanes"] = ["lane1", "lane2", "lane3", "lane4"]
+        for name in ("lane3", "lane4"):
+            self.panel._printer.data[f"AFC_stepper {name}"] = {
+                "prep": True, "color": "43A047", "material": "PLA", "status": "Ready",
+            }
+        self.panel._sync_from_printer()
+
+        # Open Settings -> switch to Grid -> Back must rebuild overview grid immediately.
+        self.panel._on_open_settings(self.panel._settings_btn)
+        self.assertEqual(self.panel._stack.get_visible_child_name(), "settings")
         self.panel._on_set_layout_mode("grid")
         self.assertEqual(load_settings().layout_mode, "grid")
-        self.assertEqual(self.panel._layout.layout_mode, "grid")
+        self.panel._on_settings_back(self.panel._settings_btn)
+        self.assertEqual(self.panel._stack.get_visible_child_name(), "overview")
+        self.assertEqual((self.panel._layout.columns, self.panel._layout.rows), (2, 2))
+        self.assertEqual(self.panel._grid_signature[1:3], (2, 2))
+
+        # Open Settings -> switch to Lanes -> Back must rebuild overview grid to 4x1 immediately.
+        self.panel._on_open_settings(self.panel._settings_btn)
         self.panel._on_set_layout_mode("vertical")
         self.assertEqual(load_settings().layout_mode, "vertical")
+        self.panel._on_settings_back(self.panel._settings_btn)
+        self.assertEqual((self.panel._layout.columns, self.panel._layout.rows), (4, 1))
+        self.assertEqual(self.panel._grid_signature[1:3], (4, 1))
+
         self.panel._on_root_size_allocate(self.panel._root, types.SimpleNamespace(width=480, height=800))
         self.assertEqual(self.panel._layout.layout_mode, "vertical")
         self.panel._on_set_layout_mode("auto")

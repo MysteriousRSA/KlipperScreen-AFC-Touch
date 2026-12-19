@@ -2964,8 +2964,8 @@ class Panel(ScreenPanel):
         self._stack.set_visible_child_name("settings")
 
     def _on_settings_back(self, _widget: Gtk.Widget) -> None:
-        self._render()
         self._stack.set_visible_child_name("overview")
+        self._render()
 
     def _on_set_text_scale(self, font_pt: int) -> None:
         if font_pt not in VALID_FONT_PTS:
