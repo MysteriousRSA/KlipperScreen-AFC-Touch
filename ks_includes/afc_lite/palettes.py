@@ -58,6 +58,8 @@ HIGH_CONTRAST_PAIRS: List[Tuple[str, str, str]] = [
     ("hc primary button", "#000000", "#00E676"),
     ("hc warn button", "#000000", "#FFAB00"),
     ("hc danger button", "#000000", "#FF5252"),
+    ("hc bypass action", "#181818", "#FFB340"),
+    ("hc bypass arrow", "#FFB340", "#000000"),
 ]
 
 
@@ -99,6 +101,11 @@ def audit_palette(name: str) -> List[Tuple[str, float]]:
     for state, (fg, bg) in BADGE_COLORS.items():
         add(f"{state} badge", fg, bg)
     add("danger button", *DANGER_BUTTON)
+    add("bypass button and edit action", "#181818", "#FFB340")
+    add("pressed bypass edit action", "#181818", "#FFCA77")
+    add("bypass title", "#FFFFFF", "#222428")
+    add("bypass caption", "#C7CBD1", "#222428")
+    add("bypass arrow", "#FFB340", "#222428")
     add("active filter chip", *FILTER_ACTIVE)
     return results
 

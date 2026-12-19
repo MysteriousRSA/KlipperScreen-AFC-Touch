@@ -16,7 +16,7 @@ Built for **small touchscreens** (4.3"–5" and up, landscape or portrait) with 
 
 ### Main Layouts
 
-| Lanes — 4 vertical bays (`800×480`) | Grid — 2×2 layout (`800×480`, capped `16pt`) |
+| Lanes — 4 vertical bays (`800×480`) | Grid — 2×2 layout (`800×480`, `16pt`) |
 |---|---|
 | ![Lanes overview 800x480](docs/screenshots/overview-800x480-ams.png) | ![Grid overview 800x480](docs/screenshots/overview-800x480-grid.png) |
 
@@ -24,9 +24,17 @@ Built for **small touchscreens** (4.3"–5" and up, landscape or portrait) with 
 |---|---|
 | ![Overview 480x272](docs/screenshots/overview-480x272.png) | ![8 lanes Z-Bolt 800x480](docs/screenshots/overview-800x480-zbolt.png) |
 
+### Virtual Bypass
+
+| AFC unloaded (`480×272`, 8 lanes) | Bypass active (`480×272`, 8 lanes) |
+|---|---|
+| ![Unloaded AFC overview with the branching arrow beside Prep](docs/screenshots/unloaded-480x272.png) | ![Bypass active with dimmed lanes and the Edit spools button](docs/screenshots/bypass-480x272.png) |
+
+[Try the switch in the simulator](https://mysteriousrsa.github.io/KlipperScreen-AFC-Touch/preview/?w=480&h=272&lanes=8&scenario=unloaded) or see [how to feed filament manually and return to AFC](#manual-feed-with-virtual-bypass).
+
 ### Lane Controls, Settings & Themes
 
-| Lane actions with toolhead/spool icons (`480×400`) | Display Settings & smart font cap (`800×480`) |
+| Lane actions with toolhead/spool icons (`480×400`) | Font size, layout and contrast settings (`800×480`) |
 |---|---|
 | ![Lane detail 480x400](docs/screenshots/lane-detail-480x400.png) | ![Display settings 800x480](docs/screenshots/settings-800x480.png) |
 
@@ -36,11 +44,11 @@ Built for **small touchscreens** (4.3"–5" and up, landscape or portrait) with 
 
 ### Spoolman & Filament Editing
 
-| Spoolman picker (`480×272`) | New Spool creator + default temps (`800×480`) |
+| Spoolman picker (`480×272`) | New spool brand and material selection (`800×480`) |
 |---|---|
 | ![Spoolman picker 480x272](docs/screenshots/spoolman-480x272.png) | ![New spool creator 800x480](docs/screenshots/new-spool-800x480.png) |
 
-| Edit color, material & temps (`480×400`) | Portrait mode (`480×800`) |
+| Edit material and color (`480×400`) | Portrait mode (`480×800`) |
 |---|---|
 | ![Edit lane 480x400](docs/screenshots/edit-480x400.png) | <img src="docs/screenshots/overview-480x800-portrait.png" alt="Portrait mode 480x800" width="260" /> |
 
@@ -57,6 +65,7 @@ Built for **small touchscreens** (4.3"–5" and up, landscape or portrait) with 
 - **Responsive from tiny to HD**: Adapts cleanly from `320×240`, `480×272`, `480×400`, bar (`800×320`), square (`480×480`, `720×720`), standard (`800×480`, `1024×600`), and portrait (`480×800`) up to `1920×1080`. Hides the page switcher when you have 4 or fewer lanes.
 
 **Spools & Filament**
+- **[Virtual bypass](#manual-feed-with-virtual-bypass)** lets you feed filament directly to the hotend. You can still edit spools while the lane controls are locked.
 - **AMS-style spool graphics**: 3D-shaded standing spools with PTFE feed collar/LED dot, fill height matching remaining weight, dashed empty bays, and optional feed animations (**Slide Animations**: `Off` / `Auto` / `On`).
 - **One-tap Spoolman picker**: Filter by material (`All`, `Recent`, `PLA`, `PETG`, `ABS`, `ASA`, `TPU`, …) with matching spools sorted first.
 - **New Spool creator & auto-prompt**: Inserting filament into an empty lane opens the picker automatically so you can assign a Spoolman spool or create a new one (Brand, Material including filled/engineering options, Color, Weight, and editable default Extruder/Bed temps) and optionally sync it to Spoolman.
@@ -122,9 +131,20 @@ To automatically back up and remove the official ArmoredTurtle add-on without pr
 | Screen | What you can do |
 |---|---|
 | **Main Menu** | Tap **AFC** (available both when idle and while printing). |
-| **Overview** | Check active lane, material, **→ UP NEXT** lane, and remaining weight. Use the header button (**Unload** / **Prep** / **Reset**), **↻ Refresh** to re-sync spools/Moonraker, **⚙ Settings** for font/layout/contrast/animations, or `◀ 1/2 ▶` if you have >4 lanes. |
+| **Overview** | Check the active lane, material, **→ UP NEXT** lane and remaining weight. The header has **Bypass** when supported, **Unload** / **Prep** / **Reset**, **↻ Refresh** and **⚙ Settings**. Use `◀ 1/2 ▶` to change pages. On compact screens, tap **1/2 ▶** to advance and **2/2 ▶** to wrap back to the first page. |
 | **Lane Screen** | Tap any lane for **Load to Toolhead** (`CHANGE_TOOL`), **Unload Toolhead** (`TOOL_UNLOAD`), **Eject Spool** (`LANE_UNLOAD`, two-tap), **Edit Color / Material**, or **Change / Assign Spool**. |
 | **Insert Auto-Prompt** | Inserting filament into an empty lane opens the Spoolman picker automatically *(toggleable in `⚙` Settings)*. Tap **+ New Spool** to create a spool and optionally sync it to Spoolman, or **Clear** to remove spool data. |
+
+### Manual feed with virtual bypass
+
+1. With the printer idle and the AFC path clear, tap the **branching arrow** next to **Prep**. If a lane is loaded, the arrow stays disabled next to **Unload**. Unloading is a separate action. In high contrast, disabled buttons have a dashed outline.
+2. Wait for **Bypass On** and the **BYPASS ACTIVE** banner before feeding filament by hand. The switch alone cannot tell whether you have inserted or removed filament.
+3. To edit inventory, tap **Edit spools** on the banner, then select a lane. On small screens, **Edit Details** opens the color and material editor. The banner stays hidden until you reopen the AFC panel or re-enable bypass. Spool edits remain available when idle. Lane motion and preheat stay locked.
+4. Remove the manual filament first. Tap the **branching arrow** again, then **Use AFC** within four seconds. Wait for **Prep** to return before using the lanes again.
+
+The button changes only the same virtual switch you see in Fluidd. It sends [`SET_FILAMENT_SENSOR SENSOR=virtual_bypass ENABLE=1` or `ENABLE=0`](https://www.klipper3d.org/G-Codes.html#filament_switch_sensor). It never moves filament, runs Prep, or heats the printer. A physical bypass sensor is read-only. The toggle is hidden when the printer has no virtual switch.
+
+While the arrow shows **…**, the panel checks that [Klipper’s switch status](https://www.klipper3d.org/Status_Reference.html#filament_switch_sensor) and [AFC’s bypass state](https://github.com/AFCProject/AFC-Klipper-Add-On/blob/main/extras/AFC.py) agree. If a change is unconfirmed or status is unavailable, check the filament path and tap **↻** to refresh before retrying. The panel never retries the switch command automatically.
 
 ### Lane controls and inventory
 
@@ -258,7 +278,7 @@ Uninstalling saves a backup under `~/printer_data/config/AFC_Touch_backup_<times
   sudo systemctl restart moonraker.service
   ```
 - **Font size button is disabled in `⚙` Settings:**
-  The UI shows `Font Size (Max Xpt for this display / layout)` and disables sizes that would clip the bottom of the screen. Switch to **Lanes** (1 row) for larger text on `800×480` screens.
+  The UI shows the largest size that fits, such as `Font Size (Max 16pt)`, and disables larger sizes. Try **Lanes** for more vertical space per card.
 - **No `→ UP NEXT` highlight shown:**
   AFC Touch displays `→ UP NEXT` whenever AFC reports `next_lane` for a ready, non-active lane (e.g., during multi-color prints/toolchanges).
 
@@ -267,6 +287,8 @@ Uninstalling saves a backup under `~/printer_data/config/AFC_Touch_backup_<times
 ## Live Preview & Development
 
 Open the **[live preview](https://mysteriousrsa.github.io/KlipperScreen-AFC-Touch/)** or [`preview/index.html`](preview/index.html) locally in any browser to test screen sizes, themes, 4/8 lanes, error states, **+ Insert Spool / − Remove Spool**, and Spoolman workflows.
+
+Choose **Unloaded** to try both directions of the switch, **Bypass** to start with the banner, or **Physical bypass** to try the read-only sensor. Commands appear only in the simulator log.
 
 [GitHub Actions](.github/workflows/tests.yml) runs the Python suite on Linux with Python 3.8, 3.12 and 3.13, checks both shell scripts, audits contrast and tests the browser simulator with Node.js 22. It runs on pushes, pull requests and manual dispatch.
 

@@ -10,6 +10,8 @@ const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 function preview(search) {
   const nodes = new Map();
   const commands = [];
+  const timers = new Map();
+  let timerId = 0;
   const element = id => {
     if (!nodes.has(id)) nodes.set(id, {
       style: {}, classList: {toggle() {}}, querySelectorAll: () => [],
@@ -20,12 +22,173 @@ function preview(search) {
   const document = {
     getElementById: element, querySelectorAll: () => [], createElement: () => ({}),
   };
-  const {sim, render} = vm.runInNewContext(script + "\n;({sim, render})", {
-    document, location: {search}, URLSearchParams, setTimeout: () => 1, clearTimeout() {},
+  const {sim, render, applyScenario} = vm.runInNewContext(script + "\n;({sim, render, applyScenario})", {
+    document, location: {search}, URLSearchParams,
+    setTimeout(fn) { timers.set(++timerId, fn); return timerId; },
+    clearTimeout(id) { timers.delete(id); },
   });
   commands.length = 0;
-  return {sim, render, commands, click: id => element(id).onclick(), root: element("afcRoot")};
+  function fire(id) {
+    const cb = timers.get(id);
+    timers.delete(id);
+    if (cb) cb();
+  }
+  return {sim, render, applyScenario, fire, commands, click: id => element(id).onclick(), root: element("afcRoot")};
 }
+
+test("bypass waits for status, dims lanes and requires confirmation to return", () => {
+  const {sim, render, fire, commands, click, root} = preview("?scenario=unloaded&lanes=8");
+  const before = JSON.stringify(sim.lanes);
+  click("bypassBtn");
+  click("bypassBtn");
+  click("quickActionBtn");
+  assert.equal(sim.bypassActive, false);
+  assert.match(root.innerHTML, /Waiting…/);
+  fire(sim.bypassPending);
+  assert.equal(sim.scenario, "bypass");
+  assert.match(root.innerHTML, /dimmed/);
+  assert.match(root.innerHTML, /BYPASS ACTIVE/);
+  click("dismissBypassBtn");
+  render();
+  assert.doesNotMatch(root.innerHTML, /BYPASS ACTIVE/);
+  assert.match(root.innerHTML, /Bypass On/);
+  click("bypassBtn");
+  assert.match(root.innerHTML, /Remove filament first/);
+  fire(sim.confirmTimer);
+  assert.match(root.innerHTML, /Bypass On/);
+  click("bypassBtn");
+  assert.match(root.innerHTML, /Use AFC/);
+  assert.deepEqual(commands, ["SET_FILAMENT_SENSOR SENSOR=virtual_bypass ENABLE=1"]);
+  click("bypassBtn");
+  assert.equal(sim.bypassActive, true);
+  fire(sim.bypassPending);
+  assert.equal(sim.scenario, "unloaded");
+  assert.match(root.innerHTML, /Bypass Off/);
+  assert.equal(JSON.stringify(sim.lanes), before);
+  assert.deepEqual(commands, [1, 0].map(n => `SET_FILAMENT_SENSOR SENSOR=virtual_bypass ENABLE=${n}`));
+});
+
+test("the bypass banner is one dismissible control for both types of bypass", () => {
+  for (const scenario of ["bypass", "physical"]) {
+    const {sim, click, commands, root} = preview(`?scenario=${scenario}&lanes=8&w=320&h=480&pt=16`);
+    assert.match(root.innerHTML, /id="dismissBypassBtn" aria-label="BYPASS ACTIVE Edit spools"/);
+    assert.match(root.innerHTML, /class="afc-bypass-caption">Manual feed/);
+    assert.match(root.innerHTML, /class="afc-bypass-edit">[\s\S]*?Edit spools/);
+    click("dismissBypassBtn");
+    assert.doesNotMatch(root.innerHTML, /id="dismissBypassBtn"/);
+    assert.equal(sim.bypassActive, true);
+    assert.deepEqual(commands, []);
+  }
+});
+
+test("bypass keeps spool editing available without lane motion or heat", () => {
+  const {sim, render, commands, click, root} = preview("?scenario=bypass&lane=lane1&lanes=8");
+  sim.nozzleCold = true;
+  render();
+  assert.match(root.innerHTML, /id="primaryBtn" disabled/);
+  assert.match(root.innerHTML, /id="secondaryBtn" disabled/);
+  assert.doesNotMatch(root.innerHTML, /id="preheat|id="openSpoolmanBtn" disabled/);
+  click("primaryBtn");
+  click("secondaryBtn");
+  click("secondaryBtn");
+  click("openEditBtn");
+  assert.equal(sim.subpage, "edit");
+  assert.deepEqual(commands, []);
+});
+
+test("loaded, busy, printing and physical configurations cannot toggle", () => {
+  const {sim, applyScenario, click, commands, root} = preview("");
+  for (const scenario of ["normal", "printing", "busy", "error"]) {
+    applyScenario(scenario);
+    assert.match(root.innerHTML, /id="bypassBtn"[^>]+disabled/);
+    click("bypassBtn");
+    sim.lanes.forEach(l => l.active = false);
+    if (scenario !== "normal") click("bypassBtn");
+  }
+  applyScenario("physical");
+  assert.doesNotMatch(root.innerHTML, /id="bypassBtn"/);
+  click("bypassBtn"); // A stale handler must also be harmless.
+  assert.deepEqual(commands, []);
+});
+
+test("changing scenario cancels pending switch updates", () => {
+  const {sim, applyScenario, click, fire} = preview("?scenario=unloaded");
+  click("bypassBtn");
+  const timer = sim.bypassPending;
+  applyScenario("normal");
+  fire(timer);
+  assert.equal(sim.bypassActive, false);
+  assert.equal(sim.lanes[1].active, true);
+});
+
+test("a previous unload cannot reset a newly selected Busy scenario", () => {
+  const {sim, applyScenario, click, fire, root} = preview("");
+  click("quickActionBtn");
+  click("quickActionBtn");
+  assert.match(sim.busyStage, /Unloading/);
+  const previous = sim.motionTimer;
+  assert.ok(previous);
+  applyScenario("busy");
+  fire(previous);
+  assert.match(sim.busyStage, /Loading Lane 3/);
+  assert.match(root.innerHTML, /id="quickActionBtn" disabled/);
+});
+
+test("compact headers identify the print or jam even on another lane page", () => {
+  for (const size of ["w=320&h=480", "w=480&h=272", "w=480&h=400"]) {
+    const {sim, applyScenario, click, root} = preview(`?${size}&pt=14&hc=1&lanes=8&scenario=printing`);
+    click("nextPageBtn");
+    assert.match(root.innerHTML, /afc-header-text"[^>]*>Print[^<]*L2</);
+    applyScenario("error");
+    assert.equal(sim.currentPage, 0);
+    click("nextPageBtn");
+    assert.match(root.innerHTML, /afc-header-text"[^>]*>[^<]*jam[^<]*L2</i);
+    assert.match(root.innerHTML, /check hub sensor/);
+  }
+});
+
+test("narrow lane cards reserve space for badges and multi-unit labels", () => {
+  const {root} = preview("?w=480&h=800&layout=vertical&pt=18&lanes=8&scenario=printing");
+  assert.match(root.innerHTML, /afc-tight-card/);
+  assert.match(root.innerHTML, /afc-stack-unit/);
+  assert.match(root.innerHTML, /afc-lane-unit">Turtle 1/);
+  const portrait = preview("?w=320&h=480&pt=16&lanes=8");
+  assert.match(portrait.root.innerHTML, /afc-lane-title">Lane 1<\/span>\s*<span class="afc-lane-unit">Turtle 1/);
+  portrait.click("openSettingsBtn");
+  assert.match(portrait.root.innerHTML, /afc-choice-current" data-set-scale="16"/);
+});
+
+test("compact headers use an accessible arrow and make room for confirmation", () => {
+  for (const size of ["w=320&h=240", "w=480&h=272"]) {
+    const {sim, click, fire, root} = preview(`?lanes=8&scenario=unloaded&pt=18&${size}`);
+    assert.match(root.innerHTML, /id="bypassBtn" aria-label="Bypass Off"[^>]*><svg/);
+    assert.match(root.innerHTML, /id="nextPageBtn"/);
+    click("bypassBtn");
+    assert.doesNotMatch(root.innerHTML, /id="nextPageBtn"/);
+    fire(sim.bypassPending);
+    assert.match(root.innerHTML, /id="bypassBtn" aria-label="Bypass On"[^>]*><svg/);
+    click("bypassBtn");
+    assert.match(root.innerHTML, />Use AFC<\/button>/);
+    assert.doesNotMatch(root.innerHTML, /id="nextPageBtn"/);
+    fire(sim.confirmTimer);
+    assert.match(root.innerHTML, /id="nextPageBtn"/);
+  }
+  const {root} = preview("?scenario=bypass&lane=lane2&lanes=8&w=480&h=272&pt=18");
+  assert.match(root.innerHTML, /afc-action-box short/);
+});
+
+test("compact eight-lane pager wraps, wide screens keep both arrows", () => {
+  const {sim, render, click, root} = preview("?lanes=8&w=480&h=272");
+  assert.match(root.innerHTML, /1\/2 ▶/);
+  assert.doesNotMatch(root.innerHTML, /id="prevPageBtn"/);
+  click("nextPageBtn");
+  assert.match(root.innerHTML, /Lane 5/);
+  click("nextPageBtn");
+  assert.equal(sim.currentPage, 0);
+  sim.width = 800;
+  render();
+  assert.match(root.innerHTML, /id="prevPageBtn"/);
+});
 
 test("loaded lane requires confirmation and cannot eject", () => {
   const {commands, click, root} = preview("?lane=lane2");

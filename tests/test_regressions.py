@@ -133,6 +133,286 @@ class TestGuards(PanelFixture):
             self.assertEqual(p._stack.get_visible_child_name(), "overview" if removed else "spoolman")
 
 
+class TestVirtualBypass(PanelFixture):
+    sensor = "filament_switch_sensor virtual_bypass"
+    physical = "filament_switch_sensor bypass"
+    enable = "SET_FILAMENT_SENSOR SENSOR=virtual_bypass ENABLE=1"
+    disable = "SET_FILAMENT_SENSOR SENSOR=virtual_bypass ENABLE=0"
+
+    def setUp(self):
+        super().setUp()
+        p = self.panel
+        p.deactivate()
+        p._printer.spoolman = False
+        p._printer.data["AFC"].update(current_load=None, bypass_state=False)
+        p._printer.data["AFC_stepper lane2"].update(tool_loaded=False, status="Ready")
+        self.queries = []
+        p._screen._ws = SimpleNamespace(connected=True, send_method=self.send)
+        p.activate()
+
+    def send(self, method, params, callback):
+        self.assertEqual(method, "printer.objects.query")
+        self.queries.append((params["objects"], callback))
+        return True
+
+    def report(self, active=False, **extra):
+        if not self.queries:
+            self.panel._poll_afc_status()
+        _, receive = self.queries.pop()
+        data = dict(self.panel._printer.data)
+        data["AFC"] = dict(data["AFC"], bypass_state=active)
+        data[self.sensor] = {"enabled": active}
+        data[self.physical] = {}
+        data.update(extra)
+        receive({"result": {"status": data}})
+
+    def test_round_trip_waits_for_new_poll_and_only_sends_switch(self):
+        p = self.panel
+        self.assertIn(self.sensor, self.queries[-1][0])
+        self.assertIn(self.physical, self.queries[-1][0])
+        self.report()
+        self.assertTrue(p._bypass_btn._sensitive)
+        self.assertEqual(p._bypass_btn.get_text(), "")
+        self.assertEqual(p._bypass_btn._image.kind, "bypass")
+        self.assertEqual(p._bypass_btn._accessible_name, "Bypass Off")
+        p._poll_afc_status()
+        _, old = self.queries.pop()
+        p._bypass_btn.click()
+        p._bypass_btn.click()
+        p._quick_action_btn.click()
+        old({"result": {"status": dict(p._printer.data, AFC={"bypass_state": True},
+                                      **{self.sensor: {"enabled": True}})}})
+        self.assertFalse(p._bypass_btn._sensitive)
+        self.report()
+        self.assertFalse(p._quick_action_btn._sensitive)
+        self.report(True, **{self.sensor: {"enabled": False}})
+        self.assertFalse(p._bypass_btn._sensitive)
+        self.report(True)
+        self.assertEqual(p._bypass_btn._accessible_name, "Bypass On")
+        self.assertEqual(p._bypass_btn._image.kind, "bypass")
+        self.assertEqual(p._header_label.get_text(), "Bypass On")
+        self.assertTrue(p._bypass_btn._sensitive)
+        p._quick_action_btn.click()
+        p._on_lane_selected("lane1")
+        self.assertEqual(p._stack.get_visible_child_name(), "overview")
+        self.assertTrue(p._bypass_banner._visible)
+        p._bypass_banner.click()
+        self.report(True)
+        self.assertFalse(p._bypass_banner._visible)
+        p._on_lane_selected("lane1")
+        self.assertEqual(p._stack.get_visible_child_name(), "detail")
+        self.assertTrue(p._edit_trigger_btn._sensitive)
+        p._preheat_btn.click()
+        p._preheat_bed_btn.click()
+        for btn in (p._primary_action_btn, p._secondary_action_btn):
+            self.assertFalse(btn._sensitive)
+            btn.click()
+            btn.click()
+        p.back()
+        p._bypass_btn.click()
+        self.assertIn("Remove", p._header_label.get_text())
+        self.assertIsNone(p._bypass_btn._image)
+        self.assertEqual(self.sent_gcodes, [self.enable])
+        p._bypass_btn.click()
+        self.report(True)
+        self.assertFalse(p._quick_action_btn._sensitive)
+        self.report()
+        self.assertTrue(p._quick_action_btn._sensitive)
+        self.assertEqual(self.sent_gcodes, [self.enable, self.disable])
+        self.report(True)
+        self.assertTrue(p._bypass_banner._visible)
+
+    def test_physical_missing_and_malformed_switch_are_read_only(self):
+        p = self.panel
+        for value in ({}, {"filament_detected": True}, {"enabled": "false"}):
+            self.report(**{self.sensor: value})
+            p._bypass_btn.click()
+        self.report(True, **{self.physical: {"enabled": True, "filament_detected": True}})
+        self.assertFalse(p._bypass_btn._visible)
+        self.assertIn("Bypass", p._header_label.get_text())
+        p._bypass_btn.click()
+        p._quick_action_btn.click()
+        self.assertEqual(self.sent_gcodes, [])
+
+    def test_spool_edits_and_external_switch_updates(self):
+        p = self.panel
+        self.report(True)
+        p._bypass_banner.click()
+        p._printer.spoolman = True
+        p._on_lane_selected("lane1")
+        self.assertTrue(p._spool_trigger_btn._sensitive)
+        p._edit_trigger_btn.click()
+        p._on_pick_material(p._edit_material_grid.get_children()[0], "ABS")
+        self.assertEqual(self.sent_gcodes, ["SET_MATERIAL LANE=lane1 MATERIAL=ABS"])
+        p.back()
+        p.back()
+        p._bypass_btn.click()
+        self.assertEqual(p._bypass_btn.get_text(), "Use AFC")
+        p.process_update("notify_status_update", {self.sensor: {"enabled": False}})
+        self.assertFalse(p._bypass_btn._sensitive)
+        p._quick_action_btn.click()
+        self.report()
+        self.assertEqual(p._bypass_btn._accessible_name, "Bypass Off")
+        self.assertTrue(p._quick_action_btn._sensitive)
+        self.report(True)
+        p._bypass_btn.click()
+        self.assertEqual(p._bypass_btn.get_text(), "Use AFC")
+        self.assertEqual(len(self.sent_gcodes), 1)
+
+    def test_missing_or_partial_status_never_reuses_cached_switch(self):
+        p = self.panel
+        self.report()
+        p._bypass_btn.click()
+        p.process_update("notify_status_update", {self.sensor: {"enabled": True}, "AFC": {"bypass_state": True}})
+        self.assertFalse(p._bypass_banner._visible)
+        self.assertFalse(p._bypass_btn._sensitive)
+        self.queries.clear()
+        self.report(True, **{self.sensor: {}})
+        self.assertFalse(p._bypass_banner._visible)
+        self.report(True, AFC={"bypass_state": True})
+        self.assertFalse(p._bypass_btn._sensitive)
+        self.report(True)
+        self.assertTrue(p._bypass_banner._visible)
+        self.report(False, **{self.sensor: {}})
+        p._bypass_btn.click()
+        p._quick_action_btn.click()
+        self.assertEqual(self.sent_gcodes, [self.enable])
+        self.report()
+        self.assertTrue(p._quick_action_btn._sensitive)
+
+    def test_bypass_banner_stacks_on_narrow_screens_and_only_dismisses(self):
+        p = self.panel
+        self.report(True)
+        banner = p._bypass_banner
+        self.assertTrue(banner._visible)
+        self.assertEqual(banner._accessible_name, "BYPASS ACTIVE Edit spools")
+        self.assertEqual(p._bypass_content.get_orientation(), 0)  # Horizontal
+        p._on_root_size_allocate(p._root, SimpleNamespace(width=320, height=395))
+        self.report(True)
+        self.assertEqual(p._bypass_content.get_orientation(), 1)  # Vertical
+        self.assertTrue(banner._visible)
+        banner.click()
+        self.assertFalse(banner._visible)
+        self.assertTrue(p._state.bypass_active)
+        self.assertEqual(self.sent_gcodes, [])
+
+    def test_narrow_bypass_header_stays_horizontal_and_restores_pager(self):
+        p = self.panel
+        for i in range(3, 9):
+            p._printer.data[f"AFC_stepper lane{i}"] = {"status": "Ready"}
+        p._on_root_size_allocate(p._root, SimpleNamespace(width=278, height=214))
+        self.report()
+        self.assertEqual(p._overview_header.get_orientation(), 0)  # Gtk.Orientation.HORIZONTAL
+        self.assertFalse(p._header_dot._visible)
+        self.assertTrue(p._pager_box._visible)
+        p._bypass_btn.click()
+        self.assertFalse(p._pager_box._visible)
+        self.report(True)
+        self.assertTrue(p._pager_box._visible)
+        p._bypass_btn.click()
+        self.assertEqual(p._header_label.get_text(), "Path clear?")
+        self.assertFalse(p._pager_box._visible)
+        p._bypass_btn.click()
+        self.report(False)
+        self.assertTrue(p._pager_box._visible)
+        self.assertEqual(p._bypass_btn._image.kind, "bypass")
+
+    def test_second_page_shows_print_and_fault_state_even_without_lane_two(self):
+        p = self.panel
+        for i in range(3, 9):
+            p._printer.data[f"AFC_stepper lane{i}"] = {"status": "Ready"}
+        p._on_root_size_allocate(p._root, SimpleNamespace(width=320, height=395))
+        self.report(AFC={"current_load": "lane2", "bypass_state": False},
+                    print_stats={"state": "printing"})
+        p._next_btn.click()
+        self.assertIn("lane5", p._cards)
+        self.assertEqual(p._header_label.get_text().split(), ["Print", "L2"])
+        self.assertFalse(p._quick_action_btn._sensitive)
+        self.assertFalse(p._bypass_btn._sensitive)
+        self.report(AFC={"current_load": "lane2", "bypass_state": False, "error_state": True,
+                         "message": "Lane 2 jam — check hub sensor"})
+        self.assertEqual(p._header_label.get_text().split(), ["Jam", "L2"])
+        self.assertIn("hub sensor", p._header_label._tooltip)
+        self.report(AFC={"current_load": None, "bypass_state": False,
+                         "current_state": "Loading Lane 3 to toolhead"})
+        self.assertEqual(p._header_label.get_text().split(), ["Load", "L3"])
+        self.assertEqual(self.sent_gcodes, [])
+
+    def test_narrow_spool_edit_labels_and_unit_names(self):
+        p = self.panel
+        for i in range(1, 9):
+            p._printer.data.setdefault(f"AFC_stepper lane{i}", {})["unit"] = f"Turtle_{1 if i <= 4 else 2}"
+        p._on_root_size_allocate(p._root, SimpleNamespace(width=320, height=395))
+        self.report(True)
+        self.assertEqual(p._layout.unit_position, "title")
+        self.assertEqual(p._cards["lane1"].unit_label.get_text(), "Turtle 1")
+        p._bypass_banner.click()
+        p._next_btn.click()
+        self.assertEqual(p._cards["lane5"].unit_label.get_text(), "Turtle 2")
+        p._on_lane_selected("lane5")
+        self.assertEqual(p._edit_trigger_btn.get_text(), "Edit Details")
+        self.assertTrue(p._edit_trigger_btn._sensitive)
+        self.assertFalse(p._primary_action_btn._sensitive)
+
+    def test_compact_pager_and_cooldown(self):
+        p = self.panel
+        data = p._printer.data
+        for i in range(3, 9):
+            data[f"AFC_stepper lane{i}"] = {"status": "Ready"}
+        self.report()
+        self.assertEqual(p._next_btn.get_text(), "1/2 ▶")
+        self.assertFalse(p._prev_btn._visible)
+        p._next_btn.click()
+        self.assertIn("lane5", p._cards)
+        p._next_btn.click()
+        self.assertIn("lane1", p._cards)
+        now = p._last_poll + 1
+        with patch("panels.afc_lite.time.monotonic", return_value=now):
+            p._quick_action_btn.click()
+            self.report()
+            p._bypass_btn.click()
+            self.assertFalse(p._bypass_btn._sensitive)
+        with patch("panels.afc_lite.time.monotonic", return_value=now + 2):
+            self.report()
+            self.assertTrue(p._bypass_btn._sensitive)
+        self.assertEqual(self.sent_gcodes, ["PREP"])
+
+    def test_dispatch_rechecks_load_print_busy_and_status(self):
+        p = self.panel
+        self.report(AFC={"current_load": "unknown", "bypass_state": False})
+        self.assertFalse(p._bypass_btn._sensitive)
+        p._bypass_btn.click()
+        self.report(**{"AFC_stepper lane1": {"tool_loaded": True}})
+        p._bypass_btn.click()
+        self.report()
+        for key, change in (("print_stats", {"state": "printing"}), ("AFC", {"current_state": "Loading"}),
+                            ("AFC", {"current_load": "lane1"}), (self.physical, {"enabled": True})):
+            with patch.dict(p._printer.data, {key: change}):
+                p._bypass_btn.click()
+        with patch("panels.afc_lite.time.monotonic", return_value=10**12):
+            p._bypass_btn.click()
+        p._screen._ws.connected = False
+        p._bypass_btn.click()
+        self.assertEqual(self.sent_gcodes, [])
+
+    def test_failed_dispatch_and_rejection_recover_without_replaying(self):
+        p = self.panel
+        self.report()
+        with patch.object(p._screen, "_send_action", return_value=False):
+            p._bypass_btn.click()
+        self.assertIn("failed", p._header_label.get_text())
+        p._bypass_btn.click()
+        self.queries.pop()[1]({"error": {"message": "offline"}})
+        self.assertFalse(p._bypass_btn._sensitive)
+        with patch("panels.afc_lite.time.monotonic", return_value=10**12):
+            self.report()
+            self.assertIn("unconfirmed", p._header_label.get_text())
+            self.assertTrue(p._bypass_btn._sensitive)
+        self.report(True)
+        self.assertEqual(p._bypass_btn._accessible_name, "Bypass On")
+        self.assertEqual(self.sent_gcodes, [self.enable])
+
+
 class TestSpoolData(PanelFixture):
     def test_zero_is_not_missing_and_fallback_skips_unknown_weight(self):
         from ks_includes.afc_lite.spoolman_data import parse_spoolman_spools

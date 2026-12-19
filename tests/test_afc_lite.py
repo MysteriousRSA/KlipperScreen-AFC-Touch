@@ -34,6 +34,27 @@ from ks_includes.afc_lite.spoolman_data import (
 
 
 class TestAfcData(unittest.TestCase):
+    def test_virtual_bypass_needs_matching_switch_and_afc_status(self):
+        sensor = "filament_switch_sensor virtual_bypass"
+        data = {"AFC": {"bypass_state": False}}
+        self.assertIsNone(parse_afc_state(data).virtual_bypass)
+        for value in ({}, {"filament_detected": True}, {"enabled": None}, {"enabled": "false"}):
+            data[sensor] = value
+            self.assertIsNone(parse_afc_state(data).virtual_bypass)
+        data[sensor] = {"enabled": False, "filament_detected": True}
+        self.assertIs(parse_afc_state(data).virtual_bypass, False)
+        data[sensor] = {"enabled": True, "filament_detected": False}
+        self.assertIsNone(parse_afc_state(data).virtual_bypass)
+        data["AFC"]["bypass_state"] = True
+        self.assertIs(parse_afc_state(data).virtual_bypass, True)
+        data["filament_switch_sensor bypass"] = {"enabled": True, "filament_detected": True}
+        self.assertIsNone(parse_afc_state(data).virtual_bypass)
+        self.assertTrue(parse_afc_state(data).bypass_active)
+        del data[sensor]
+        data["AFC"]["bypass_state"] = False
+        data["filament_switch_sensor bypass"]["filament_detected"] = False
+        self.assertFalse(parse_afc_state(data).bypass_active)
+
     def test_hex_color_normalization(self) -> None:
         self.assertEqual(normalize_hex_color("ff5500"), ("#FF5500", True))
         self.assertEqual(normalize_hex_color("#00aaff"), ("#00AAFF", True))
@@ -164,6 +185,19 @@ class TestAfcData(unittest.TestCase):
 
 
 class TestLayoutMath(unittest.TestCase):
+    def test_unit_and_badge_space_tracks_card_width(self):
+        for pt in (12, 14, 16, 18):
+            narrow = compute_layout(480, 800, 8, pt, "vertical")
+            self.assertTrue(narrow.tight_card)
+            self.assertEqual(narrow.unit_position, "stacked")
+            portrait = compute_layout(320, 480, 8, pt)
+            self.assertEqual(portrait.unit_position, "title")
+            self.assertEqual(portrait.font_size, compute_layout(320, 480, 4, pt).font_size)
+            self.assertEqual(compute_layout(800, 480, 8, pt).unit_position, "stacked")
+            self.assertEqual(compute_layout(480, 800, 8, pt, "grid").unit_position, "badge")
+            self.assertEqual(compute_layout(1280, 800, 8, pt).unit_position, "badge")
+            self.assertTrue(compute_layout(428, 368, 8, pt, "vertical", is_allocated=True).tight_card)
+
     def test_ultra_compact_480x272(self) -> None:
         spec4 = compute_layout(480, 272, 4)
         self.assertEqual(spec4.tier, "ultra_compact")

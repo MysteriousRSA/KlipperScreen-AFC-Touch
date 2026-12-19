@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import math
 import os
+import re
 import threading
 import time
 from dataclasses import dataclass, replace
@@ -31,6 +32,8 @@ from ks_includes.afc_lite import afc_data  # noqa: E402
 from ks_includes.afc_lite.afc_data import (  # noqa: E402
     AFCState,
     LaneInfo,
+    PHYSICAL_BYPASS,
+    VIRTUAL_BYPASS,
     STATUS_BUSY,
     STATUS_EMPTY,
     STATUS_ERROR,
@@ -46,6 +49,7 @@ from ks_includes.afc_lite.afc_data import (  # noqa: E402
     gcode_set_spool_temp,
     gcode_set_weight,
     gcode_unload_tool,
+    gcode_virtual_bypass,
     hex_to_rgb_float,
     is_dark_color,
     is_very_light_color,
@@ -557,9 +561,10 @@ class _StatusDot(Gtk.DrawingArea):
 
 
 class _ActionIcon(Gtk.DrawingArea):
-    """Crisp vector icon for Load/Unload/Eject/Reset/Prep touch action tiles."""
+    """Vector icons for the overview and touch action tiles."""
 
     _DEFAULT_HEX = {
+        "edit": "#181818",
         "load": "#4CAF50",
         "unload": "#FB8C00",
         "eject": "#2196F3",
@@ -607,7 +612,36 @@ class _ActionIcon(Gtk.DrawingArea):
         # Subtle muted nozzle/slate accent reads well on both light & dark button themes.
         nr, ng, nb = 0.58, 0.64, 0.72
 
-        if self.kind in ("load", "unload"):
+        if self.kind == "bypass":
+            # The straight path recedes behind the diverging arrow.
+            fg = widget.get_style_context().get_color(Gtk.StateFlags.NORMAL)
+            cr.set_line_width(2.3)
+            cr.set_source_rgba(fg.red, fg.green, fg.blue, 0.55)
+            cr.move_to(7, 3)
+            cr.line_to(7, 15)
+            cr.stroke()
+            cr.set_source_rgba(fg.red, fg.green, fg.blue, 1.0)
+            cr.move_to(7, 21)
+            cr.line_to(7, 17)
+            cr.curve_to(7, 15, 8, 13, 10, 11)
+            cr.line_to(19, 3)
+            cr.move_to(12, 3)
+            cr.line_to(19, 3)
+            cr.line_to(19, 10)
+            cr.stroke()
+        elif self.kind == "edit":
+            cr.set_source_rgba(r, g, b, 1.0)
+            cr.set_line_width(2)
+            cr.move_to(3, 21)
+            cr.line_to(4, 16)
+            cr.line_to(17, 3)
+            cr.line_to(21, 7)
+            cr.line_to(8, 20)
+            cr.close_path()
+            cr.move_to(14, 6)
+            cr.line_to(18, 10)
+            cr.stroke()
+        elif self.kind in ("load", "unload"):
             # Generic 3D printer toolhead block + fan grille + brass/steel nozzle below
             # Carriage body (x=5.5..18.5, y=10.5..17.5)
             cr.new_sub_path()
@@ -763,6 +797,8 @@ class _LaneCard(Gtk.Button):
             self.get_style_context().add_class("afc-card-vertical")
         if self._stack_meta:
             self.get_style_context().add_class("afc-card-lanes")
+        if layout.tight_card:
+            self.get_style_context().add_class("afc-tight-card")
         self.connect("clicked", self._handle_click)
 
         narrow_card = layout.tier in ("ultra_compact", "compact", "portrait")
@@ -816,7 +852,11 @@ class _LaneCard(Gtk.Button):
         self.weight_label.get_style_context().add_class("afc-lane-weight")
         meta_line.pack_start(self.weight_label, False, False, 0)
 
-        bottom_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        stack_unit = layout.unit_position == "stacked"
+        bottom_row = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL if stack_unit else Gtk.Orientation.HORIZONTAL,
+            spacing=2 if stack_unit else 6,
+        )
         self.status_badge = Gtk.Label()
         self.status_badge.set_xalign(0.5)
         self.status_badge.set_ellipsize(Pango.EllipsizeMode.END)
@@ -825,7 +865,7 @@ class _LaneCard(Gtk.Button):
         self.status_badge.get_style_context().add_class("afc-status-badge")
 
         self.unit_label = Gtk.Label()
-        self.unit_label.set_xalign(1.0)
+        self.unit_label.set_xalign(0.5 if stack_unit else 1.0)
         self.unit_label.set_ellipsize(Pango.EllipsizeMode.END)
         self.unit_label.get_style_context().add_class("afc-lane-unit")
 
@@ -840,8 +880,13 @@ class _LaneCard(Gtk.Button):
             body.pack_start(title_line, False, False, 0)
             body.pack_start(meta_line, False, False, 0)
             self.status_badge.set_hexpand(True)
+            if layout.unit_position == "title":
+                title_line.pack_end(self.unit_label, False, False, 0)
+            elif stack_unit:
+                bottom_row.pack_start(self.unit_label, False, False, 0)
             bottom_row.pack_start(self.status_badge, True, True, 0)
-            bottom_row.pack_end(self.unit_label, False, False, 0)
+            if layout.unit_position == "badge":
+                bottom_row.pack_end(self.unit_label, False, False, 0)
             body.pack_start(bottom_row, False, False, 0)
         else:
             top_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
@@ -990,6 +1035,11 @@ class Panel(ScreenPanel):
         self._poll_serial = 0
         self._accepted_serial = 0
         self._last_poll: Optional[float] = None
+        self._bypass_target: Optional[bool] = None
+        self._bypass_deadline = 0.0
+        self._bypass_dismissed = False
+        self._bypass_seen = False
+        self._bypass_ws = None
         self._notified_printing = False
         self._feedback_timer_id: Optional[int] = None
         self._refresh_timer_id: Optional[int] = None
@@ -1160,8 +1210,11 @@ class Panel(ScreenPanel):
         page.set_vexpand(True)
         page.get_style_context().add_class("afc-page")
 
-        header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        header = self._overview_header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
         header.get_style_context().add_class("afc-header-bar")
+        header.get_style_context().add_class("afc-overview-header")
+        info = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
+        header.pack_start(info, True, True, 0)
 
         status_group = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         status_group.set_hexpand(True)
@@ -1176,7 +1229,7 @@ class Panel(ScreenPanel):
         self._header_label.get_style_context().add_class("afc-header-text")
         status_group.pack_start(self._header_label, True, True, 0)
 
-        header.pack_start(status_group, True, True, 0)
+        info.pack_start(status_group, True, True, 0)
 
         self._pager_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
         self._pager_box.set_valign(Gtk.Align.CENTER)
@@ -1197,28 +1250,40 @@ class Panel(ScreenPanel):
         self._next_btn.connect("clicked", self._on_next_page)
         self._pager_box.pack_start(self._next_btn, False, False, 0)
 
-        header.pack_start(self._pager_box, False, False, 0)
+        info.pack_start(self._pager_box, False, False, 0)
+
+        actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
+        header.pack_end(actions, False, False, 0)
+        self._bypass_btn = Gtk.Button()
+        self._bypass_icon = _ActionIcon("bypass", size=26)
+        self._bypass_btn.set_always_show_image(True)
+        self._bypass_btn.set_can_focus(False)
+        self._bypass_btn.set_valign(Gtk.Align.CENTER)
+        self._bypass_btn.get_style_context().add_class("afc-quick-btn")
+        self._bypass_btn.get_style_context().add_class("afc-bypass-switch")
+        self._bypass_btn.connect("clicked", self._on_bypass_clicked)
+        actions.pack_start(self._bypass_btn, False, False, 0)
 
         self._settings_btn = Gtk.Button(label="⚙")
         self._settings_btn.set_can_focus(False)
         self._settings_btn.set_valign(Gtk.Align.CENTER)
         self._settings_btn.get_style_context().add_class("afc-pager-btn")
         self._settings_btn.connect("clicked", self._on_open_settings)
-        header.pack_end(self._settings_btn, False, False, 0)
+        actions.pack_end(self._settings_btn, False, False, 0)
 
         self._refresh_btn = Gtk.Button(label="↻")
         self._refresh_btn.set_can_focus(False)
         self._refresh_btn.set_valign(Gtk.Align.CENTER)
         self._refresh_btn.get_style_context().add_class("afc-pager-btn")
         self._refresh_btn.connect("clicked", self._on_refresh_all)
-        header.pack_end(self._refresh_btn, False, False, 0)
+        actions.pack_end(self._refresh_btn, False, False, 0)
 
         self._quick_action_btn = Gtk.Button(label="Unload")
         self._quick_action_btn.set_can_focus(False)
         self._quick_action_btn.set_valign(Gtk.Align.CENTER)
         self._quick_action_btn.get_style_context().add_class("afc-quick-btn")
         self._quick_action_btn.connect("clicked", self._on_quick_action)
-        header.pack_end(self._quick_action_btn, False, False, 0)
+        actions.pack_end(self._quick_action_btn, True, True, 0)
 
         page.pack_start(header, False, False, 0)
 
@@ -1236,9 +1301,50 @@ class Panel(ScreenPanel):
         self._grid.set_hexpand(True)
         self._grid.set_vexpand(True)
         self._grid_scroll.add(self._grid)
-        page.pack_start(self._grid_scroll, True, True, 0)
+        overlay = Gtk.Overlay()
+        overlay.add(self._grid_scroll)
+        self._bypass_banner = self._build_bypass_banner()
+        overlay.add_overlay(self._bypass_banner)
+        page.pack_start(overlay, True, True, 0)
 
         return page
+
+    def _build_bypass_banner(self) -> Gtk.Button:
+        # One touch target, including the status text and the Edit spools area.
+        banner = Gtk.Button()
+        banner.set_halign(Gtk.Align.CENTER)
+        banner.set_valign(Gtk.Align.CENTER)
+        banner.get_style_context().add_class("afc-bypass-banner")
+        banner.get_accessible().set_name("BYPASS ACTIVE Edit spools")
+        banner.connect("clicked", self._on_dismiss_bypass)
+        self._bypass_content = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=16)
+        banner.add(self._bypass_content)
+
+        status = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        status.set_halign(Gtk.Align.CENTER)
+        status.set_valign(Gtk.Align.CENTER)
+        arrow = _ActionIcon("bypass", size=32)
+        arrow.get_style_context().add_class("afc-bypass-arrow")
+        status.pack_start(arrow, False, False, 0)
+        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        for caption, style in (("BYPASS ACTIVE", "afc-bypass-title"), ("Manual feed", "afc-bypass-caption")):
+            label = Gtk.Label(label=caption)
+            label.set_xalign(0)
+            label.get_style_context().add_class(style)
+            text.pack_start(label, False, False, 0)
+        status.pack_start(text, False, False, 0)
+        self._bypass_content.pack_start(status, False, False, 0)
+
+        edit = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        edit.set_valign(Gtk.Align.CENTER)
+        edit.get_style_context().add_class("afc-bypass-edit")
+        action = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        action.set_halign(Gtk.Align.CENTER)
+        action.pack_start(_ActionIcon("edit", size=18), False, False, 0)
+        action.pack_start(Gtk.Label(label="Edit spools"), False, False, 0)
+        edit.pack_start(action, True, True, 0)
+        self._bypass_content.pack_start(edit, False, False, 0)
+        return banner
 
     def _build_detail_page(self) -> Gtk.Box:
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -1268,7 +1374,7 @@ class Panel(ScreenPanel):
 
         self._detail_subtitle = Gtk.Label(label="PLA")
         self._detail_subtitle.set_xalign(0.0)
-        self._detail_subtitle.set_ellipsize(Pango.EllipsizeMode.END)
+        self._detail_subtitle.set_line_wrap(True)
         self._detail_subtitle.get_style_context().add_class("afc-detail-subtitle")
         id_text.pack_start(self._detail_subtitle, False, False, 0)
 
@@ -1362,6 +1468,7 @@ class Panel(ScreenPanel):
         self._detail_footer.set_hexpand(True)
 
         self._edit_trigger_btn = Gtk.Button(label="Edit Color / Material")
+        self._edit_trigger_btn.set_tooltip_text("Edit Color / Material")
         self._edit_trigger_btn.set_can_focus(False)
         self._edit_trigger_btn.get_style_context().add_class("afc-edit-btn")
         self._edit_trigger_btn.get_style_context().add_class("color1")
@@ -1810,7 +1917,7 @@ class Panel(ScreenPanel):
 
         hc_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         hc_row.set_homogeneous(True)
-        self._hc_off_btn = self._make_choice_button("Standard Theme")
+        self._hc_off_btn = self._make_choice_button("Standard")
         self._hc_off_btn.connect("clicked", lambda _w: self._on_set_high_contrast(False))
         hc_row.pack_start(self._hc_off_btn, True, True, 0)
 
@@ -1920,6 +2027,10 @@ class Panel(ScreenPanel):
         self._afc_live_data.clear()
         self._afc_objects = []
         self._last_poll = None
+        self._bypass_target = None
+        self._bypass_ws = None
+        self._bypass_dismissed = False
+        self._bypass_seen = False
         self._manual_refresh = False
         self._spools_loading = False
         self._notified_printing = False
@@ -1968,13 +2079,19 @@ class Panel(ScreenPanel):
         if isinstance(stats, dict) and "state" in stats:
             self._notified_printing = str(stats["state"]).lower() == "printing"
         for key, val in data.items():
-            if (key == "AFC" or key.startswith("AFC_")) and isinstance(val, dict):
+            if (key in ("AFC", VIRTUAL_BYPASS, PHYSICAL_BYPASS) or key.startswith("AFC_")) and isinstance(val, dict):
+                if key in (VIRTUAL_BYPASS, PHYSICAL_BYPASS) or (key == "AFC" and "bypass_state" in val):
+                    # A notification is a delta, never confirmation of both objects.
+                    if key == VIRTUAL_BYPASS and val:
+                        self._bypass_seen = True
+                    self._bypass_ws = None
+                    self._force_sync_once = True
                 if key in self._afc_live_data:
                     self._afc_live_data[key].update(val)
                 # An outstanding query predates this notification.
                 self._accepted_serial = self._poll_serial
         afc_or_print = any(
-            key in ("print_stats", "AFC") or key.startswith("AFC_")
+            key in ("print_stats", "AFC", VIRTUAL_BYPASS, PHYSICAL_BYPASS) or key.startswith("AFC_")
             for key in data.keys()
         )
         if not afc_or_print:
@@ -2056,7 +2173,26 @@ class Panel(ScreenPanel):
                 or self._state.is_printing or self._notified_printing or self._host_printing()
                 or bool(self._state.busy_stage)
                 or afc_data.is_busy((host.get("AFC") or {}).get("current_state"))
-                or any(lane.status == STATUS_BUSY for lane in self._state.lanes))
+                or any(lane.status == STATUS_BUSY for lane in self._state.lanes)
+                or self._bypass_target is not None
+                or (self._bypass_seen and not self._bypass_current()))
+
+    def _bypass_current(self) -> bool:
+        return (self._bypass_ws is not None and self._bypass_ws is getattr(self._screen, "_ws", None)
+                and self._state.virtual_bypass is not None)
+
+    def _can_toggle_bypass(self) -> bool:
+        if (not self._bypass_current() or self._actions_locked()
+                or self._manual_refresh or self._last_poll is None):
+            return False
+        host = getattr(self._printer, "data", None) or {}
+        if host.get(PHYSICAL_BYPASS) or PHYSICAL_BYPASS in self._afc_objects:
+            return False
+        if self._state.virtual_bypass:
+            return True
+        return (not self._state.error_state and not self._state.current_load
+                and not parse_afc_state(host).current_load
+                and (not self._last_motion_gcode_ts or self._last_poll - self._last_motion_gcode_ts >= 1.5))
 
     def _start_poll_timer(self) -> None:
         self._stop_poll_timer()
@@ -2071,7 +2207,9 @@ class Panel(ScreenPanel):
         if not self._panel_active:
             self._poll_timer_id = None
             return False
-        if not self._status_current():
+        if not self._status_current() or (
+            self._bypass_target is not None and time.monotonic() >= self._bypass_deadline
+        ):
             self._reset_confirmation()
             self._render()
         if self._afc_objects:
@@ -2109,6 +2247,8 @@ class Panel(ScreenPanel):
                 if isinstance(k, str) and (k == "AFC" or k.startswith("AFC_"))
             )
             if self._afc_objects:
+                if PHYSICAL_BYPASS in objs:
+                    self._afc_objects.append(PHYSICAL_BYPASS)
                 self._poll_afc_status()
 
     def _poll_afc_status(self) -> None:
@@ -2124,6 +2264,11 @@ class Panel(ScreenPanel):
             if not self._afc_objects:
                 return
         query_objs: Dict[str, Any] = {name: None for name in self._afc_objects}
+        query_objs["AFC"] = None
+        # These may be absent from KlipperScreen's subscription (including
+        # dynamically created switches). Klipper returns {} for absent objects.
+        query_objs[VIRTUAL_BYPASS] = None
+        query_objs[PHYSICAL_BYPASS] = None
         query_objs["print_stats"] = ["state"]
         query_objs["extruder"] = ["temperature", "target"]
         query_objs["heater_bed"] = ["temperature", "target"]
@@ -2163,9 +2308,29 @@ class Panel(ScreenPanel):
             self._render()
             return
         was_current = self._status_current()
+        cooling_down = (self._last_motion_gcode_ts and self._last_poll is not None
+                        and self._last_poll - self._last_motion_gcode_ts < 1.5)
         self._last_poll = time.monotonic() if started is None else started
-        changed = self._force_sync_once or not was_current
+        changed = self._force_sync_once or not was_current or cooling_down
         self._force_sync_once = False
+        # Replace optional objects on every snapshot, even when dropped. Never
+        # carry a cached switch into a fresh AFC poll.
+        if started is not None or "AFC" in status:
+            previous_ws = self._bypass_ws
+            status = dict(status)
+            for name in (VIRTUAL_BYPASS, PHYSICAL_BYPASS):
+                if not isinstance(status.get(name), dict):
+                    status[name] = {}
+            host = getattr(self._printer, "data", None) or {}
+            physical = (status[PHYSICAL_BYPASS] or host.get(PHYSICAL_BYPASS)
+                        or PHYSICAL_BYPASS in self._afc_objects)
+            self._bypass_seen = not physical and bool(self._bypass_seen or status[VIRTUAL_BYPASS])
+            afc = status.get("AFC") or {}
+            complete = (self._bypass_seen and status[VIRTUAL_BYPASS]
+                        and isinstance(afc, dict) and "bypass_state" in afc
+                        and ("current_load" in afc or "current_lane" in afc))
+            self._bypass_ws = getattr(self._screen, "_ws", None) if complete else None
+            changed = changed or previous_ws is not self._bypass_ws
         ext_payload = None
         bed_payload = None
         for key, val in status.items():
@@ -2186,6 +2351,10 @@ class Panel(ScreenPanel):
         if not changed and isinstance(bed_payload, dict):
             if self._bed_crossed_target_threshold(bed_payload):
                 changed = True
+        checking_bypass = self._bypass_target is not None
+        if checking_bypass and self._status_current():
+            self._check_bypass_change(parse_afc_state(status))
+            changed = True
         if changed:
             self._sync_from_printer()
         if self._created_id is not None:
@@ -2194,13 +2363,17 @@ class Panel(ScreenPanel):
         if self._manual_refresh:
             self._manual_refresh = False
             self._refresh_loaded_spools(self._refresh_btn)
-        elif not was_current and self._status_current():
+        elif not was_current and not checking_bypass and self._status_current():
             self._resync_incomplete_spool_lanes()
 
     def _sync_from_printer(self) -> None:
         previous = self._state
         was_printing = previous.is_printing
         self._state = parse_afc_state(self._merged_printer_data())
+        if previous.bypass_active != self._state.bypass_active:
+            self._bypass_dismissed = False
+            if self._refresh_banner in ("Bypass failed", "Bypass unconfirmed"):
+                self._refresh_banner = ""
         self._check_spool_changes()
         if self._submission and not self._can_assign_creation(self._submission):
             self._form_token = object()
@@ -2208,7 +2381,8 @@ class Panel(ScreenPanel):
                 or self._actions_locked()):
             self._reset_confirmation()
 
-        if (self._state.is_printing or not self._settings.auto_prompt_insert
+        if (self._state.is_printing or self._state.bypass_active or self._bypass_target is not None
+                or not self._settings.auto_prompt_insert
                 or self._stack.get_visible_child_name() not in ("overview", "detail")):
             self._pending_insert = None
         else:
@@ -2268,9 +2442,11 @@ class Panel(ScreenPanel):
             logging.error("Failed to apply dynamic AFC Lite CSS: %s", exc)
 
     def _apply_layout_metrics(self, layout: LayoutSpec) -> None:
-        _w, vh = self._effective_viewport_size()
-        compact_inline = layout.stack_detail_actions and layout.tier in ("ultra_compact", "compact") and vh < 420
-        icon_px = 26 if compact_inline else (
+        _, vh = self._effective_viewport_size()
+        short_detail = vh <= 340
+        compact_inline = (not short_detail and layout.stack_detail_actions
+                          and (layout.narrow_header or (layout.tier == "compact" and vh < 420)))
+        icon_px = 22 if short_detail else 26 if compact_inline else (
             36 if layout.tier in ("ultra_compact", "compact") else (52 if layout.tier in ("large", "xlarge") else 44)
         )
         metrics_key = (layout, self._settings.high_contrast, compact_inline, icon_px)
@@ -2296,6 +2472,23 @@ class Panel(ScreenPanel):
             root_ctx.remove_class("afc-hc")
 
         self._apply_dynamic_css(layout)
+        header_ctx = self._overview_header.get_style_context()
+        if layout.narrow_header:
+            header_ctx.add_class("afc-narrow")
+        else:
+            header_ctx.remove_class("afc-narrow")
+        self._set_visible(self._header_dot, not layout.narrow_header)
+        self._bypass_content.set_orientation(
+            Gtk.Orientation.VERTICAL if layout.narrow_header else Gtk.Orientation.HORIZONTAL
+        )
+        self._bypass_content.set_spacing(10 if layout.narrow_header else 16)
+        self._edit_trigger_btn.set_label("Edit Details" if layout.panel_width < 560 else "Edit Color / Material")
+        self._new_sync_spoolman_btn.set_label("Save & Sync" if layout.panel_width < 560 else "Save & Sync Spoolman")
+        for cls, enabled in (("afc-narrow", layout.narrow_header), ("afc-short-detail", short_detail)):
+            if enabled:
+                root_ctx.add_class(cls)
+            else:
+                root_ctx.remove_class(cls)
         logging.info(
             "AFC Touch layout: tier=%s alloc=%dx%d req=%dpt eff=%dpt max=%dpt grid=%dx%d sw=%d mode=%s",
             layout.tier,
@@ -2336,8 +2529,9 @@ class Panel(ScreenPanel):
             if layout.stack_detail_actions
             else Gtk.Orientation.HORIZONTAL
         )
-        if self._action_box.get_orientation() != target_orient:
-            self._action_box.set_orientation(target_orient)
+        action_orient = Gtk.Orientation.HORIZONTAL if short_detail else target_orient
+        if self._action_box.get_orientation() != action_orient:
+            self._action_box.set_orientation(action_orient)
         if self._new_spool_footer.get_orientation() != target_orient:
             self._new_spool_footer.set_orientation(target_orient)
 
@@ -2348,7 +2542,7 @@ class Panel(ScreenPanel):
         ):
             if box.get_orientation() != inner_orient:
                 box.set_orientation(inner_orient)
-            box.set_spacing(8 if compact_inline else 6)
+            box.set_spacing(3 if short_detail else 8 if compact_inline else 6)
             icon.set_icon_size(icon_px)
 
     def _effective_viewport_size(self) -> Tuple[int, int]:
@@ -2457,7 +2651,14 @@ class Panel(ScreenPanel):
 
     def _render_header(self) -> None:
         active = self._state.active_lane
-        armed = self._confirmation is not None and self._confirmation[0] == "overview"
+        returning = self._confirmation == ("overview", gcode_virtual_bypass(False), None)
+        armed = self._confirmation is not None and self._confirmation[0] == "overview" and not returning
+        compact = self._layout.compact_pager
+        narrow = self._layout.narrow_header
+        short_status = self._layout.panel_width < 560
+        limited = short_status or (self._layout.panel_width < 840 and self._layout.total_pages > 1)
+        separator = "\n" if narrow else " "
+        self._header_label.set_tooltip_text(None)
         btn_ctx = self._quick_action_btn.get_style_context()
         for cls in ("afc-quick-danger", "afc-quick-warn", "afc-armed", "color2", "color4"):
             btn_ctx.remove_class(cls)
@@ -2480,6 +2681,20 @@ class Panel(ScreenPanel):
                 if active is not None
                 else "AFC Error — Tap Reset"
             )
+            self._header_label.set_tooltip_text(msg)
+            if limited:
+                # Identify the reported fault even if its lane is on another page.
+                # Never infer a jam or its location from the currently loaded lane.
+                match = re.search(r"\blane[ _]*(\d+)\b", self._state.message, re.I)
+                failed = [lane for lane in self._state.lanes if lane.status == STATUS_ERROR]
+                lane_id = f"L{match[1]}" if match else ""
+                if not lane_id and len(failed) == 1:
+                    lane_id = failed[0].display_name.replace("Lane ", "L", 1)
+                fault = "Jam" if re.search(r"\bjam(?:med)?\b", self._state.message, re.I) else "Error"
+                if lane_id:
+                    msg = f"{fault}{separator}{lane_id}"
+                elif narrow:
+                    msg = fault
             self._header_label.set_text(msg)
             if active is not None:
                 self._quick_action_btn.set_label(
@@ -2495,22 +2710,39 @@ class Panel(ScreenPanel):
                 btn_ctx.add_class("color4")
             if armed:
                 btn_ctx.add_class("afc-armed")
-            self._quick_action_btn.set_sensitive(not self._actions_locked())
         elif self._state.busy_stage:
             self._header_dot.set_color("#29B6F6")
-            self._header_label.set_text(f"{self._state.busy_stage}{next_suffix}")
+            stage = self._state.busy_stage
+            self._header_label.set_tooltip_text(stage)
+            if limited:
+                match = re.match(r"(Loading|Unloading) lane[ _]*(\d+)", stage, re.I)
+                if match:
+                    verb = "Load" if match[1].lower() == "loading" else "Unload"
+                    stage = f"{verb}{separator}L{match[2]}"
+            self._header_label.set_text(stage if limited else f"{stage}{next_suffix}")
             self._quick_action_btn.set_label("Busy")
-            self._quick_action_btn.set_sensitive(False)
         elif self._state.bypass_active:
             self._header_dot.set_color("#FF9800")
-            self._header_label.set_text("Bypass Active")
-            self._quick_action_btn.set_label("Prep")
-            self._quick_action_btn.set_sensitive(not self._actions_locked())
+            self._header_label.set_text("Bypass On" if self._bypass_seen else "Bypass Active")
         elif active is not None:
             self._header_dot.set_color(active.color_hex)
             mat = f" · {active.material}" if active.material else ""
-            prefix = "Printing: " if self._state.is_printing else "Loaded: "
-            self._header_label.set_text(f"{prefix}{active.display_name}{mat}{next_suffix}")
+            prefix = "Printing" if self._state.is_printing else "Loaded"
+            lane_id = active.display_name.replace("Lane ", "L", 1)
+            full_status = f"{prefix}: {active.display_name}{mat}{next_suffix}"
+            self._header_label.set_tooltip_text(full_status)
+            if self._state.is_printing and limited:
+                label = "Print" if narrow or (compact and self._layout.font_size >= 16) else "Printing"
+                status = f"{label}{separator}{lane_id}"
+            elif narrow:
+                status = lane_id
+            elif (armed or compact) and self._layout.font_size >= 14:
+                status = active.display_name
+            elif compact or (short_status and self._layout.font_size >= 14):
+                status = f"{prefix}: {active.display_name}"
+            else:
+                status = full_status
+            self._header_label.set_text(status)
             self._quick_action_btn.set_label(
                 "Tap Again" if armed else "Unload"
             )
@@ -2518,26 +2750,88 @@ class Panel(ScreenPanel):
             btn_ctx.add_class("color2")
             if armed:
                 btn_ctx.add_class("afc-armed")
-            self._quick_action_btn.set_sensitive(not self._actions_locked())
         else:
             self._header_dot.set_color("#78909C")
-            self._header_label.set_text(f"No Filament Loaded{next_suffix}")
+            if self._state.is_printing:
+                self._header_label.set_text("Print" if narrow else "Printing")
+            else:
+                self._header_label.set_text("Idle" if narrow else "Unloaded" if short_status else f"No Filament Loaded{next_suffix}")
             self._quick_action_btn.set_label("Prep")
-            self._quick_action_btn.set_sensitive(not self._actions_locked())
 
-        if not self._status_current():
+        self._render_bypass_controls(returning, short_status)
+
+        hide_pager = compact and (returning or armed or self._bypass_target is not None)
+        self._set_visible(self._pager_box, self._layout.total_pages > 1 and not hide_pager)
+        if self._layout.total_pages > 1:
+            page = f"{self._current_page + 1}/{self._layout.total_pages}"
+            self._set_visible(self._prev_btn, not compact)
+            self._set_visible(self._page_label, not compact)
+            self._page_label.set_text(page)
+            self._next_btn.set_label(f"{page} ▶" if compact else "▶")
+            self._prev_btn.set_sensitive(self._current_page > 0)
+            self._next_btn.set_sensitive(compact or self._current_page < self._layout.total_pages - 1)
+
+    def _render_bypass_controls(self, returning: bool, short_status: bool) -> None:
+        narrow = self._layout.narrow_header
+        pending = self._bypass_target is not None
+        current = self._status_current()
+        uncertain = self._bypass_seen and not self._bypass_current()
+        self._set_visible(self._bypass_btn, self._bypass_seen or pending)
+        self._bypass_btn.set_sensitive(self._can_toggle_bypass())
+        ctx = self._bypass_btn.get_style_context()
+        ctx.remove_class("afc-bypass-on")
+        if pending or uncertain or not current:
+            name = "Waiting…" if pending else "Bypass unavailable"
+            caption = "…" if pending else "?"
+            hint = name
+        elif self._state.virtual_bypass:
+            ctx.add_class("afc-bypass-on")
+            name = "Use AFC" if returning else "Bypass On"
+            caption = "Use AFC" if returning else ""
+            hint = "Remove manual filament before returning to AFC"
+        else:
+            name, caption = "Bypass Off", ""
+            hint = "Unload the lane first" if self._state.current_load else "Enable manual feed"
+        self._bypass_btn.set_label(caption)
+        self._bypass_btn.set_image(None if caption else self._bypass_icon)
+        self._bypass_btn.get_accessible().set_name(name)
+        self._bypass_btn.set_tooltip_text(f"{name} — {hint}" if name != hint else name)
+        show_quick = not (self._state.bypass_active or pending or uncertain)
+        self._set_visible(self._quick_action_btn, show_quick)
+        self._quick_action_btn.set_sensitive(show_quick and not self._actions_locked())
+
+        banner = (current and self._state.bypass_active and not self._bypass_dismissed
+                  and self._bypass_target is not True and not uncertain)
+        self._set_visible(self._bypass_banner, banner)
+        self._grid_scroll.set_sensitive(not banner and not pending)
+        grid_ctx = self._grid_scroll.get_style_context()
+        if banner:
+            grid_ctx.add_class("afc-bypass-dim")
+        else:
+            grid_ctx.remove_class("afc-bypass-dim")
+
+        if pending and time.monotonic() >= self._bypass_deadline:
+            self._header_label.set_text("Bypass unconfirmed")
+        elif not current:
             self._header_label.set_text("Waiting for printer status...")
+        elif pending:
+            progress = "Enabling bypass…" if self._bypass_target else "Returning to AFC…"
+            self._header_label.set_text("Waiting…" if narrow else progress)
+        elif uncertain:
+            self._header_label.set_text("Check bypass status")
+        elif returning:
+            prompt = "Remove filament" if short_status and self._layout.font_size >= 16 else "Remove filament first"
+            self._header_label.set_text("Path clear?" if narrow else prompt)
         elif self._refresh_banner:
             self._header_label.set_text(self._refresh_banner)
 
-        if self._layout.total_pages > 1:
-            self._page_label.set_text(
-                f"{self._current_page + 1}/{self._layout.total_pages}"
-            )
-            self._prev_btn.set_sensitive(self._current_page > 0)
-            self._next_btn.set_sensitive(
-                self._current_page < self._layout.total_pages - 1
-            )
+    @staticmethod
+    def _set_visible(widget, visible: bool) -> None:
+        widget.set_no_show_all(not visible)
+        if visible:
+            widget.show()
+        else:
+            widget.hide()
 
     def _render_lane_grid(self) -> None:
         per_page = self._layout.lanes_per_page
@@ -2551,6 +2845,8 @@ class Panel(ScreenPanel):
             self._layout.tier,
             self._layout.font_size,
             self._layout.vertical_cards,
+            self._layout.tight_card,
+            self._layout.unit_position,
         )
 
         if signature != self._grid_signature:
@@ -2631,7 +2927,8 @@ class Panel(ScreenPanel):
             p_ctx.remove_class(cls)
             s_ctx.remove_class(cls)
 
-        locked = self._actions_locked()
+        edits_locked = self._actions_locked()
+        locked = edits_locked or self._state.bypass_active
         armed = self._confirmation[1] if self._confirmation and self._confirmation[2] == lane.name else ""
         eject_armed = armed.startswith("LANE_UNLOAD")
 
@@ -2736,11 +3033,11 @@ class Panel(ScreenPanel):
             s_ctx.add_class("color4" if eject_armed else "color1")
             self._secondary_action_btn.set_sensitive(not locked and lane.status != STATUS_BUSY)
 
-        self._edit_trigger_btn.set_sensitive(not locked)
+        self._edit_trigger_btn.set_sensitive(not edits_locked)
         self._spool_trigger_btn.set_label(
             "Change Spool" if lane.spool_id is not None else "Assign Spool"
         )
-        self._spool_trigger_btn.set_sensitive(not locked)
+        self._spool_trigger_btn.set_sensitive(not edits_locked)
 
         show_preheat = (
             not locked
@@ -2784,6 +3081,8 @@ class Panel(ScreenPanel):
                 self._set_notice("Waiting for printer status...", "warn")
             elif self._state.is_printing:
                 self._set_notice("Print in progress — manual filament actions locked", "warn")
+            elif self._state.bypass_active or self._bypass_target is not None:
+                self._set_notice("Bypass — lane motion locked", "warn")
             elif lane.status == STATUS_ERROR or self._state.error_state:
                 base_msg = self._state.message or "AFC fault detected. Clear jam and tap Reset."
                 sensor_line = lane.path_summary(self._state.toolhead_sensor)
@@ -2809,13 +3108,6 @@ class Panel(ScreenPanel):
                 self._set_notice("", None)
 
     def _apply_conditional_visibility(self) -> None:
-        if self._layout.total_pages <= 1:
-            self._pager_box.set_no_show_all(True)
-            self._pager_box.hide()
-        else:
-            self._pager_box.set_no_show_all(False)
-            self._pager_box.show_all()
-
         if not self._detail_notice.get_text():
             self._detail_notice.hide()
         else:
@@ -3029,20 +3321,61 @@ class Panel(ScreenPanel):
         logging.info("AFC Lite sending G-code: %s", script)
         try:
             if hasattr(self._screen, "_send_action"):
-                self._screen._send_action(
+                sent = self._screen._send_action(
                     widget,
                     "printer.gcode.script",
                     {"script": script},
                 )
             elif hasattr(self._screen, "_ws") and hasattr(self._screen._ws, "klippy"):
-                self._screen._ws.klippy.gcode_script(script)
+                sent = self._screen._ws.klippy.gcode_script(script)
             else:
                 logging.error("AFC Lite could not find KlipperScreen command dispatcher")
                 return False
-            return True
+            return sent is not False
         except Exception as exc:
             logging.error("AFC Lite failed to send G-code '%s': %s", script, exc)
             return False
+
+    def _on_dismiss_bypass(self, _widget: Gtk.Widget) -> None:
+        self._bypass_dismissed = True
+        self._reset_confirmation()
+        self._render_header()
+
+    def _bypass_feedback(self, message: str) -> None:
+        if self._refresh_timer_id is not None:
+            GLib.source_remove(self._refresh_timer_id)
+        self._refresh_banner = message
+        self._refresh_timer_id = GLib.timeout_add(4000, self._clear_refresh_banner)
+
+    def _on_bypass_clicked(self, _widget: Gtk.Widget) -> None:
+        if self._stack.get_visible_child_name() != "overview" or not self._can_toggle_bypass():
+            return
+        target = not self._state.virtual_bypass
+        script = gcode_virtual_bypass(target)
+        # Returning to AFC requires the user to clear the manual path first.
+        if not target and not self._confirmed("overview", script, None):
+            return
+        self._reset_confirmation()
+        # KlipperScreen's automatic busy callback can re-enable a button on
+        # command acknowledgement. Only the following object poll can do that.
+        if not self._send_gcode(None, script):
+            self._bypass_feedback("Bypass failed")
+            self._render_header()
+            return
+        self._accepted_serial = self._poll_serial
+        self._bypass_target = target
+        self._bypass_deadline = time.monotonic() + 6
+        self._refresh_banner = ""
+        self._render()
+        self._poll_afc_status()
+
+    def _check_bypass_change(self, reported: AFCState) -> None:
+        if (self._bypass_ws is not None and reported.virtual_bypass is self._bypass_target
+                and not (self._bypass_target and reported.current_load)):
+            self._bypass_target = None
+        elif time.monotonic() >= self._bypass_deadline:
+            self._bypass_target = None
+            self._bypass_feedback("Bypass unconfirmed")
 
     def _on_prev_page(self, _widget: Gtk.Widget) -> None:
         self._reset_confirmation()
@@ -3054,13 +3387,15 @@ class Panel(ScreenPanel):
 
     def _on_next_page(self, _widget: Gtk.Widget) -> None:
         self._reset_confirmation()
-        if self._current_page < self._layout.total_pages - 1:
-            self._current_page += 1
+        if self._layout.compact_pager or self._current_page < self._layout.total_pages - 1:
+            self._current_page = (self._current_page + 1) % self._layout.total_pages
             self._settings = replace(self._settings, last_page=self._current_page)
             save_settings(self._settings)
             self._render()
 
     def _on_lane_selected(self, lane_name: str) -> None:
+        if self._bypass_target is not None or (self._state.bypass_active and not self._bypass_dismissed):
+            return
         self._reset_confirmation()
         self._clear_feedback_timer()
         self._selected_lane = lane_name
@@ -3074,6 +3409,7 @@ class Panel(ScreenPanel):
         self._reset_confirmation()
         self._clear_feedback_timer()
         self._selected_lane = None
+        self._render_header()
         self._stack.set_visible_child_name("overview")
 
     def _on_subpage_back_to_detail(self, _widget: Gtk.Widget) -> None:
@@ -3104,18 +3440,24 @@ class Panel(ScreenPanel):
         self._render()
         return False
 
+    def _confirmed(self, page, script, lane_name, now=None) -> bool:
+        now = time.monotonic() if now is None else now
+        key = (page, script, lane_name)
+        if self._confirmation == key and now < self._confirm_until:
+            return True
+        self._reset_confirmation()
+        self._confirmation = key
+        self._confirm_until = now + 4
+        self._confirm_timer = GLib.timeout_add(4000, self._on_confirmation_timeout)
+        self._render()
+        return False
+
     def _run_motion(self, widget, script, lane=None, feedback="", confirm=False) -> None:
-        if self._actions_locked():
+        if self._actions_locked() or self._state.bypass_active:
             self._reset_confirmation()
             return
         now = time.monotonic()
-        key = (self._stack.get_visible_child_name(), script, lane and lane.name)
-        if confirm and (self._confirmation != key or now >= self._confirm_until):
-            self._reset_confirmation()
-            self._confirmation = key
-            self._confirm_until = now + 4
-            self._confirm_timer = GLib.timeout_add(4000, self._on_confirmation_timeout)
-            self._render()
+        if confirm and not self._confirmed(self._stack.get_visible_child_name(), script, lane and lane.name, now):
             return
         if self._last_motion_gcode_ts > 0 and now - self._last_motion_gcode_ts < 1.5:
             return
@@ -3128,7 +3470,7 @@ class Panel(ScreenPanel):
 
     def _on_quick_action(self, widget: Gtk.Widget) -> None:
         active = self._state.active_lane
-        if active and (not self._state.bypass_active or self._state.error_state):
+        if active:
             self._run_motion(widget, gcode_unload_tool(), active, confirm=True)
         elif self._state.error_state:
             self._run_motion(widget, gcode_reset(), confirm=True)
@@ -3440,7 +3782,7 @@ class Panel(ScreenPanel):
         )
 
     def _on_preheat_clicked(self, widget: Gtk.Widget) -> None:
-        if self._actions_locked() or self._selected_lane is None:
+        if self._actions_locked() or self._state.bypass_active or self._selected_lane is None:
             return
         lane = self._state.get_lane(self._selected_lane)
         if lane is None:
@@ -3450,7 +3792,7 @@ class Panel(ScreenPanel):
             self._show_temporary_feedback(f"Heating nozzle to {temp}°C...")
 
     def _on_preheat_bed_clicked(self, widget: Gtk.Widget) -> None:
-        if self._actions_locked() or self._selected_lane is None:
+        if self._actions_locked() or self._state.bypass_active or self._selected_lane is None:
             return
         lane = self._state.get_lane(self._selected_lane)
         if lane is None or lane.bed_temp is None or lane.bed_temp <= 0:
@@ -4216,6 +4558,9 @@ class Panel(ScreenPanel):
             self._fetch_spoolman_spools(force=True)
 
     def _update_picker_controls(self, lane: LaneInfo) -> None:
+        self._spool_picker_title.set_text(
+            lane.display_name if self._layout.narrow_header else f"Spools · {lane.display_name}"
+        )
         enabled = not self._actions_locked() and lane.name not in self._spool_changes
         linked = lane.spool_id is not None
         self._spool_clear_btn.set_sensitive(enabled and linked and not lane.remember_spool)
@@ -4338,7 +4683,6 @@ class Panel(ScreenPanel):
         return False
 
     def _render_spoolman_view(self, lane: LaneInfo) -> None:
-        self._spool_picker_title.set_text(f"Spools · {lane.display_name}")
         self._update_picker_controls(lane)
         self._spool_refresh_btn.set_sensitive(not self._spools_loading)
 
@@ -4447,7 +4791,10 @@ class Panel(ScreenPanel):
 
             name_lbl = Gtk.Label(label=spool.display_title)
             name_lbl.set_xalign(0.0)
-            name_lbl.set_ellipsize(Pango.EllipsizeMode.END)
+            if self._layout.narrow_header:
+                name_lbl.set_line_wrap(True)
+            else:
+                name_lbl.set_ellipsize(Pango.EllipsizeMode.END)
             name_lbl.get_style_context().add_class("afc-spool-name")
             text_col.pack_start(name_lbl, False, False, 0)
 

@@ -13,6 +13,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 
 DEFAULT_SPOOL_COLOR = "#64748B"
+VIRTUAL_BYPASS = "filament_switch_sensor virtual_bypass"
+PHYSICAL_BYPASS = "filament_switch_sensor bypass"
 
 STATUS_LOADED = "loaded"
 STATUS_READY = "ready"
@@ -246,6 +248,8 @@ class AFCState:
     bed_temp_c: Optional[float] = None
     bed_target_c: Optional[float] = None
     toolhead_sensor: Optional[bool] = None
+    # None means no unambiguous, matching virtual switch and AFC report.
+    virtual_bypass: Optional[bool] = None
 
     def needs_bed_heat(self, target_c: Optional[int]) -> bool:
         """True if lane defines a bed temp > 0 and the bed is not yet heated/heating to it."""
@@ -444,6 +448,18 @@ def parse_afc_state(printer_data: Optional[Dict[str, Any]]) -> AFCState:
                 elif "tool_end_status" in obj_val:
                     toolhead_sensor = _to_bool(obj_val.get("tool_end_status"))
 
+    # Physical bypass uses filament presence. AFC's virtual switch uses enabled
+    # and can be switched back off by AFC when a lane is loaded.
+    physical = printer_data.get(PHYSICAL_BYPASS)
+    virtual = printer_data.get(VIRTUAL_BYPASS)
+    virtual_bypass = None
+    if isinstance(physical, dict) and _to_bool(physical.get("filament_detected")):
+        bypass_active = True
+    if not physical and isinstance(virtual, dict):
+        enabled = virtual.get("enabled")
+        if isinstance(enabled, bool) and enabled is afc_obj.get("bypass_state") and enabled is bypass_active:
+            virtual_bypass = enabled
+
     extruder_obj = printer_data.get("extruder")
     extruder_temp_c: Optional[float] = None
     extruder_target_c: Optional[float] = None
@@ -540,6 +556,7 @@ def parse_afc_state(printer_data: Optional[Dict[str, Any]]) -> AFCState:
         current_load=current_load,
         next_lane=next_lane,
         bypass_active=bypass_active,
+        virtual_bypass=virtual_bypass,
         error_state=error_state,
         message=message,
         is_printing=is_printing,
@@ -560,6 +577,10 @@ def _validate_lane_name(lane_name: str) -> str:
     if not cleaned or not _SAFE_TOKEN_RE.match(cleaned):
         raise ValueError(f"Invalid AFC lane name: {lane_name!r}")
     return cleaned
+
+
+def gcode_virtual_bypass(enabled: bool) -> str:
+    return f"SET_FILAMENT_SENSOR SENSOR=virtual_bypass ENABLE={1 if enabled else 0}"
 
 
 def gcode_load_lane(lane_name: str) -> str:

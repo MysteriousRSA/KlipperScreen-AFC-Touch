@@ -413,6 +413,47 @@
   .afc-quick-btn.afc-quick-danger { border-bottom: 3px solid var(--ks-c4); }
   .afc-quick-btn.afc-armed { background: #C62828; border-color: #E53935; color: #FFFFFF; }
 
+  .afc-overview-header { padding: 4px 6px; gap: 5px; }
+  .afc-overview-info, .afc-overview-actions { display: flex; align-items: center; gap: 5px; }
+  .afc-overview-info { flex: 1; min-width: 0; }
+  .afc-overview-header .afc-quick-btn { padding: 3px 6px; }
+  .afc-overview-header .afc-pager-btn { padding: 3px 1px; }
+  .afc-overview-header .afc-page-cycle { padding: 3px 5px; }
+  .afc-overview-header.narrow { padding: 3px; }
+  .afc-overview-header.narrow, .narrow .afc-overview-info, .narrow .afc-overview-actions { gap: 3px; }
+  .narrow .afc-status-dot { display: none; }
+  .afc-overview-header.narrow .afc-header-text { font-size: 14px; line-height: 1.15; white-space: pre-line; }
+  .afc-overview-header.narrow button { min-width: 40px; padding: 2px; font-size: 14px; }
+  .afc-overview-header .afc-bypass-icon { padding: 0; display: grid; place-items: center; }
+  .afc-bypass-icon svg { display: block; }
+  .afc-quick-btn.bypass-on {
+    background: #ffb340; color: #181818; border: 2px solid #ffb340;
+  }
+  .afc-lane-area { position: relative; display: flex; flex: 1; min-height: 0; }
+  .afc-lane-area.dimmed .afc-grid { opacity: .28; pointer-events: none; }
+  button.afc-bypass-banner {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    display: flex; align-items: center; gap: 16px;
+    padding: 10px 10px 10px 12px; border-radius: 10px;
+    background: #222428; border: 1px solid #996C32; color: #FFFFFF;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, .38);
+    cursor: pointer; white-space: nowrap; text-align: left;
+  }
+  .afc-bypass-status, .afc-bypass-edit {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .afc-bypass-status > svg { width: 32px; height: 32px; color: #FFB340; }
+  .afc-bypass-title { display: block; font-weight: 800; }
+  .afc-bypass-caption { display: block; margin-top: 2px; color: #C7CBD1; font-weight: 500; }
+  .afc-bypass-edit {
+    min-height: 40px; padding: 0 10px; border-radius: 6px;
+    background: #FFB340; color: #181818; font-weight: 700;
+  }
+  .afc-bypass-banner:active .afc-bypass-edit { background: #FFCA77; }
+  .afc-narrow .afc-bypass-banner {
+    flex-direction: column; align-items: stretch; gap: 10px; padding: 12px;
+  }
+
   .afc-lite-root button:disabled { opacity: 0.5; cursor: not-allowed; }
 
   .afc-grid {
@@ -481,9 +522,14 @@
   .afc-card-vertical .afc-material-line { justify-content: center; }
   .afc-card-vertical .afc-card-bottom { justify-content: center; }
   .afc-card-vertical .afc-status-badge { text-align: center; }
-  .afc-card-vertical .afc-spool-swatch { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; }
+  .afc-card-vertical .afc-spool-swatch { min-height: 0; flex: 1 1 auto; display: flex; align-items: center; justify-content: center; }
+  .afc-card-vertical .afc-reel { max-height: 100%; max-width: 100%; }
   .afc-card-lanes .afc-spool-swatch { align-items: flex-start; padding-top: 6px; }
   .afc-card-lanes .afc-material-line { flex-direction: column; align-items: center; gap: 0; }
+  .afc-card-lanes .afc-lane-material { max-width: 100%; }
+  .afc-tight-card.afc-card-empty .afc-lane-material { font-size: 14px; }
+  .afc-tight-card .afc-status-badge { font-size: 14px; padding: 2px 1px; letter-spacing: 0; }
+  .afc-stack-unit .afc-card-bottom { flex-direction: column-reverse; gap: 2px; align-items: stretch; text-align: center; }
 
   /* Animated filament scroll & feed chevrons when busy */
   @keyframes reel-wind-scroll { to { transform: translateY(8px); } }
@@ -544,7 +590,7 @@
   .afc-detail-identity { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; }
   .afc-detail-text { flex: 1 1 auto; min-width: 0; }
   .afc-detail-title { color: var(--ks-text); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .afc-detail-subtitle { color: var(--ks-text); opacity: 0.9; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .afc-detail-subtitle { color: var(--ks-text); opacity: 0.9; font-weight: 600; text-wrap: balance; }
 
   .afc-notice-banner {
     flex: 0 0 auto;
@@ -561,7 +607,9 @@
   .afc-notice-error { background: rgba(229, 57, 53, 0.18); border-color: var(--ks-c4); }
   .afc-notice-ok    { background: rgba(76, 175, 80, 0.16); border-color: var(--ks-c3); }
 
-  .afc-action-box { flex: 1 1 auto; min-height: 0; display: flex; gap: 8px; }
+  .afc-detail-scroll { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
+  .afc-detail-scroll > * { flex-shrink: 0; }
+  .afc-action-box { flex: 1 0 auto; display: flex; gap: 8px; }
   .afc-action-box.vertical { flex-direction: column; }
 
   .afc-action-btn {
@@ -584,8 +632,13 @@
   }
   .afc-action-btn.inline-icon {
     flex-direction: row;
+    padding: 3px 8px;
     gap: 8px;
   }
+  .afc-action-box.short .afc-action-btn { padding: 3px; gap: 3px; }
+  .afc-short-detail .afc-detail-header { padding-block: 2px; }
+  .afc-short-detail .afc-notice-banner { padding: 3px 5px; line-height: 1.15; }
+  .afc-short-detail .afc-detail-subtitle { font-size: 14px; }
 
   .afc-action-btn:active { transform: scale(0.985); background: var(--ks-btn-active); }
   .afc-btn-primary   { background: linear-gradient(0deg, rgba(76, 175, 80, 0.16), rgba(76, 175, 80, 0.16)), var(--ks-btn-bg); border-color: rgba(76, 175, 80, 0.45); border-bottom-color: var(--ks-c3); }
@@ -595,6 +648,9 @@
 
   .afc-detail-footer { display: flex; gap: 8px; flex: 0 0 auto; }
   .afc-detail-footer.vertical { flex-direction: column; }
+  .afc-narrow .afc-detail-footer button { padding-inline: 3px; }
+  .afc-narrow .afc-spool-name { white-space: normal; }
+  .afc-narrow .afc-choice-btn:not(.afc-color-btn) { padding-inline: 4px; }
 
   .afc-spool-trigger-btn,
   .afc-edit-btn {
@@ -696,6 +752,7 @@
     color: #FFFFFF;
   }
   .afc-lite-root.afc-hc * { opacity: 1 !important; }
+  .afc-lite-root.afc-hc .afc-lane-area.dimmed .afc-grid { opacity: .28 !important; }
   .afc-lite-root.afc-hc .afc-header-bar,
   .afc-lite-root.afc-hc .afc-detail-header { background: #000000; border: 2px solid #FFFFFF; }
   .afc-lite-root.afc-hc button { background: #000000; color: #FFFFFF; border: 2px solid #FFFFFF; }
@@ -717,6 +774,15 @@
   .afc-lite-root.afc-hc button.afc-filter-active,
   .afc-lite-root.afc-hc button.afc-choice-current { background: #FFFFFF; color: #000000; }
   .afc-lite-root.afc-hc .afc-notice-banner { background: #000000; border-width: 2px; color: #FFFFFF; }
+  .afc-lite-root.afc-hc button.bypass-on { background: #FFB340; color: #181818; border-color: #FFB340; }
+  .afc-lite-root.afc-hc button.afc-bypass-banner { background: #000; border-color: #FFB340; }
+  .afc-lite-root.afc-hc .afc-bypass-caption { color: #FFF; }
+  .afc-lite-root.afc-hc button:disabled {
+    background: #000000;
+    color: #FFFFFF;
+    border: 2px dashed #FFFFFF;
+    opacity: .68 !important;
+  }
 
   /* Side Inspector */
   .inspector {
@@ -813,6 +879,7 @@
     <button class="chip-btn" data-scenario="busy">Busy</button>
     <button class="chip-btn" data-scenario="error">Error</button>
     <button class="chip-btn" data-scenario="bypass">Bypass</button>
+    <button class="chip-btn" data-scenario="physical">Physical bypass</button>
     <button class="chip-btn" data-scenario="offline">Offline</button>
   </div>
 
@@ -853,6 +920,7 @@
 
     <div class="hint-box">
       <strong>Accessibility &amp; Editing:</strong><br/>
+      • Choose <strong>Unloaded</strong> and tap the branching arrow beside <strong>Prep</strong> for manual feed. Tap <strong>Edit spools</strong> to dismiss the banner. Tap the arrow again, then <strong>Use AFC</strong> to return.<br/>
       • Tap <strong>⚙</strong> in the panel header for <strong>125% / 150% text</strong> and <strong>High Contrast</strong>.<br/>
       • Tap any lane → <strong>Edit Color / Material</strong> to set filament, temps, or backup lane without Spoolman or a keyboard.<br/>
       • Use <strong>+ Insert Spool</strong> / <strong>− Remove Spool</strong> in the toolbar to test live spool detection and the New Spool creator.<br/>
@@ -867,7 +935,7 @@ const TIER_ORDER = ["ultra_compact", "compact", "standard", "portrait", "large",
 const FONT_ROLES = {
   header:       [".afc-header-text",                 [14, 14, 15, 15, 18, 21]],
   button:       [".afc-quick-btn, .afc-pager-btn, .afc-filter-chip, .afc-back-btn, .afc-choice-btn", [14, 14, 14, 15, 16, 18]],
-  title:        [".afc-lane-title",                  [15, 16, 18, 18, 20, 24]],
+  title:        [".afc-lane-title, .afc-bypass-title", [15, 16, 18, 18, 20, 24]],
   material:     [".afc-lane-material",               [14, 14, 15, 15, 16, 19]],
   weight:       [".afc-lane-weight",                 [14, 14, 14, 14, 15, 17]],
   badge:        [".afc-status-badge",                [14, 14, 14, 14, 15, 17]],
@@ -876,7 +944,7 @@ const FONT_ROLES = {
   pager:        [".afc-pager-label",                 [14, 14, 14, 14, 15, 17]],
   detail_title: [".afc-detail-title",                [16, 17, 18, 18, 20, 24]],
   detail_sub:   [".afc-detail-subtitle",             [14, 14, 15, 15, 16, 19]],
-  notice:       [".afc-notice-banner",               [14, 14, 14, 14, 15, 17]],
+  notice:       [".afc-notice-banner, .afc-bypass-caption, .afc-bypass-edit", [14, 14, 14, 14, 15, 17]],
   action:       [".afc-action-btn",                  [16, 17, 20, 20, 22, 26]],
   trigger:      [".afc-spool-trigger-btn, .afc-edit-btn", [14, 15, 16, 16, 17, 19]],
   spool_name:   [".afc-spool-name",                  [15, 15, 16, 16, 17, 20]],
@@ -1060,7 +1128,7 @@ function computeLayout(width, height, laneCount, fontSize = 12, layoutMode = "au
       outerMargin = effectiveMode === "grid" ? 8 : 6;
       compactHeader = false;
     }
-    showUnitLabel = w >= 460; stackDetailActions = true;
+    showUnitLabel = true; stackDetailActions = true;
   } else if (h <= 340 && w <= 560) {
     tier = "ultra_compact"; cssClass = "afc-tier-xs";
     cardSpacing = 4; outerMargin = 4;
@@ -1134,6 +1202,11 @@ function computeLayout(width, height, laneCount, fontSize = 12, layoutMode = "au
   const rows = Math.max(1, Math.ceil(visibleOnPage / columns));
 
   const verticalCards = !(h <= 340 && rows >= 2);
+  const panelWidth = isPortrait ? w : w - (compactHeader ? 42 : 52);
+  const cardWidth = (panelWidth - 2 * outerMargin - (columns - 1) * cardSpacing) / columns;
+  const separateUnit = showUnitLabel && count > 4 && verticalCards && cardWidth < 212;
+  const titleUnit = separateUnit && panelWidth < 390;
+  const stackUnit = separateUnit && !titleUnit;
   const scaledRolePx = (role, fpt) => {
     const idx = Math.max(0, TIER_ORDER.indexOf(tier));
     const ratio = fontScaleRatio(fpt);
@@ -1150,12 +1223,13 @@ function computeLayout(width, height, laneCount, fontSize = 12, layoutMode = "au
     const badgeH = Math.ceil(scaledRolePx("badge", fpt) * 1.32) + 8;
     const chrome = (cardPadY * 2) + 4;
     const weightH = (verticalCards && rows === 1 && showWeight) ? Math.ceil(scaledRolePx("weight", fpt) * 1.32) : 0;
+    const unitH = stackUnit ? Math.ceil(scaledRolePx("unit", fpt) * 1.32) + 2 : 0;
     return verticalCards
-      ? titleH + matH + weightH + badgeH + (bodySpacing * 3) + chrome
+      ? titleH + matH + weightH + unitH + badgeH + (bodySpacing * 3) + chrome
       : titleH + matH + 2 + badgeH + bodySpacing + chrome;
   };
   const availCardH = (fpt) => {
-    const usableH = Math.max(160, h - 44);
+    const usableH = Math.max(160, h - (isPortrait ? 84 : 44));
     const ratio = fontScaleRatio(fpt);
     const extra = ratio >= 1.30 ? 4 : (ratio >= 1.12 ? 2 : 0);
     const btnH = (tier === "ultra_compact" ? 40 : (tier === "xlarge" ? 52 : 44)) + extra;
@@ -1226,7 +1300,7 @@ function computeLayout(width, height, laneCount, fontSize = 12, layoutMode = "au
     swatchSize, cardSpacing, outerMargin, showWeight, showUnitLabel,
     compactHeader, stackDetailActions, textScale: pt, spoolColumns: effSpoolCols, editColumns: effEditCols,
     brandColumns: effBrandCols, materialColumns: effMatCols, colorColumns: effColorCols, weightColumns: effWeightCols,
-    verticalCards, colorSwatchSize, layoutMode: normMode, maxFontPt
+    verticalCards, colorSwatchSize, layoutMode: normMode, maxFontPt, stackUnit, titleUnit, tightCard: cardWidth < 125
   };
 }
 
@@ -1445,6 +1519,8 @@ const sim = {
   available: true,
   isPrinting: false,
   bypassActive: false,
+  bypassPending: null,
+  bypassDismissed: false,
   errorState: false,
   nozzleCold: false,
   busyStage: "",
@@ -1476,6 +1552,8 @@ const sim = {
   confirmTimer: null,
   feedbackText: "",
   feedbackTimer: null,
+  motionTimer: null,
+  refreshTimer: null,
 };
 
 function logGcode(cmd, note = "") {
@@ -1521,10 +1599,17 @@ function showFeedback(text) {
 }
 
 function applyScenario(scenario) {
+  clearTimeout(sim.motionTimer);
+  clearTimeout(sim.refreshTimer);
+  sim.motionTimer = sim.refreshTimer = null;
   sim.scenario = scenario;
+  sim.currentPage = 0;
   sim.lanes = makeSampleLanes(sim.laneCount);
   sim.available = true;
   sim.isPrinting = false;
+  clearTimeout(sim.bypassPending);
+  sim.bypassPending = null;
+  sim.bypassDismissed = false;
   sim.bypassActive = false;
   sim.errorState = false;
   sim.busyStage = "";
@@ -1547,13 +1632,50 @@ function applyScenario(scenario) {
     sim.errorState = true;
     sim.message = "Lane 2 jam — check hub sensor";
     sim.lanes[1].status = "error";
-  } else if (scenario === "bypass") {
+  } else if (scenario === "bypass" || scenario === "physical") {
     sim.bypassActive = true;
     sim.lanes.forEach(l => { if (l.active) { l.active = false; l.status = "ready"; } });
   } else if (scenario === "offline") {
     sim.available = false;
   }
   render();
+}
+
+function actionsLocked() {
+  return !sim.available || sim.isPrinting || !!sim.busyStage || sim.bypassPending !== null ||
+    sim.lanes.some(l => l.status === "busy");
+}
+
+function bypassLocked() {
+  return actionsLocked() || sim.scenario === "physical" ||
+    (!sim.bypassActive && (sim.errorState || sim.lanes.some(l => l.active)));
+}
+
+function toggleBypass() {
+  if (bypassLocked() || sim.subpage !== "overview") return;
+  const target = !sim.bypassActive;
+  if (!target && !confirmed("return")) return;
+  clearConfirmation();
+  clearFeedback();
+  logGcode(`SET_FILAMENT_SENSOR SENSOR=virtual_bypass ENABLE=${target ? 1 : 0}`);
+  sim.bypassPending = setTimeout(() => {
+    sim.bypassPending = null;
+    sim.bypassActive = target;
+    sim.scenario = target ? "bypass" : "unloaded";
+    sim.bypassDismissed = false;
+    render();
+  }, 650);
+  render();
+}
+
+// A newly selected scenario owns its own lanes and busy state.
+function finishMotion(delay, update) {
+  clearTimeout(sim.motionTimer);
+  sim.motionTimer = setTimeout(() => {
+    sim.motionTimer = null;
+    update();
+    render();
+  }, delay);
 }
 
 function simulateLoad(lane) {
@@ -1564,13 +1686,12 @@ function simulateLoad(lane) {
   sim.busyStage = `Loading ${lane.display}`;
   if (!lane.material) lane.material = "PLA";
   render();
-  setTimeout(() => {
+  finishMotion(750, () => {
     lane.status = "loaded";
     lane.active = true;
     sim.busyStage = "";
-    sim.bypassActive = false;
-    render();
-  }, 750);
+    sim.scenario = "normal";
+  });
 }
 
 function simulateUnload() {
@@ -1581,12 +1702,12 @@ function simulateUnload() {
     active.status = "busy";
     sim.busyStage = `Unloading ${active.display}`;
     render();
-    setTimeout(() => {
+    finishMotion(650, () => {
       active.active = false;
       active.status = "ready";
       sim.busyStage = "";
-      render();
-    }, 650);
+      if (!sim.errorState) sim.scenario = "unloaded";
+    });
   }
 }
 
@@ -1595,28 +1716,27 @@ function simulateEject(lane) {
   showFeedback(`Ejecting ${lane.display}...`);
   lane.status = "busy";
   render();
-  setTimeout(() => {
+  finishMotion(650, () => {
     lane.active = false;
     lane.status = "empty";
     lane.material = "";
     lane.weight = null;
     lane.spoolId = null;
     lane.color = "#78909C";
-    render();
-  }, 650);
+  });
 }
 
 function simulatePrep(lane) {
   logGcode("PREP", "Run prep check");
   showFeedback("Running PREP...");
   if (lane && lane.status === "empty") {
-    setTimeout(() => {
+    lane.status = "busy";
+    finishMotion(650, () => {
       lane.status = "ready";
       lane.material = "PLA";
       lane.color = "#43A047";
       lane.weight = 1000;
-      render();
-    }, 650);
+    });
   }
   render();
 }
@@ -1627,6 +1747,7 @@ function simulateReset() {
   sim.errorState = false;
   sim.message = "";
   sim.lanes.forEach(l => { if (l.status === "error") l.status = l.active ? "loaded" : "ready"; });
+  sim.scenario = sim.lanes.some(l => l.active) ? "normal" : "unloaded";
   render();
 }
 
@@ -1668,6 +1789,8 @@ function badgeTextFor(lane) {
 }
 
 function syncToolbarControls() {
+  document.querySelectorAll("#scenarioControls .chip-btn").forEach(b =>
+    b.classList.toggle("active", b.dataset.scenario === sim.scenario));
   document.querySelectorAll("#scaleControls .chip-btn").forEach(b =>
     b.classList.toggle("active", parseInt(b.dataset.scale, 10) === sim.textScale));
   const hcBtn = document.getElementById("hcToggleChip");
@@ -1700,7 +1823,6 @@ function render() {
   screen.className = `ks-screen theme-${sim.theme}${isPortrait ? " portrait-shell" : ""}`;
   actionbar.className = `ks-actionbar${layout.compactHeader ? " compact" : ""}`;
   titlebar.className = `ks-titlebar${layout.compactHeader ? " compact" : ""}`;
-  root.className = `afc-lite-root ${layout.cssClass}${sim.highContrast ? " afc-hc" : ""}`;
 
   if (sim.currentPage >= layout.totalPages) {
     sim.currentPage = Math.max(0, layout.totalPages - 1);
@@ -1711,13 +1833,16 @@ function render() {
   const titleH = layout.compactHeader ? 26 : 32;
   const panelW = sim.width - abW;
   const panelH = sim.height - titleH - abH;
+  const narrow = panelW < 390;
+  const shortDetail = sim.height <= 340;
+  root.className = `afc-lite-root ${layout.cssClass}${sim.highContrast ? " afc-hc" : ""}${narrow ? " afc-narrow" : ""}${shortDetail ? " afc-short-detail" : ""}`;
   const approxCardW = Math.floor((panelW - layout.outerMargin * 2 - layout.cardSpacing * (layout.columns - 1)) / layout.columns);
   const headerEst = layout.compactHeader ? 34 : 42;
   const approxCardH = Math.floor((panelH - headerEst - layout.outerMargin * 2 - layout.cardSpacing * layout.rows) / layout.rows);
 
   document.getElementById("metaCaption").innerHTML =
     `<span>Screen: <strong>${sim.width}×${sim.height}px</strong></span>` +
-    `<span>Font: <strong>${sim.textScale}pt</strong></span>` +
+    `<span>Font: <strong>${layout.textScale}pt${layout.textScale < sim.textScale ? " (capped)" : ""}</strong></span>` +
     `<span>Contrast: <strong>${sim.highContrast ? "High" : sim.theme}</strong></span>` +
     `<span>Card: <strong>~${approxCardW}×${approxCardH}px</strong></span>`;
 
@@ -1751,7 +1876,7 @@ function render() {
             </div>
             <div class="afc-section-title">High Contrast Mode</div>
             <div class="afc-choice-row">
-              <button class="afc-choice-btn ${!sim.highContrast ? "afc-choice-current" : ""}" id="hcOffBtn">Standard Theme</button>
+              <button class="afc-choice-btn ${!sim.highContrast ? "afc-choice-current" : ""}" id="hcOffBtn">Standard</button>
               <button class="afc-choice-btn ${sim.highContrast ? "afc-choice-current" : ""}" id="hcOnBtn">High Contrast</button>
             </div>
           </div>
@@ -2082,7 +2207,7 @@ function render() {
         </div>
         <div class="afc-detail-footer ${layout.stackDetailActions ? "vertical" : ""}">
           <button class="afc-edit-btn" id="saveLaneOnlyBtn" ${!sim.newWeight || sim.busyStage || sim.isPrinting ? "disabled" : ""}>Save to Lane</button>
-          <button class="afc-spool-trigger-btn afc-btn-primary" id="saveSyncSpoolmanBtn" ${!sim.newWeight || sim.busyStage || sim.isPrinting ? "disabled" : ""}>Save &amp; Sync Spoolman</button>
+          <button class="afc-spool-trigger-btn afc-btn-primary" id="saveSyncSpoolmanBtn" ${!sim.newWeight || sim.busyStage || sim.isPrinting ? "disabled" : ""}>${panelW < 560 ? "Save &amp; Sync" : "Save &amp; Sync Spoolman"}</button>
         </div>
       </div>`;
 
@@ -2185,7 +2310,7 @@ function render() {
     root.innerHTML = `
       <div class="afc-page" style="padding:${layout.outerMargin}px; gap:${layout.cardSpacing}px;">
         <div class="afc-header-bar">
-          <div class="afc-header-text" style="flex:1 1 auto;">Spools · ${lane.display}</div>
+          <div class="afc-header-text" style="flex:1 1 auto;">${narrow ? "" : "Spools · "}${lane.display}</div>
           <button class="afc-quick-btn" style="border-bottom:3px solid var(--ks-c3);" id="spoolNewBtn">+ New</button>
           <button class="afc-pager-btn" id="spoolRefreshBtn" title="Refresh Spoolman">↻</button>
           <button class="afc-quick-btn afc-quick-warn" id="spoolClearBtn" ${(!lane.spoolId || sim.isPrinting) ? "disabled" : ""}>Clear</button>
@@ -2251,7 +2376,7 @@ function render() {
     }
     if (showUnit) subParts.push(lane.unit);
 
-    const locked = sim.isPrinting || !!sim.busyStage || sim.lanes.some(l => l.status === "busy");
+    const locked = actionsLocked() || sim.bypassActive;
     const armed = sim.confirmation?.action;
     const showPreheat = !locked && sim.nozzleCold && (lane.active || lane.status === "ready");
     const preheatTemp = lane.temp >= 170 ? Math.min(lane.temp, 320) : 200;
@@ -2263,6 +2388,8 @@ function render() {
       noticeHtml = `<div class="afc-notice-banner afc-notice-ok">${sim.feedbackText}</div>`;
     } else if (sim.isPrinting) {
       noticeHtml = `<div class="afc-notice-banner afc-notice-warn">Print in progress — manual filament actions locked</div>`;
+    } else if (sim.bypassActive || sim.bypassPending !== null) {
+      noticeHtml = `<div class="afc-notice-banner afc-notice-warn">Bypass — lane motion locked</div>`;
     } else if (lane.status === "error" || sim.errorState) {
       const sLine = `Sensors: Lane ${lane.prep ? "✓" : "✗"} · Hub ${lane.hub ? "✓" : "✗"} · Toolhead ${lane.active ? "✓" : "✗"}`;
       noticeHtml = `<div class="afc-notice-banner afc-notice-error">${sim.message || "AFC fault detected. Clear jam and tap Reset."}<br/>${sLine}</div>`;
@@ -2301,8 +2428,8 @@ function render() {
       sDis = locked || lane.status === "busy";
       sIcon = "eject"; sHex = armed === "eject" ? "#FFFFFF" : "#2196F3";
     }
-    const compactInline = layout.stackDetailActions && (layout.tier === "ultra_compact" || layout.tier === "compact") && sim.height < 420;
-    const iconPx = compactInline ? 26 : ((layout.tier === "ultra_compact" || layout.tier === "compact") ? 36 : ((layout.tier === "large" || layout.tier === "xlarge") ? 52 : 44));
+    const compactInline = !shortDetail && layout.stackDetailActions && (narrow || (layout.tier === "compact" && sim.height < 420));
+    const iconPx = shortDetail ? 22 : compactInline ? 26 : (layout.tier === "compact" ? 36 : ((layout.tier === "large" || layout.tier === "xlarge") ? 52 : 44));
     const inlineCls = compactInline ? "inline-icon" : "";
 
     root.innerHTML = `
@@ -2317,15 +2444,17 @@ function render() {
             <span class="afc-status-badge afc-badge-${visualStateFor(lane)}">${badgeTextFor(lane)}</span>
           </div>
         </div>
+        <div class="afc-detail-scroll" style="gap:${layout.cardSpacing}px;">
         ${noticeHtml}
         ${(showPreheat || showPreheatBed) ? `<div class="afc-choice-row">${showPreheat ? `<button class="afc-edit-btn afc-btn-warn" id="preheatBtn">Heat Nozzle to ${preheatTemp}°C</button>` : ""}${showPreheatBed ? `<button class="afc-edit-btn afc-btn-warn" id="preheatBedBtn">Heat Bed to ${preheatBedTemp}°C</button>` : ""}</div>` : ""}
-        <div class="afc-action-box ${layout.stackDetailActions ? "vertical" : ""}" style="gap:${layout.cardSpacing}px;">
+        <div class="afc-action-box ${shortDetail ? "short" : layout.stackDetailActions ? "vertical" : ""}" style="gap:${layout.cardSpacing}px;">
           <button class="afc-action-btn ${inlineCls} ${pCls}" id="primaryBtn" ${pDis ? "disabled" : ""}>${actionIconSvg(pIcon, iconPx, pHex)}<span>${pLabel}</span></button>
           <button class="afc-action-btn ${inlineCls} ${sCls}" id="secondaryBtn" ${sDis ? "disabled" : ""}>${actionIconSvg(sIcon, iconPx, sHex)}<span>${sLabel}</span></button>
         </div>
+        </div>
         <div class="afc-detail-footer">
-          <button class="afc-edit-btn" id="openEditBtn" ${locked ? "disabled" : ""}>Edit Color / Material</button>
-          <button class="afc-spool-trigger-btn" id="openSpoolmanBtn" ${locked ? "disabled" : ""}>
+          <button class="afc-edit-btn" id="openEditBtn" title="Edit Color / Material" ${actionsLocked() ? "disabled" : ""}>${panelW < 560 ? "Edit Details" : "Edit Color / Material"}</button>
+          <button class="afc-spool-trigger-btn" id="openSpoolmanBtn" ${actionsLocked() ? "disabled" : ""}>
             ${lane.spoolId ? "Change Spool" : "Assign Spool"}
           </button>
         </div>
@@ -2369,13 +2498,13 @@ function render() {
       } else if (confirmed("eject", lane)) simulateEject(lane);
     };
     document.getElementById("openEditBtn").onclick = () => {
-      if (locked) return;
+      if (actionsLocked()) return;
       clearConfirmation();
       sim.subpage = "edit";
       render();
     };
     document.getElementById("openSpoolmanBtn").onclick = () => {
-      if (locked) return;
+      if (actionsLocked()) return;
       clearConfirmation();
       sim.subpage = "spoolman";
       logGcode("POST /server/spoolman/proxy", "GET /v1/spool?archived=false");
@@ -2389,7 +2518,7 @@ function render() {
   const nextObj = sim.nextLane ? sim.lanes.find(l => l.name === sim.nextLane) : null;
   const nextSuffix = (nextObj && !nextObj.active) ? ` · Next: ${nextObj.display}` : "";
 
-  let dotColor = "#78909C", headerText = `No Filament Loaded${nextSuffix}`, qLabel = "Prep", qCls = "", qDis = sim.isPrinting || !!sim.busyStage || sim.lanes.some(l => l.status === "busy");
+  let dotColor = "#78909C", headerText = `No Filament Loaded${nextSuffix}`, qLabel = "Prep", qCls = "", qDis = actionsLocked() || sim.bypassActive;
   const action = active ? "unload" : "reset";
   const headerArmed = sim.confirmation?.action === action;
   if (sim.errorState) {
@@ -2404,8 +2533,7 @@ function render() {
     qDis = true;
   } else if (sim.bypassActive) {
     dotColor = "#FF9800";
-    headerText = "Bypass Active";
-    qLabel = "Prep";
+    headerText = sim.scenario === "physical" ? "Physical bypass active" : "Bypass On";
   } else if (active) {
     dotColor = active.color;
     headerText = `${sim.isPrinting ? "Printing" : "Loaded"}: ${active.display}${active.material ? " · " + active.material : ""}${nextSuffix}`;
@@ -2413,10 +2541,43 @@ function render() {
     qCls = headerArmed ? "afc-quick-warn afc-armed" : "afc-quick-warn";
   }
 
+  const returning = sim.confirmation?.action === "return";
+  const pending = sim.bypassPending !== null;
+  const banner = sim.bypassActive && !sim.bypassDismissed;
+  const compact = panelW < 560 && layout.totalPages > 1;
+  const shortStatus = panelW < 560;
+  const limited = shortStatus || (panelW < 840 && layout.totalPages > 1);
+  const separator = narrow ? "\n" : " ";
+  const laneId = active?.display.replace(/^Lane /, "L");
+  const fullStatus = headerText;
+  if (limited && sim.errorState) {
+    const fault = sim.message.match(/Lane (\d+) jam/i);
+    headerText = fault ? `Jam${separator}L${fault[1]}` : "Error";
+  } else if (limited && sim.busyStage) {
+    headerText = sim.busyStage.replace(/(Loading|Unloading) Lane (\d+).*/, (_, action, n) =>
+      `${action === "Loading" ? "Load" : "Unload"}${separator}L${n}`);
+  } else if (!sim.bypassActive && !sim.errorState && !sim.busyStage) {
+    if (sim.isPrinting && limited) {
+      const label = narrow || (compact && layout.textScale >= 16) ? "Print" : "Printing";
+      headerText = laneId ? `${label}${separator}${laneId}` : label;
+    } else if (narrow) headerText = laneId || "Idle";
+    else if (shortStatus && !active) headerText = "Unloaded";
+    else if (active && (headerArmed || compact) && layout.textScale >= 14) headerText = active.display;
+    else if (active && (compact || (shortStatus && layout.textScale >= 14))) headerText = `Loaded: ${active.display}`;
+  }
+  if (returning) headerText = narrow ? "Path clear?" : shortStatus && layout.textScale >= 16 ? "Remove filament" : "Remove filament first";
+  if (pending) headerText = narrow ? "Waiting…" : sim.bypassActive ? "Returning to AFC…" : "Enabling bypass…";
+  const bypassLabel = pending ? "Waiting…" : returning ? "Use AFC" : sim.bypassActive ? "Bypass On" : "Bypass Off";
+  const bypassHint = active ? "Unload the lane first" : sim.bypassActive ? "Return to AFC" : "Enable manual feed";
+  const bypassIcon = `<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M7 3v12" opacity=".55"/>
+    <path d="M7 21v-4c0-3 1-4 3-6l9-8m-7 0h7v7"/>
+  </svg>`;
   const start = sim.currentPage * layout.lanesPerPage;
   const pageLanes = sim.lanes.slice(start, start + layout.lanesPerPage);
 
-  const pagerHtml = layout.totalPages > 1 ? `
+  const pagerHtml = (returning || pending || headerArmed) && compact ? "" : compact ? `
+    <button class="afc-pager-btn afc-page-cycle" id="nextPageBtn" title="Next page (wraps to first)">${sim.currentPage + 1}/${layout.totalPages} ▶</button>` : layout.totalPages > 1 ? `
     <div class="afc-pager-box">
       <button class="afc-pager-btn" id="prevPageBtn" ${sim.currentPage === 0 ? "disabled" : ""}>◀</button>
       <span class="afc-pager-label">${sim.currentPage + 1}/${layout.totalPages}</span>
@@ -2435,12 +2596,13 @@ function render() {
     const barW = (layout.tier === "ultra_compact" || layout.tier === "compact" || layout.tier === "portrait") ? 3 : 5;
     if (layout.verticalCards) {
       return `
-      <button class="afc-lane-card afc-card-vertical${stackMeta ? " afc-card-lanes" : ""} afc-card-${vState}" data-lane="${lane.name}" style="gap:${barW === 3 ? 3 : 6}px;">
+      <button class="afc-lane-card afc-card-vertical${stackMeta ? " afc-card-lanes" : ""}${layout.stackUnit ? " afc-stack-unit" : ""}${layout.tightCard ? " afc-tight-card" : ""} afc-card-${vState}" data-lane="${lane.name}" style="gap:${barW === 3 ? 3 : 6}px;">
         <div class="afc-accent-bar" style="flex:0 0 ${barW}px;background:${lane.color};opacity:${dimmed ? 0.32 : 0.95};"></div>
         <div class="afc-card-body">
           <div class="afc-spool-swatch">${svgHtml}</div>
           <div class="afc-title-line">
             <span class="afc-lane-title">${lane.display}</span>
+            ${layout.titleUnit ? unitHtml : ""}
           </div>
           <div class="afc-material-line">
             <span class="afc-lane-material">${lane.material || (dimmed ? "No Filament" : "Unknown")}</span>
@@ -2448,7 +2610,7 @@ function render() {
           </div>
           <div class="afc-card-bottom">
             <span class="afc-status-badge afc-badge-${vState}" style="flex:1 1 auto;">${badgeTextFor(lane)}</span>
-            ${unitHtml}
+            ${layout.titleUnit ? "" : unitHtml}
           </div>
         </div>
       </button>`;
@@ -2479,22 +2641,51 @@ function render() {
 
   root.innerHTML = `
     <div class="afc-page" style="padding:${layout.outerMargin}px; gap:${layout.cardSpacing}px;">
-      <div class="afc-header-bar">
-        <div class="afc-status-group">
-          <div class="afc-status-dot" style="background:${dotColor};"></div>
-          <div class="afc-header-text">${headerText}</div>
+      <div class="afc-header-bar afc-overview-header ${narrow ? "narrow" : ""}">
+        <div class="afc-overview-info">
+          <div class="afc-status-group">
+            <div class="afc-status-dot" style="background:${dotColor};"></div>
+            <div class="afc-header-text" title="${fullStatus}">${headerText}</div>
+          </div>
+          ${pagerHtml}
         </div>
-        ${pagerHtml}
-        <button class="afc-quick-btn ${qCls}" id="quickActionBtn" ${qDis ? "disabled" : ""}>${qLabel}</button>
-        <button class="afc-pager-btn" id="refreshOverviewBtn" title="Refresh Moonraker &amp; Loaded Spools">↻</button>
-        <button class="afc-pager-btn" id="openSettingsBtn" title="Display Settings">⚙</button>
+        <div class="afc-overview-actions">
+          ${sim.scenario === "physical" ? "" : `<button class="afc-quick-btn ${returning ? "" : "afc-bypass-icon"} ${sim.bypassActive ? "bypass-on" : ""}" id="bypassBtn" aria-label="${bypassLabel}" title="${bypassLabel} — ${bypassHint}" ${bypassLocked() ? "disabled" : ""}>${returning ? bypassLabel : pending ? "…" : bypassIcon}</button>`}
+          ${sim.bypassActive || pending ? "" : `<button class="afc-quick-btn ${qCls}" id="quickActionBtn" ${qDis ? "disabled" : ""}>${qLabel}</button>`}
+          <button class="afc-pager-btn" id="refreshOverviewBtn" title="Refresh Moonraker &amp; Loaded Spools">↻</button>
+          <button class="afc-pager-btn" id="openSettingsBtn" title="Display Settings">⚙</button>
+        </div>
       </div>
-      <div class="afc-grid" style="grid-template-columns:repeat(${layout.columns}, minmax(0, 1fr)); grid-template-rows:repeat(${layout.rows}, minmax(0, 1fr)); gap:${layout.cardSpacing}px;">
-        ${cardsHtml}
+      <div class="afc-lane-area ${banner ? "dimmed" : ""}">
+        <div class="afc-grid" ${banner ? "inert" : ""} style="grid-template-columns:repeat(${layout.columns}, minmax(0, 1fr)); grid-template-rows:repeat(${layout.rows}, minmax(0, 1fr)); gap:${layout.cardSpacing}px;">
+          ${cardsHtml}
+        </div>
+        ${banner ? `
+          <button class="afc-bypass-banner" id="dismissBypassBtn" aria-label="BYPASS ACTIVE Edit spools">
+            <span class="afc-bypass-status">
+              ${bypassIcon}
+              <span>
+                <span class="afc-bypass-title">BYPASS ACTIVE</span>
+                <span class="afc-bypass-caption">Manual feed</span>
+              </span>
+            </span>
+            <span class="afc-bypass-edit">
+              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+                <path d="M3 21l1-5L17 3l4 4L8 20zM14 6l4 4"/>
+              </svg>
+              Edit spools
+            </span>
+          </button>` : ""}
       </div>
     </div>`;
 
-  if (layout.totalPages > 1) {
+  if (pagerHtml && compact) {
+    document.getElementById("nextPageBtn").onclick = () => {
+      clearConfirmation();
+      sim.currentPage = (sim.currentPage + 1) % layout.totalPages;
+      render();
+    };
+  } else if (pagerHtml) {
     document.getElementById("prevPageBtn").onclick = () => { if (sim.currentPage > 0) { clearConfirmation(); sim.currentPage--; render(); } };
     document.getElementById("nextPageBtn").onclick = () => { if (sim.currentPage < layout.totalPages - 1) { clearConfirmation(); sim.currentPage++; render(); } };
   }
@@ -2503,16 +2694,17 @@ function render() {
     clearConfirmation();
     logGcode("WS printer.objects.query", "Refresh Moonraker connection & AFC state");
     const loadedSpools = sim.lanes.filter(l => l.status !== "empty" && l.spoolId);
-    if (!sim.isPrinting) {
+    if (!actionsLocked()) {
       loadedSpools.forEach(l => logGcode(`SET_SPOOL_ID LANE=${l.name} SPOOL_ID=${l.spoolId}`, "Resync loaded spool"));
     }
     logGcode("POST /server/spoolman/proxy", "GET /v1/spool?allow_archived=false");
-    const banner = loadedSpools.length
+    const banner = !actionsLocked() && loadedSpools.length
       ? `Resynced ${loadedSpools.length} loaded spool${loadedSpools.length === 1 ? "" : "s"}`
       : "Refreshing Moonraker...";
     const hdrEl = root.querySelector(".afc-header-text");
     if (hdrEl) hdrEl.textContent = banner;
-    setTimeout(() => render(), 1400);
+    clearTimeout(sim.refreshTimer);
+    sim.refreshTimer = setTimeout(() => { sim.refreshTimer = null; render(); }, 1400);
   };
 
   document.getElementById("openSettingsBtn").onclick = () => {
@@ -2521,8 +2713,14 @@ function render() {
     render();
   };
 
-  document.getElementById("quickActionBtn").onclick = () => {
-    if (qDis) return;
+  if (sim.scenario !== "physical") document.getElementById("bypassBtn").onclick = toggleBypass;
+  if (banner) document.getElementById("dismissBypassBtn").onclick = () => {
+    clearConfirmation();
+    sim.bypassDismissed = true;
+    render();
+  };
+  if (!sim.bypassActive && !pending) document.getElementById("quickActionBtn").onclick = () => {
+    if (qDis || actionsLocked() || sim.bypassActive) return;
     if (sim.errorState || (active && !sim.bypassActive)) {
       if (!confirmed(action, active)) return;
       if (active) simulateUnload();
@@ -2534,6 +2732,7 @@ function render() {
 
   root.querySelectorAll(".afc-lane-card").forEach(btn => {
     btn.onclick = () => {
+      if (banner || sim.bypassPending !== null) return;
       clearConfirmation();
       clearFeedback();
       sim.selectedLane = btn.dataset.lane;
@@ -2591,15 +2790,11 @@ document.querySelectorAll("#laneCountControls .chip-btn").forEach(btn => {
 });
 
 document.querySelectorAll("#scenarioControls .chip-btn").forEach(btn => {
-  btn.onclick = () => {
-    document.querySelectorAll("#scenarioControls .chip-btn").forEach(b => b.classList.remove("active"));
-    btn.classList.add("active");
-    applyScenario(btn.dataset.scenario);
-  };
+  btn.onclick = () => applyScenario(btn.dataset.scenario);
 });
 
 document.getElementById("simInsertSpoolBtn").onclick = () => {
-  if (!sim.available) return;
+  if (actionsLocked() || sim.bypassActive) return;
   let target = sim.selectedLane ? sim.lanes.find(l => l.name === sim.selectedLane && l.status === "empty") : null;
   if (!target) target = sim.lanes.find(l => l.status === "empty");
   if (!target) target = sim.lanes[sim.lanes.length - 1];
@@ -2685,7 +2880,6 @@ logGcode("# Ready", "Accessible KlipperScreen theme simulator initialized");
   if (q.get("anim") === "0") { sim.animations = false; }
   if (q.get("lanes")) { sim.laneCount = parseInt(q.get("lanes"), 10); setActive("laneCountControls", "lanes", sim.laneCount); }
   const scenario = q.get("scenario") || sim.scenario;
-  setActive("scenarioControls", "scenario", scenario);
   applyScenario(scenario);
   if (q.get("settings") === "1") {
     sim.subpage = "settings";
@@ -2699,6 +2893,7 @@ logGcode("# Ready", "Accessible KlipperScreen theme simulator initialized");
   if (q.get("shot") === "1") {
     document.querySelectorAll(".studio-header, .toolbar, .inspector, .meta-caption").forEach(e => e.style.display = "none");
     document.body.style.padding = "0";
+    document.body.style.justifyContent = "center";
     document.body.style.background = "#0A0A0C";
     document.querySelector(".workspace-stage").style.margin = "0";
   }

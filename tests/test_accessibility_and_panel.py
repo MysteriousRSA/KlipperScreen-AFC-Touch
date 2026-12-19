@@ -367,8 +367,14 @@ def _install_gtk_stubs():
         def set_text(self, t): self._text = t
         def get_text(self): return self._text
         def set_label(self, t): self._text = t
+        def set_image(self, image): self._image = image
+        def set_always_show_image(self, _v): pass
+        def get_accessible(self): return self
+        def set_name(self, name): self._accessible_name = name
+        def set_tooltip_text(self, text): self._tooltip = text
         def queue_draw(self): pass
         def add(self, child): self._children.append(child)
+        def add_overlay(self, child): self._children.append(child)
         def pack_start(self, child, *_a): self._children.append(child)
         def pack_end(self, child, *_a): self._children.append(child)
         def attach(self, child, *_a): self._children.append(child)
@@ -400,7 +406,7 @@ def _install_gtk_stubs():
 
     gtk = types.SimpleNamespace(
         Box=_Widget, Button=_Widget, Label=_Widget, Grid=_Widget, Entry=_Widget,
-        DrawingArea=_Widget, ScrolledWindow=_Widget, Stack=_Stack,
+        DrawingArea=_Widget, ScrolledWindow=_Widget, Stack=_Stack, Overlay=_Widget,
         CssProvider=_CssProvider, StyleContext=_StyleCtx,
         Orientation=types.SimpleNamespace(HORIZONTAL=0, VERTICAL=1),
         Align=types.SimpleNamespace(CENTER=0, FILL=1, START=2),

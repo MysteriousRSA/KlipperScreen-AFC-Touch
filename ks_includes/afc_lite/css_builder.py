@@ -22,7 +22,7 @@ FONT_ROLES: Dict[str, Tuple[str, Tuple[int, int, int, int, int, int]]] = {
     "header":       (".afc-header-text",                 (14, 14, 15, 15, 18, 21)),
     "button":       ("button.afc-quick-btn, button.afc-pager-btn, button.afc-filter-chip, "
                      "button.afc-back-btn, button.afc-choice-btn", (14, 14, 14, 15, 16, 18)),
-    "title":        (".afc-lane-title",                  (15, 16, 18, 18, 20, 24)),
+    "title":        (".afc-lane-title, .afc-bypass-title", (15, 16, 18, 18, 20, 24)),
     "material":     (".afc-lane-material",               (14, 14, 15, 15, 16, 19)),
     "weight":       (".afc-lane-weight",                 (14, 14, 14, 14, 15, 17)),
     "badge":        (".afc-status-badge",                (14, 14, 14, 14, 15, 17)),
@@ -31,7 +31,8 @@ FONT_ROLES: Dict[str, Tuple[str, Tuple[int, int, int, int, int, int]]] = {
     "pager":        (".afc-pager-label",                 (14, 14, 14, 14, 15, 17)),
     "detail_title": (".afc-detail-title",                (16, 17, 18, 18, 20, 24)),
     "detail_sub":   (".afc-detail-subtitle",             (14, 14, 15, 15, 16, 19)),
-    "notice":       (".afc-notice-banner",               (14, 14, 14, 14, 15, 17)),
+    "notice":       (".afc-notice-banner, .afc-bypass-caption, .afc-bypass-edit label",
+                     (14, 14, 14, 14, 15, 17)),
     "action":       ("button.afc-action-btn, .afc-action-label", (16, 17, 20, 20, 22, 26)),
     "trigger":      ("button.afc-spool-trigger-btn, button.afc-edit-btn", (14, 15, 16, 16, 17, 19)),
     "spool_name":   (".afc-spool-name",                  (15, 15, 16, 16, 17, 20)),
@@ -163,5 +164,18 @@ def build_css(tier: str, font_pt: int = DEFAULT_FONT_PT) -> str:
         badge_padding = "2px 8px"
     rules.append(f"{_PREFIX}button.afc-lane-card {{ padding: {card_padding}; }}")
     rules.append(f"{_PREFIX}.afc-status-badge {{ padding: {badge_padding}; }}")
+
+    # Compact sizes must share this provider, which takes precedence over style.css.
+    rules.extend((
+        f"{_PREFIX}button.afc-tight-card .afc-status-badge "
+        f"{{ font-size: {MIN_FONT_PX}px; padding: 2px 1px; }}",
+        f"{_PREFIX}button.afc-tight-card.afc-card-empty .afc-lane-material "
+        f"{{ font-size: {MIN_FONT_PX}px; }}",
+        f"{_PREFIX}.afc-overview-header.afc-narrow .afc-header-text "
+        f"{{ font-size: {MIN_FONT_PX}px; }}",
+        f"{_PREFIX}.afc-overview-header.afc-narrow button "
+        f"{{ font-size: {MIN_FONT_PX}px; min-width: 38px; }}",
+        f".afc-lite-root.afc-short-detail .afc-detail-subtitle {{ font-size: {MIN_FONT_PX}px; }}",
+    ))
 
     return "\n".join(rules) + "\n"

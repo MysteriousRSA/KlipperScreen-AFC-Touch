@@ -49,6 +49,11 @@ class LayoutSpec:
     color_swatch_size: int = 34
     layout_mode: str = "auto"
     max_font_pt: int = 18
+    narrow_header: bool = False
+    compact_pager: bool = False
+    panel_width: int = 0
+    tight_card: bool = False
+    unit_position: str = "badge"
 
 
 def _card_padding_y(tier: str) -> int:
@@ -75,6 +80,7 @@ def _estimated_card_text_height(
     rows: int,
     vertical_cards: bool,
     show_weight: bool = True,
+    stack_unit: bool = False,
 ) -> int:
     """Conservative pixel height required by card labels, badge, padding, and borders."""
     fs = font_sizes_for(tier, font_pt)
@@ -87,7 +93,8 @@ def _estimated_card_text_height(
         # In the 1-row Lanes layout, material and weight stack vertically so long
         # material names (e.g. ASA-CF, PETG-GF) keep the full card width.
         weight_h = int(math.ceil(fs["weight"] * 1.32)) if (rows == 1 and show_weight) else 0
-        return title_h + mat_h + weight_h + badge_h + (spacing * 3) + card_chrome
+        unit_h = math.ceil(fs["unit"] * 1.32) + 2 if stack_unit else 0
+        return title_h + mat_h + weight_h + unit_h + badge_h + (spacing * 3) + card_chrome
     return title_h + mat_h + 2 + badge_h + spacing + card_chrome
 
 
@@ -118,11 +125,12 @@ def _font_fits_vertical(
     font_pt: int,
     is_allocated: bool,
     show_weight: bool = True,
+    stack_unit: bool = False,
 ) -> bool:
     card_h = _available_card_height(
         height, tier, outer_margin, card_spacing, rows, font_pt, is_allocated
     )
-    text_h = _estimated_card_text_height(tier, font_pt, rows, vertical_cards, show_weight=show_weight)
+    text_h = _estimated_card_text_height(tier, font_pt, rows, vertical_cards, show_weight, stack_unit)
     if vertical_cards:
         if tier == "ultra_compact" or height <= 360:
             min_spool_h = 34
@@ -189,7 +197,7 @@ def compute_layout(
             card_spacing = 8 if effective_mode == "grid" else 6
             outer_margin = 8 if effective_mode == "grid" else 6
             compact_header = False
-        show_unit_label = w >= 460
+        show_unit_label = True
         stack_detail_actions = True
     elif h <= 340 and w <= 560:
         tier = "ultra_compact"
@@ -296,18 +304,29 @@ def compute_layout(
         stack_detail_actions = True
 
     total_pages = max(1, math.ceil(count / lanes_per_page))
+    panel_width = w if is_allocated or is_portrait else w - (42 if compact_header else 52)
+    narrow_header = panel_width < 390
+    compact_pager = panel_width < 560 and total_pages > 1
+    # Portrait puts the action bar below the panel. GTK allocations exclude it.
+    grid_height = h - 40 if is_portrait and not is_allocated else h
     visible_on_page = min(count, lanes_per_page)
     rows = max(1, math.ceil(visible_on_page / columns))
 
     vertical_cards = not (h <= 340 and rows >= 2)
+    card_width = (panel_width - 2 * outer_margin - (columns - 1) * card_spacing) / columns
+    # Narrow portrait grids can share the title row and keep their font budget.
+    unit_position = "badge"
+    if show_unit_label and count > 4 and vertical_cards and card_width < 212:
+        unit_position = "title" if narrow_header else "stacked"
+    stack_unit = unit_position == "stacked"
 
     # Cap font size intelligently so cards never push the GTK/Wayland window taller
     # than the display while keeping the user's chosen Lanes/Grid layout intact.
     max_font_pt = 12
     for candidate_pt in VALID_FONT_PTS:
         if _font_fits_vertical(
-            w, h, tier, outer_margin, card_spacing, columns, rows,
-            vertical_cards, candidate_pt, is_allocated, show_weight=show_weight,
+            w, grid_height, tier, outer_margin, card_spacing, columns, rows,
+            vertical_cards, candidate_pt, is_allocated, show_weight, stack_unit,
         ):
             max_font_pt = candidate_pt
     if pt > max_font_pt:
@@ -359,9 +378,9 @@ def compute_layout(
 
         # Dynamically cap swatch height so swatch + scaled text + chrome always fits.
         card_h = _available_card_height(
-            h, tier, outer_margin, card_spacing, rows, pt, is_allocated
+            grid_height, tier, outer_margin, card_spacing, rows, pt, is_allocated
         )
-        text_h = _estimated_card_text_height(tier, pt, rows, vertical_cards, show_weight=show_weight)
+        text_h = _estimated_card_text_height(tier, pt, rows, vertical_cards, show_weight, stack_unit)
         budget_swatch = int((max(0.0, card_h - text_h) - 2.0) / _SPOOL_FEED_HEIGHT_RATIO)
         swatch_size = max(24, min(swatch_size, budget_swatch))
     else:
@@ -382,6 +401,11 @@ def compute_layout(
         show_weight=show_weight,
         show_unit_label=show_unit_label,
         compact_header=compact_header,
+        narrow_header=narrow_header,
+        compact_pager=compact_pager,
+        panel_width=panel_width,
+        tight_card=card_width < 125,
+        unit_position=unit_position,
         stack_detail_actions=stack_detail_actions,
         font_size=pt,
         spool_columns=spool_columns,
