@@ -772,7 +772,11 @@ class _LaneCard(Gtk.Button):
         self.accent_bar = _AccentBar(width=bar_width)
         outer.pack_start(self.accent_bar, False, False, 0)
 
-        body_spacing = 2 if layout.tier == "ultra_compact" else (4 if (narrow_card or not layout.vertical_cards) else 6)
+        body_spacing = (
+            2
+            if (layout.tier == "ultra_compact" or (layout.rows >= 2 and layout.tier in ("compact", "standard")))
+            else (4 if (narrow_card or not layout.vertical_cards) else 6)
+        )
         body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=body_spacing)
         body.set_hexpand(True)
         body.set_vexpand(True)
@@ -1167,12 +1171,21 @@ class Panel(ScreenPanel):
 
         page.pack_start(header, False, False, 0)
 
+        self._grid_scroll = Gtk.ScrolledWindow()
+        self._grid_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self._grid_scroll.set_hexpand(True)
+        self._grid_scroll.set_vexpand(True)
+        self._grid_scroll.set_kinetic_scrolling(True)
+        self._grid_scroll.set_capture_button_press(True)
+        self._constrain_scrolled_window(self._grid_scroll, horizontal=False)
+
         self._grid = Gtk.Grid()
         self._grid.set_column_homogeneous(True)
         self._grid.set_row_homogeneous(True)
         self._grid.set_hexpand(True)
         self._grid.set_vexpand(True)
-        page.pack_start(self._grid, True, True, 0)
+        self._grid_scroll.add(self._grid)
+        page.pack_start(self._grid_scroll, True, True, 0)
 
         return page
 
@@ -1724,10 +1737,10 @@ class Panel(ScreenPanel):
         body.set_hexpand(True)
 
         # Font Size Section
-        size_hdr = Gtk.Label(label="Font Size")
-        size_hdr.set_xalign(0.0)
-        size_hdr.get_style_context().add_class("afc-section-title")
-        body.pack_start(size_hdr, False, False, 0)
+        self._size_hdr = Gtk.Label(label="Font Size")
+        self._size_hdr.set_xalign(0.0)
+        self._size_hdr.get_style_context().add_class("afc-section-title")
+        body.pack_start(self._size_hdr, False, False, 0)
 
         size_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         size_row.set_homogeneous(True)
@@ -2156,7 +2169,12 @@ class Panel(ScreenPanel):
         self._alloc_width = w
         self._alloc_height = h
         new_layout = compute_layout(
-            w, h, len(self._state.lanes), self._settings.font_size, self._settings.layout_mode
+            w,
+            h,
+            len(self._state.lanes),
+            self._settings.font_size,
+            self._settings.layout_mode,
+            is_allocated=True,
         )
         if new_layout != self._layout and not self._relayout_pending:
             self._relayout_pending = True
@@ -2186,8 +2204,14 @@ class Panel(ScreenPanel):
     def _render(self) -> None:
         width, height = self._effective_viewport_size()
         lane_count = len(self._state.lanes)
+        is_alloc = self._alloc_width > 0 and self._alloc_height > 0
         self._layout = compute_layout(
-            width, height, lane_count, self._settings.font_size, self._settings.layout_mode
+            width,
+            height,
+            lane_count,
+            self._settings.font_size,
+            self._settings.layout_mode,
+            is_allocated=is_alloc,
         )
         self._apply_layout_metrics(self._layout)
 
@@ -2895,6 +2919,9 @@ class Panel(ScreenPanel):
     def _on_set_text_scale(self, font_pt: int) -> None:
         if font_pt not in VALID_FONT_PTS:
             return
+        max_pt = getattr(self._layout, "max_font_pt", 18)
+        if font_pt > max_pt:
+            return
         self._settings = replace(self._settings, font_size=font_pt)
         save_settings(self._settings)
         self._render()
@@ -2944,9 +2971,17 @@ class Panel(ScreenPanel):
         self._render()
 
     def _render_settings_view(self) -> None:
+        max_pt = getattr(self._layout, "max_font_pt", 18)
+        effective_pt = getattr(self._layout, "font_size", self._settings.font_size)
+        if hasattr(self, "_size_hdr"):
+            if max_pt < 18:
+                self._size_hdr.set_text(f"Font Size (Max {max_pt}pt for this display / layout)")
+            else:
+                self._size_hdr.set_text("Font Size")
         for pt, btn in self._scale_btns.items():
+            btn.set_sensitive(pt <= max_pt)
             ctx = btn.get_style_context()
-            if pt == self._settings.font_size:
+            if pt == effective_pt:
                 ctx.add_class("afc-choice-current")
                 ctx.add_class("active")
             else:

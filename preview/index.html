@@ -1038,8 +1038,8 @@ function computeLayout(width, height, laneCount, fontSize = 12, layoutMode = "au
   const w = Math.max(240, width);
   const h = Math.max(200, height);
   const count = Math.max(1, laneCount);
-  const pt = normalizeFontPt(fontSize);
-  const scaleFactor = pt / 12;
+  let pt = normalizeFontPt(fontSize);
+  let scaleFactor = pt / 12;
   let normMode = typeof layoutMode === "string" ? layoutMode.trim().toLowerCase() : "auto";
   if (!["auto", "vertical", "grid"].includes(normMode)) normMode = "auto";
   const isPortrait = h > w + 20;
@@ -1133,6 +1133,69 @@ function computeLayout(width, height, laneCount, fontSize = 12, layoutMode = "au
   const rows = Math.max(1, Math.ceil(visibleOnPage / columns));
 
   const verticalCards = !(h <= 340 && rows >= 2);
+  const scaledRolePx = (role, fpt) => {
+    const idx = Math.max(0, TIER_ORDER.indexOf(tier));
+    const ratio = fontScaleRatio(fpt);
+    const effRatio = (MINOR_ROLES.has(role) && ratio > 1.0) ? 1.0 + (ratio - 1.0) * 0.45 : ratio;
+    return Math.max(14, Math.round(FONT_ROLES[role][1][idx] * effRatio));
+  };
+  const cardPadY = tier === "ultra_compact" ? 5 : ((tier === "compact" || tier === "portrait") ? 6 : (tier === "xlarge" ? 12 : 8));
+  const bodySpacing = (tier === "ultra_compact" || (rows >= 2 && (tier === "compact" || tier === "standard")))
+    ? 2
+    : ((tier === "compact" || tier === "portrait" || !verticalCards) ? 4 : 6);
+  const estTextH = (fpt) => {
+    const titleH = Math.ceil(scaledRolePx("title", fpt) * 1.36);
+    const matH = Math.ceil(scaledRolePx("material", fpt) * 1.36);
+    const badgeH = Math.ceil(scaledRolePx("badge", fpt) * 1.32) + 8;
+    const chrome = (cardPadY * 2) + 4;
+    return verticalCards
+      ? titleH + matH + badgeH + (bodySpacing * 3) + chrome
+      : titleH + matH + 2 + badgeH + bodySpacing + chrome;
+  };
+  const availCardH = (fpt) => {
+    const usableH = Math.max(160, h - 40);
+    const ratio = fontScaleRatio(fpt);
+    const extra = ratio >= 1.45 ? 6 : (ratio >= 1.15 ? 4 : 0);
+    const btnH = (tier === "ultra_compact" ? 40 : (tier === "xlarge" ? 52 : 44)) + extra;
+    const headerH = btnH + 12;
+    const chromeY = (outerMargin * 2) + (cardSpacing * rows);
+    return (usableH - headerH - chromeY) / Math.max(1, rows);
+  };
+  const fontFits = (fpt) => {
+    const cardH = availCardH(fpt);
+    const textH = estTextH(fpt);
+    if (verticalCards) {
+      const minSpoolH = (tier === "ultra_compact" || h <= 360) ? 34 : (rows >= 2 ? 46 : 52);
+      if (cardH < textH + minSpoolH) return false;
+    } else if (cardH < textH + 8) {
+      return false;
+    }
+    const usableW = Math.max(180, w - (2 * outerMargin) - (cardSpacing * (columns - 1)));
+    const cardW = usableW / Math.max(1, columns);
+    if (verticalCards && cardW < scaledRolePx("title", fpt) * 4.4) return false;
+    return true;
+  };
+  let maxFontPt = 12;
+  for (const candPt of [12, 14, 16, 18]) {
+    if (fontFits(candPt)) maxFontPt = candPt;
+  }
+  let effSpoolCols = spoolColumns, effBrandCols = brandColumns, effColorCols = colorColumns;
+  let effMatCols = materialColumns, effWeightCols = weightColumns, effEditCols = editColumns;
+  if (pt > maxFontPt) {
+    pt = maxFontPt;
+    scaleFactor = pt / 12.0;
+    effSpoolCols = (tier === "xlarge" && pt === 12 && effW >= 1120) ? 3
+      : (!isPortrait && effW >= Math.floor(640 * (pt >= 18 ? 1.12 : 1))) ? 2
+      : (isPortrait && effW >= Math.floor(660 * scaleFactor)) ? 2 : 1;
+    const mbc = effW < Math.floor(360 * scaleFactor) ? 1 : 2;
+    effBrandCols = Math.max(mbc, Math.min(5, Math.floor(effW / (205 * scaleFactor))));
+    effColorCols = Math.max(mbc, Math.min(5, Math.floor(effW / (215 * scaleFactor))));
+    effMatCols = Math.max(2, Math.min(materialCap, Math.floor(effW / (150 * scaleFactor))));
+    effWeightCols = Math.max(2, Math.min(4, Math.floor(effW / (115 * scaleFactor))));
+    effEditCols = Math.max(2, Math.min(8, effMatCols));
+    if (w < 560 && pt >= 16) stackDetailActions = true;
+  }
+
   if (verticalCards) {
     if (rows === 1) {
       if (tier === "ultra_compact") swatchSize = pt === 12 ? 54 : 44;
@@ -1148,6 +1211,8 @@ function computeLayout(width, height, laneCount, fontSize = 12, layoutMode = "au
       else if (tier === "large") swatchSize = 76;
       else swatchSize = 88;
     }
+    const budgetSwatch = Math.floor((Math.max(0, availCardH(pt) - estTextH(pt)) - 2) / 1.18);
+    swatchSize = Math.max(24, Math.min(swatchSize, budgetSwatch));
   } else {
     swatchSize = w < 380 ? 28 : 30;
   }
@@ -1156,9 +1221,9 @@ function computeLayout(width, height, laneCount, fontSize = 12, layoutMode = "au
   return {
     tier, cssClass, columns, rows, lanesPerPage, totalPages,
     swatchSize, cardSpacing, outerMargin, showWeight, showUnitLabel,
-    compactHeader, stackDetailActions, textScale: pt, spoolColumns, editColumns,
-    brandColumns, materialColumns, colorColumns, weightColumns, verticalCards, colorSwatchSize,
-    layoutMode: normMode
+    compactHeader, stackDetailActions, textScale: pt, spoolColumns: effSpoolCols, editColumns: effEditCols,
+    brandColumns: effBrandCols, materialColumns: effMatCols, colorColumns: effColorCols, weightColumns: effWeightCols,
+    verticalCards, colorSwatchSize, layoutMode: normMode, maxFontPt
   };
 }
 
@@ -1663,10 +1728,10 @@ function render() {
         </div>
         <div class="afc-spool-scroll">
           <div style="display:flex; flex-direction:column; gap:8px;">
-            <div class="afc-section-title">Font Size</div>
+            <div class="afc-section-title">${layout.maxFontPt < 18 ? `Font Size (Max ${layout.maxFontPt}pt for this display / layout)` : "Font Size"}</div>
             <div class="afc-choice-row">
               ${[12, 14, 16, 18].map(s => `
-                <button class="afc-choice-btn ${sim.textScale === s ? "afc-choice-current" : ""}" data-set-scale="${s}">${s}pt</button>
+                <button class="afc-choice-btn ${layout.textScale === s ? "afc-choice-current" : ""}" data-set-scale="${s}" ${s > layout.maxFontPt ? "disabled" : ""}>${s}pt</button>
               `).join("")}
             </div>
             <div class="afc-section-title">Lane Layout</div>
@@ -1685,7 +1750,12 @@ function render() {
       </div>`;
     document.getElementById("settingsBackBtn").onclick = () => { sim.subpage = "overview"; render(); };
     root.querySelectorAll("[data-set-scale]").forEach(btn => {
-      btn.onclick = () => { sim.textScale = parseInt(btn.dataset.setScale, 10); render(); };
+      btn.onclick = () => {
+        const nextPt = parseInt(btn.dataset.setScale, 10);
+        if (nextPt > layout.maxFontPt) return;
+        sim.textScale = nextPt;
+        render();
+      };
     });
     root.querySelectorAll("[data-set-layout]").forEach(btn => {
       btn.onclick = () => { sim.layoutMode = btn.dataset.setLayout; render(); };

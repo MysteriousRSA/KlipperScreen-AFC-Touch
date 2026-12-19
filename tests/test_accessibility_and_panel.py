@@ -254,6 +254,38 @@ class TestAccessibilityAndData(unittest.TestCase):
         self.assertEqual(round(fonts_18["header"] / fonts_12["header"], 1), 1.5)
         self.assertLess(fonts_18["badge"], round(fonts_12["badge"] * 1.5))
 
+    def test_font_size_capped_by_resolution_and_layout(self) -> None:
+        # 800x480 Grid caps at 16pt with smaller spool so 2 rows fit inside ~440px usable height.
+        grid_800 = compute_layout(800, 480, 4, font_size=18, layout_mode="grid")
+        self.assertEqual((grid_800.columns, grid_800.rows), (2, 2))
+        self.assertEqual(grid_800.max_font_pt, 16)
+        self.assertEqual(grid_800.font_size, 16)
+        self.assertLessEqual(grid_800.swatch_size, 45)
+
+        # 800x480 Lanes (1 row) still supports the full 18pt setting.
+        lanes_800 = compute_layout(800, 480, 4, font_size=18, layout_mode="vertical")
+        self.assertEqual((lanes_800.columns, lanes_800.rows), (4, 1))
+        self.assertEqual(lanes_800.max_font_pt, 18)
+        self.assertEqual(lanes_800.font_size, 18)
+
+        # Small 480x400 Grid caps at 12pt; large 1024x600 Grid allows full 18pt.
+        grid_480 = compute_layout(480, 400, 4, font_size=18, layout_mode="grid")
+        self.assertEqual(grid_480.max_font_pt, 12)
+        self.assertEqual(grid_480.font_size, 12)
+        grid_1024 = compute_layout(1024, 600, 4, font_size=18, layout_mode="grid")
+        self.assertEqual(grid_1024.max_font_pt, 18)
+        self.assertEqual(grid_1024.font_size, 18)
+
+        # Portrait 4-column Lanes caps at 16pt to avoid cramped narrow labels.
+        lanes_port = compute_layout(480, 800, 4, font_size=18, layout_mode="vertical")
+        self.assertEqual(lanes_port.max_font_pt, 16)
+        self.assertEqual(lanes_port.font_size, 16)
+
+        # Allocated height respects the real widget bounds without double-subtracting chrome.
+        alloc_grid = compute_layout(740, 440, 4, font_size=18, layout_mode="grid", is_allocated=True)
+        self.assertLessEqual(alloc_grid.font_size, alloc_grid.max_font_pt)
+        self.assertEqual((alloc_grid.columns, alloc_grid.rows), (2, 2))
+
     def test_spool_selection_recent_and_material_sort(self) -> None:
         spools = (
             SpoolInfo(1, "A", material="ABS"),

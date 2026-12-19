@@ -12,6 +12,14 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+from .css_builder import font_sizes_for, touch_min_for
+
+VALID_FONT_PTS = (12, 14, 16, 18)
+# Conservative allowance for KlipperScreen's top titlebar when computing layout
+# from full screen dimensions instead of allocated widget geometry.
+PANEL_CHROME_HEIGHT_PX = 40
+_SPOOL_FEED_HEIGHT_RATIO = 1.18
+
 
 @dataclass(frozen=True)
 class LayoutSpec:
@@ -40,6 +48,95 @@ class LayoutSpec:
     vertical_cards: bool = False
     color_swatch_size: int = 34
     layout_mode: str = "auto"
+    max_font_pt: int = 18
+
+
+def _card_padding_y(tier: str) -> int:
+    if tier == "ultra_compact":
+        return 5
+    if tier in ("compact", "portrait"):
+        return 6
+    if tier == "xlarge":
+        return 12
+    return 8
+
+
+def _card_body_spacing(tier: str, rows: int, vertical_cards: bool) -> int:
+    if tier == "ultra_compact" or (rows >= 2 and tier in ("compact", "standard")):
+        return 2
+    if tier in ("compact", "portrait") or not vertical_cards:
+        return 4
+    return 6
+
+
+def _estimated_card_text_height(
+    tier: str,
+    font_pt: int,
+    rows: int,
+    vertical_cards: bool,
+) -> int:
+    """Conservative pixel height required by card labels, badge, padding, and borders."""
+    fs = font_sizes_for(tier, font_pt)
+    spacing = _card_body_spacing(tier, rows, vertical_cards)
+    title_h = int(math.ceil(fs["title"] * 1.36))
+    mat_h = int(math.ceil(fs["material"] * 1.36))
+    badge_h = int(math.ceil(fs["badge"] * 1.32)) + 8
+    card_chrome = (_card_padding_y(tier) * 2) + 4
+    if vertical_cards:
+        return title_h + mat_h + badge_h + (spacing * 3) + card_chrome
+    return title_h + mat_h + 2 + badge_h + spacing + card_chrome
+
+
+def _available_card_height(
+    height: int,
+    tier: str,
+    outer_margin: int,
+    card_spacing: int,
+    rows: int,
+    font_pt: int,
+    is_allocated: bool,
+) -> float:
+    usable_h = float(height if is_allocated else max(160, height - PANEL_CHROME_HEIGHT_PX))
+    header_h = float(touch_min_for(tier, font_pt)["button"] + 12)
+    chrome_y = float((outer_margin * 2) + (card_spacing * rows))
+    return (usable_h - header_h - chrome_y) / float(max(1, rows))
+
+
+def _font_fits_vertical(
+    width: int,
+    height: int,
+    tier: str,
+    outer_margin: int,
+    card_spacing: int,
+    columns: int,
+    rows: int,
+    vertical_cards: bool,
+    font_pt: int,
+    is_allocated: bool,
+) -> bool:
+    card_h = _available_card_height(
+        height, tier, outer_margin, card_spacing, rows, font_pt, is_allocated
+    )
+    text_h = _estimated_card_text_height(tier, font_pt, rows, vertical_cards)
+    if vertical_cards:
+        if tier == "ultra_compact" or height <= 360:
+            min_spool_h = 34
+        elif rows >= 2:
+            min_spool_h = 46
+        else:
+            min_spool_h = 52
+        if card_h < text_h + min_spool_h:
+            return False
+    else:
+        if card_h < text_h + 8:
+            return False
+    # Also ensure the smallest horizontal card keeps room for short labels.
+    usable_w = max(180, width - (2 * outer_margin) - (card_spacing * (columns - 1)))
+    card_w = usable_w / float(max(1, columns))
+    fs = font_sizes_for(tier, font_pt)
+    if vertical_cards and card_w < fs["title"] * 4.4:
+        return False
+    return True
 
 
 def compute_layout(
@@ -48,6 +145,7 @@ def compute_layout(
     lane_count: int,
     font_size: int = 12,
     layout_mode: str = "auto",
+    is_allocated: bool = False,
 ) -> LayoutSpec:
     """Calculate grid geometry and density flags for a given screen size."""
     w = max(240, int(width or 800))
@@ -195,6 +293,37 @@ def compute_layout(
     rows = max(1, math.ceil(visible_on_page / columns))
 
     vertical_cards = not (h <= 340 and rows >= 2)
+
+    # Cap font size intelligently so cards never push the GTK/Wayland window taller
+    # than the display while keeping the user's chosen Lanes/Grid layout intact.
+    max_font_pt = 12
+    for candidate_pt in VALID_FONT_PTS:
+        if _font_fits_vertical(
+            w, h, tier, outer_margin, card_spacing, columns, rows,
+            vertical_cards, candidate_pt, is_allocated,
+        ):
+            max_font_pt = candidate_pt
+    if pt > max_font_pt:
+        pt = max_font_pt
+        scale_factor = pt / 12.0
+        # Recompute font-dependent sub-grid counts with capped effective font size.
+        if tier == "xlarge" and pt == 12 and eff_w >= 1120:
+            spool_columns = 3
+        elif not is_portrait and eff_w >= int(640 * (1.12 if pt >= 18 else 1.0)):
+            spool_columns = 2
+        elif is_portrait and eff_w >= int(660 * scale_factor):
+            spool_columns = 2
+        else:
+            spool_columns = 1
+        min_bc = 1 if eff_w < int(360 * scale_factor) else 2
+        brand_columns = max(min_bc, min(5, int(eff_w // (205 * scale_factor))))
+        color_columns = max(min_bc, min(5, int(eff_w // (215 * scale_factor))))
+        material_columns = max(2, min(material_cap, int(eff_w // (150 * scale_factor))))
+        weight_columns = max(2, min(4, int(eff_w // (115 * scale_factor))))
+        edit_columns = max(2, min(8, material_columns))
+        if w < 560 and pt >= 16:
+            stack_detail_actions = True
+
     if vertical_cards:
         if rows == 1:
             if tier == "ultra_compact":
@@ -220,6 +349,14 @@ def compute_layout(
                 swatch_size = 76
             else:
                 swatch_size = 88
+
+        # Dynamically cap swatch height so swatch + scaled text + chrome always fits.
+        card_h = _available_card_height(
+            h, tier, outer_margin, card_spacing, rows, pt, is_allocated
+        )
+        text_h = _estimated_card_text_height(tier, pt, rows, vertical_cards)
+        budget_swatch = int((max(0.0, card_h - text_h) - 2.0) / _SPOOL_FEED_HEIGHT_RATIO)
+        swatch_size = max(24, min(swatch_size, budget_swatch))
     else:
         swatch_size = 28 if w < 380 else 30
 
@@ -249,4 +386,5 @@ def compute_layout(
         vertical_cards=vertical_cards,
         color_swatch_size=color_swatch_size,
         layout_mode=norm_mode,
+        max_font_pt=max_font_pt,
     )
