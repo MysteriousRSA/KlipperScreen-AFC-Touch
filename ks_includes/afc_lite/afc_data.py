@@ -232,7 +232,19 @@ class AFCState:
     current_state: str = ""
     extruder_temp_c: Optional[float] = None
     extruder_target_c: Optional[float] = None
+    bed_temp_c: Optional[float] = None
+    bed_target_c: Optional[float] = None
     toolhead_sensor: Optional[bool] = None
+
+    def needs_bed_heat(self, target_c: Optional[int]) -> bool:
+        """True if lane defines a bed temp > 0 and the bed is not yet heated/heating to it."""
+        if target_c is None or target_c <= 0:
+            return False
+        if self.bed_target_c is not None and self.bed_target_c >= float(target_c) - 1.0:
+            return False
+        if self.bed_temp_c is not None and self.bed_temp_c >= float(target_c) - 2.0:
+            return False
+        return True
 
     @property
     def is_nozzle_cold(self) -> bool:
@@ -433,6 +445,18 @@ def parse_afc_state(printer_data: Optional[Dict[str, Any]]) -> AFCState:
         except (ValueError, TypeError):
             pass
 
+    bed_obj = printer_data.get("heater_bed")
+    bed_temp_c: Optional[float] = None
+    bed_target_c: Optional[float] = None
+    if isinstance(bed_obj, dict):
+        try:
+            if bed_obj.get("temperature") is not None:
+                bed_temp_c = float(bed_obj.get("temperature"))
+            if bed_obj.get("target") is not None:
+                bed_target_c = float(bed_obj.get("target"))
+        except (ValueError, TypeError):
+            pass
+
     error_state = _to_bool(afc_obj.get("error_state")) or current_state.lower() == "error"
 
     message = ""
@@ -510,6 +534,8 @@ def parse_afc_state(printer_data: Optional[Dict[str, Any]]) -> AFCState:
         current_state=current_state,
         extruder_temp_c=extruder_temp_c,
         extruder_target_c=extruder_target_c,
+        bed_temp_c=bed_temp_c,
+        bed_target_c=bed_target_c,
         toolhead_sensor=toolhead_sensor,
     )
 
@@ -622,6 +648,12 @@ def gcode_preheat(temp_c: int) -> str:
     """Build safe G-code to preheat the hotend for filament swap."""
     safe_temp = max(170, min(320, int(temp_c)))
     return f"M104 S{safe_temp}"
+
+
+def gcode_preheat_bed(temp_c: int) -> str:
+    """Build safe G-code to preheat the heated bed."""
+    safe_temp = max(0, min(160, int(temp_c)))
+    return f"M140 S{safe_temp}"
 
 
 def gcode_set_runout(lane_name: str, backup_lane: Optional[str]) -> str:

@@ -152,11 +152,21 @@ class TestAccessibilityAndData(unittest.TestCase):
             }
         )
         self.assertTrue(state.is_nozzle_cold)
+        self.assertTrue(state.needs_bed_heat(60))
+        self.assertFalse(state.needs_bed_heat(0))
+        self.assertFalse(state.needs_bed_heat(None))
+        bed_hot = parse_afc_state(
+            {"AFC": {"lanes": ["lane1"]}, "AFC_stepper lane1": {"prep": True, "bed_temp": 60}, "heater_bed": {"temperature": 25.0, "target": 60.0}}
+        )
+        self.assertFalse(bed_hot.needs_bed_heat(60))
         l1 = state.lanes[0]
         self.assertEqual(l1.extruder_temp, 260)
         self.assertEqual(l1.runout_lane, "lane2")
         self.assertEqual(l1.path_summary(state.toolhead_sensor), "Sensors: Lane ✓ · Hub ✓ · Toolhead ✗")
         self.assertEqual(gcode_preheat(260), "M104 S260")
+        from ks_includes.afc_lite.afc_data import gcode_preheat_bed
+        self.assertEqual(gcode_preheat_bed(60), "M140 S60")
+        self.assertEqual(gcode_preheat_bed(200), "M140 S160")
         self.assertEqual(gcode_set_runout("lane1", "lane2"), "SET_RUNOUT LANE=lane1 RUNOUT=lane2")
         self.assertEqual(gcode_set_runout("lane1", None), "SET_RUNOUT LANE=lane1 RUNOUT=NONE")
         self.assertEqual(gcode_set_weight("lane1", 850), "SET_WEIGHT LANE=lane1 WEIGHT=850")

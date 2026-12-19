@@ -2252,6 +2252,8 @@ function render() {
 
     const showPreheat = !sim.isPrinting && sim.nozzleCold && (lane.active || lane.status === "ready");
     const preheatTemp = lane.temp || 200;
+    const preheatBedTemp = lane.bedTemp || 0;
+    const showPreheatBed = !sim.isPrinting && sim.bedCold !== false && preheatBedTemp > 0 && (lane.active || lane.status === "ready");
 
     let noticeHtml = "";
     if (sim.feedbackText) {
@@ -2316,7 +2318,7 @@ function render() {
           </div>
         </div>
         ${noticeHtml}
-        ${showPreheat ? `<button class="afc-edit-btn afc-btn-warn" id="preheatBtn">Heat Nozzle to ${preheatTemp}°C</button>` : ""}
+        ${(showPreheat || showPreheatBed) ? `<div class="afc-choice-row">${showPreheat ? `<button class="afc-edit-btn afc-btn-warn" id="preheatBtn">Heat Nozzle to ${preheatTemp}°C</button>` : ""}${showPreheatBed ? `<button class="afc-edit-btn afc-btn-warn" id="preheatBedBtn">Heat Bed to ${preheatBedTemp}°C</button>` : ""}</div>` : ""}
         <div class="afc-action-box ${layout.stackDetailActions ? "vertical" : ""}" style="gap:${layout.cardSpacing}px;">
           <button class="afc-action-btn ${inlineCls} ${pCls}" id="primaryBtn" ${pDis ? "disabled" : ""}>${actionIconSvg(pIcon, iconPx, pHex)}<span>${pLabel}</span></button>
           <button class="afc-action-btn ${inlineCls} ${sCls}" id="secondaryBtn" ${sDis ? "disabled" : ""}>${actionIconSvg(sIcon, iconPx, sHex)}<span>${sLabel}</span></button>
@@ -2334,6 +2336,14 @@ function render() {
         logGcode(`M104 S${preheatTemp}`, "Preheat nozzle");
         sim.nozzleCold = false;
         showFeedback(`Heating nozzle to ${preheatTemp}°C...`);
+        render();
+      };
+    }
+    if (showPreheatBed) {
+      document.getElementById("preheatBedBtn").onclick = () => {
+        logGcode(`M140 S${preheatBedTemp}`, "Preheat bed");
+        sim.bedCold = false;
+        showFeedback(`Heating bed to ${preheatBedTemp}°C...`);
         render();
       };
     }

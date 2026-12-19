@@ -37,6 +37,7 @@ from ks_includes.afc_lite.afc_data import (  # noqa: E402
     gcode_eject_lane,
     gcode_load_lane,
     gcode_preheat,
+    gcode_preheat_bed,
     gcode_prep,
     gcode_reset,
     gcode_set_color,
@@ -1284,6 +1285,10 @@ class Panel(ScreenPanel):
         self._detail_notice.get_style_context().add_class("afc-notice-banner")
         detail_body.pack_start(self._detail_notice, False, False, 0)
 
+        self._preheat_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self._preheat_row.set_homogeneous(True)
+        self._preheat_row.set_hexpand(True)
+
         self._preheat_btn = Gtk.Button(label="Heat Nozzle to 200°C")
         self._preheat_btn.set_can_focus(False)
         self._preheat_btn.set_hexpand(True)
@@ -1292,7 +1297,19 @@ class Panel(ScreenPanel):
         self._preheat_btn.get_style_context().add_class("color2")
         self._configure_single_line_button(self._preheat_btn)
         self._preheat_btn.connect("clicked", self._on_preheat_clicked)
-        detail_body.pack_start(self._preheat_btn, False, False, 0)
+        self._preheat_row.pack_start(self._preheat_btn, True, True, 0)
+
+        self._preheat_bed_btn = Gtk.Button(label="Heat Bed to 60°C")
+        self._preheat_bed_btn.set_can_focus(False)
+        self._preheat_bed_btn.set_hexpand(True)
+        self._preheat_bed_btn.get_style_context().add_class("afc-edit-btn")
+        self._preheat_bed_btn.get_style_context().add_class("afc-btn-warn")
+        self._preheat_bed_btn.get_style_context().add_class("color2")
+        self._configure_single_line_button(self._preheat_bed_btn)
+        self._preheat_bed_btn.connect("clicked", self._on_preheat_bed_clicked)
+        self._preheat_row.pack_start(self._preheat_bed_btn, True, True, 0)
+
+        detail_body.pack_start(self._preheat_row, False, False, 0)
 
         self._action_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         self._action_box.set_homogeneous(True)
@@ -1967,7 +1984,10 @@ class Panel(ScreenPanel):
         )
         if not afc_or_print:
             ext = data.get("extruder")
-            if not isinstance(ext, dict) or not self._extruder_crossed_cold_threshold(ext):
+            bed = data.get("heater_bed")
+            ext_crossed = isinstance(ext, dict) and self._extruder_crossed_cold_threshold(ext)
+            bed_crossed = isinstance(bed, dict) and self._bed_crossed_target_threshold(bed)
+            if not (ext_crossed or bed_crossed):
                 return
         self._sync_from_printer()
 
@@ -1981,6 +2001,26 @@ class Panel(ScreenPanel):
         target_hot = isinstance(target, (int, float)) and not isinstance(target, bool) and float(target) >= 170.0
         now_cold = (not target_hot) and float(temp) < 170.0
         return now_cold != self._state.is_nozzle_cold
+
+    def _bed_crossed_target_threshold(self, bed: Dict[str, Any]) -> bool:
+        if self._selected_lane is None:
+            return False
+        lane = self._state.get_lane(self._selected_lane)
+        if lane is None or lane.bed_temp is None or lane.bed_temp <= 0:
+            return False
+        temp = bed.get("temperature")
+        target = bed.get("target")
+        if not isinstance(temp, (int, float)) or isinstance(temp, bool):
+            return False
+        old_need = self._state.needs_bed_heat(lane.bed_temp)
+        new_target_ok = (
+            isinstance(target, (int, float))
+            and not isinstance(target, bool)
+            and float(target) >= float(lane.bed_temp) - 1.0
+        )
+        new_temp_ok = float(temp) >= float(lane.bed_temp) - 2.0
+        new_need = not (new_target_ok or new_temp_ok)
+        return new_need != old_need
 
     # ------------------------------------------------------------------
     # State Sync & Rendering
@@ -2056,6 +2096,7 @@ class Panel(ScreenPanel):
         query_objs: Dict[str, Any] = {name: None for name in self._afc_objects}
         query_objs["print_stats"] = ["state"]
         query_objs["extruder"] = ["temperature", "target"]
+        query_objs["heater_bed"] = ["temperature", "target"]
         try:
             ws.send_method("printer.objects.query", {"objects": query_objs}, self._on_afc_query_response)
         except Exception as exc:
@@ -2070,16 +2111,24 @@ class Panel(ScreenPanel):
         changed = self._force_sync_once
         self._force_sync_once = False
         ext_payload = None
+        bed_payload = None
         for key, val in status.items():
             if key == "extruder":
                 self._afc_live_data[key] = val
                 ext_payload = val
+                continue
+            if key == "heater_bed":
+                self._afc_live_data[key] = val
+                bed_payload = val
                 continue
             if self._afc_live_data.get(key) != val:
                 self._afc_live_data[key] = val
                 changed = True
         if not changed and isinstance(ext_payload, dict):
             if self._extruder_crossed_cold_threshold(ext_payload):
+                changed = True
+        if not changed and isinstance(bed_payload, dict):
+            if self._bed_crossed_target_threshold(bed_payload):
                 changed = True
         if changed:
             self._sync_from_printer()
@@ -2621,6 +2670,26 @@ class Panel(ScreenPanel):
         else:
             self._preheat_btn.set_no_show_all(True)
             self._preheat_btn.hide()
+
+        show_preheat_bed = (
+            not locked
+            and (lane.is_active or lane.status == "ready")
+            and self._state.needs_bed_heat(lane.bed_temp)
+        )
+        if show_preheat_bed and lane.bed_temp is not None:
+            self._preheat_bed_btn.set_label(f"Heat Bed to {lane.bed_temp}°C")
+            self._preheat_bed_btn.set_no_show_all(False)
+            self._preheat_bed_btn.show()
+        else:
+            self._preheat_bed_btn.set_no_show_all(True)
+            self._preheat_bed_btn.hide()
+
+        if show_preheat or show_preheat_bed:
+            self._preheat_row.set_no_show_all(False)
+            self._preheat_row.show()
+        else:
+            self._preheat_row.set_no_show_all(True)
+            self._preheat_row.hide()
 
         if self._feedback_timer_id is None:
             if locked:
@@ -3299,6 +3368,16 @@ class Panel(ScreenPanel):
         temp = lane.extruder_temp if (lane.extruder_temp and lane.extruder_temp >= 170) else 200
         self._send_gcode(widget, gcode_preheat(temp))
         self._show_temporary_feedback(f"Heating nozzle to {temp}°C...")
+
+    def _on_preheat_bed_clicked(self, widget: Gtk.Widget) -> None:
+        if self._state.is_printing or self._state.busy_stage or self._selected_lane is None:
+            return
+        lane = self._state.get_lane(self._selected_lane)
+        if lane is None or lane.bed_temp is None or lane.bed_temp <= 0:
+            return
+        temp = int(lane.bed_temp)
+        self._send_gcode(widget, gcode_preheat_bed(temp))
+        self._show_temporary_feedback(f"Heating bed to {temp}°C...")
 
     def _highlight_edit_choice(self, grid: Gtk.Grid, selected_btn: Gtk.Widget) -> None:
         for child in grid.get_children():
