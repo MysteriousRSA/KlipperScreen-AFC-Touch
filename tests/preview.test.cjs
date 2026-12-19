@@ -133,17 +133,45 @@ test("changing scenario cancels pending switch updates", () => {
   assert.equal(sim.lanes[1].active, true);
 });
 
-test("the Prep icon runs PREP and gives way to labeled actions", () => {
+test("Prep and Unload share the icon slot and Unload still needs confirmation", () => {
   const {root, commands, click, applyScenario} = preview("?scenario=unloaded&lanes=8");
   assert.match(root.innerHTML, /id="quickActionBtn"[^>]*aria-label="Prep"[^>]*><svg/);
   click("quickActionBtn");
   assert.deepEqual(commands, ["PREP"]);
   applyScenario("normal");
-  assert.match(root.innerHTML, /id="quickActionBtn"[^>]*>Unload<\/button>/);
+  assert.match(root.innerHTML, /id="quickActionBtn"[^>]*aria-label="Unload" title="Unload Toolhead"><svg/);
   assert.doesNotMatch(root.innerHTML, /aria-label="Prep"/);
   click("quickActionBtn");
+  assert.match(root.innerHTML, /Unload Lane 2\?/);
   assert.match(root.innerHTML, /id="quickActionBtn"[^>]*>Tap Again<\/button>/);
   assert.deepEqual(commands, ["PREP"]);
+  click("quickActionBtn");
+  assert.deepEqual(commands, ["PREP", "TOOL_UNLOAD"]);
+});
+
+test("large text on small screens keeps the lane number in the unload prompt", () => {
+  const {root, click, sim, fire, commands} = preview("?w=480&h=400&lanes=8&pt=18&hc=1&scenario=normal");
+  click("quickActionBtn");
+  assert.match(root.innerHTML, /Unload L2\?/);
+  assert.doesNotMatch(root.innerHTML, /id="bypassBtn"/);
+  fire(sim.confirmTimer);
+  assert.match(root.innerHTML, /id="bypassBtn"/);
+  assert.match(root.innerHTML, /aria-label="Unload"/);
+  assert.deepEqual(commands, []);
+});
+
+test("the unload icon respects printing and preserves the fault on a loaded lane", () => {
+  const {root, commands, click, applyScenario, sim, fire} = preview("?w=480&h=272&lanes=8&scenario=printing");
+  assert.match(root.innerHTML, /id="quickActionBtn" disabled aria-label="Unload"[^>]*><svg/);
+  click("quickActionBtn");
+  applyScenario("error");
+  assert.match(root.innerHTML, /aria-label="Unload"[^>]*><svg/);
+  click("quickActionBtn");
+  assert.match(root.innerHTML, /Jam L2/);
+  assert.match(root.innerHTML, />Tap Again<\/button>/);
+  fire(sim.confirmTimer);
+  assert.match(root.innerHTML, /aria-label="Unload"[^>]*><svg/);
+  assert.deepEqual(commands, []);
 });
 
 test("a previous unload cannot reset a newly selected Busy scenario", () => {

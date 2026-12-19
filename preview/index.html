@@ -409,7 +409,8 @@
     background: var(--ks-btn-active);
   }
 
-  .afc-quick-btn.afc-quick-warn { border-bottom: 3px solid var(--ks-c2); }
+  .afc-quick-btn.afc-quick-warn:not(.afc-header-icon):not(.afc-armed) { border-bottom: 3px solid var(--ks-c2); }
+  .afc-lite-root:not(.afc-hc) .afc-header-icon.afc-quick-warn { box-shadow: inset 0 -3px var(--ks-c2); }
   .afc-quick-btn.afc-quick-danger { border-bottom: 3px solid var(--ks-c4); }
   .afc-quick-btn.afc-armed { background: #C62828; border-color: #E53935; color: #FFFFFF; }
 
@@ -929,7 +930,7 @@
       • Tap <strong>⚙</strong> to change font size, lane layout or contrast.<br/>
       • Tap a lane, then <strong>Edit Details</strong> or <strong>Edit Color / Material</strong> to change filament, temperatures or the backup lane.<br/>
       • Use <strong>+ Insert Spool</strong> and <strong>− Remove Spool</strong> to simulate spool changes. Tap <strong>+ New</strong> in the picker to create a spool.<br/>
-      • Tap <strong>Unload</strong> or <strong>Reset</strong> twice to confirm.
+      • The arrow pointing up from the toolhead is <strong>Unload</strong>. Tap it or <strong>Reset</strong> twice to confirm.
     </div>
   </aside>
 </div>
@@ -1023,12 +1024,13 @@ const COLOR_PRESETS = [
 const STATUS_ICONS = { loaded: "✓", ready: "●", empty: "–", error: "⚠", busy: "…" };
 
 function actionIconSvg(kind, size, accent) {
+  const metal = accent === "currentColor" ? "currentColor" : "#94a3b8";
   const toolhead = `
     <rect x="5.5" y="10.5" width="13" height="7" rx="1.6"
-      fill="rgba(148,163,184,0.24)" stroke="rgba(148,163,184,0.94)" stroke-width="1.5"/>
-    <circle cx="12" cy="14" r="2" fill="none" stroke="rgba(148,163,184,0.78)" stroke-width="1.2"/>
+      fill="${metal}" fill-opacity=".24" stroke="${metal}" stroke-opacity=".94" stroke-width="1.5"/>
+    <circle cx="12" cy="14" r="2" fill="none" stroke="${metal}" stroke-opacity=".78" stroke-width="1.2"/>
     <polygon points="9.8,17.5 14.2,17.5 12.8,21.8 11.2,21.8"
-      fill="rgba(148,163,184,0.40)" stroke="rgba(148,163,184,0.94)" stroke-width="1.4" stroke-linejoin="round"/>`;
+      fill="${metal}" fill-opacity=".40" stroke="${metal}" stroke-opacity=".94" stroke-width="1.4" stroke-linejoin="round"/>`;
   let body = "";
   if (kind === "load") {
     body = `
@@ -2530,7 +2532,8 @@ function render() {
     dotColor = "#E53935";
     headerText = sim.message || "AFC Error — Tap Reset";
     qLabel = headerArmed ? "Tap Again" : (active ? "Unload" : "Reset");
-    qCls = headerArmed ? "afc-quick-danger afc-armed" : "afc-quick-danger";
+    qCls = active ? "afc-quick-warn" : "afc-quick-danger";
+    if (headerArmed) qCls += " afc-armed";
   } else if (sim.busyStage) {
     dotColor = "#29B6F6";
     headerText = `${sim.busyStage}${nextSuffix}`;
@@ -2566,17 +2569,22 @@ function render() {
     if (sim.isPrinting && limited) {
       const label = narrow || (compact && layout.textScale >= 16) ? "Print" : "Printing";
       headerText = laneId ? `${label}${separator}${laneId}` : label;
+    } else if (active && headerArmed) {
+      const target = narrow || (shortStatus && layout.textScale >= 14) ? laneId : active.display;
+      headerText = `Unload${separator}${target}?`;
     } else if (narrow) headerText = laneId || "Idle";
     else if (shortStatus && !active) headerText = "Unloaded";
-    else if (active && (headerArmed || compact) && layout.textScale >= 14) headerText = active.display;
+    else if (active && compact && layout.textScale >= 14) headerText = active.display;
     else if (active && (compact || (shortStatus && layout.textScale >= 14))) headerText = `Loaded: ${active.display}`;
   }
   if (enabling) headerText = narrow ? "Bypass?" : "Enable bypass?";
   if (returning) headerText = narrow ? "Path clear?" : shortStatus && layout.textScale >= 16 ? "Remove filament" : "Remove filament first";
   if (pending) headerText = narrow ? "Waiting…" : sim.bypassActive ? "Returning to AFC…" : "Enabling bypass…";
-  const prep = qLabel === "Prep";
-  const quickContent = prep ? actionIconSvg("prep", 26, "currentColor") : qLabel;
+  const quickHint = {Prep: "Run AFC Prep", Unload: "Unload Toolhead"}[qLabel];
+  const quickContent = quickHint ? actionIconSvg(qLabel.toLowerCase(), 26, "currentColor") : qLabel;
+  const quickAttrs = quickHint ? ` aria-label="${qLabel}" title="${quickHint}"` : "";
   const showQuick = !sim.bypassActive && !pending && !enabling;
+  const showBypass = sim.scenario !== "physical" && !(headerArmed && active);
   const bypassLabel = pending ? "Waiting…" : enabling ? "Tap Again" : returning ? "Use AFC" : sim.bypassActive ? "Bypass On" : "Bypass Off";
   const bypassStyle = enabling ? "afc-armed" : returning ? "" : "afc-header-icon";
   const bypassHint = active ? "Unload the lane first" : sim.bypassActive ? "Return to AFC" : "Enable manual feed";
@@ -2664,8 +2672,8 @@ function render() {
           ${pagerHtml}
         </div>
         <div class="afc-overview-actions">
-          ${sim.scenario === "physical" ? "" : `<button class="afc-quick-btn ${bypassStyle} ${sim.bypassActive ? "bypass-on" : ""}" id="bypassBtn" aria-label="${bypassLabel}" title="${bypassLabel} — ${bypassHint}" ${bypassLocked() ? "disabled" : ""}>${enabling || returning ? bypassLabel : pending ? "…" : bypassIcon}</button>`}
-          ${showQuick ? `<button class="afc-quick-btn ${prep ? "afc-header-icon" : qCls}" id="quickActionBtn"${qDis ? " disabled" : ""}${prep ? ' aria-label="Prep" title="Run AFC Prep"' : ""}>${quickContent}</button>` : ""}
+          ${showBypass ? `<button class="afc-quick-btn ${bypassStyle} ${sim.bypassActive ? "bypass-on" : ""}" id="bypassBtn" aria-label="${bypassLabel}" title="${bypassLabel} — ${bypassHint}" ${bypassLocked() ? "disabled" : ""}>${enabling || returning ? bypassLabel : pending ? "…" : bypassIcon}</button>` : ""}
+          ${showQuick ? `<button class="afc-quick-btn ${qCls}${quickHint ? " afc-header-icon" : ""}" id="quickActionBtn"${qDis ? " disabled" : ""}${quickAttrs}>${quickContent}</button>` : ""}
           <button class="afc-pager-btn" id="refreshOverviewBtn" title="Refresh Moonraker &amp; Loaded Spools">↻</button>
           <button class="afc-pager-btn" id="openSettingsBtn" title="Display Settings">⚙</button>
         </div>
@@ -2728,7 +2736,7 @@ function render() {
     render();
   };
 
-  if (sim.scenario !== "physical") document.getElementById("bypassBtn").onclick = toggleBypass;
+  if (showBypass) document.getElementById("bypassBtn").onclick = toggleBypass;
   if (banner) document.getElementById("dismissBypassBtn").onclick = () => {
     clearConfirmation();
     sim.bypassDismissed = true;

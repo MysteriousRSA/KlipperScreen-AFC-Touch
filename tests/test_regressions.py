@@ -21,7 +21,7 @@ class TestLaneAlignment(PanelFixture):
 
 
 class TestGuards(PanelFixture):
-    def test_prep_icon_only_appears_for_prep(self):
+    def test_quick_icon_follows_the_active_action(self):
         p = self.panel
         quick = p._quick_action_btn
         p._printer.data["AFC"].update(current_load=None)
@@ -37,10 +37,26 @@ class TestGuards(PanelFixture):
         p._printer.data["AFC"].update(current_load="lane2")
         p._printer.data["AFC_stepper lane2"].update(tool_loaded=True, status="Tooled")
         p._sync_from_printer()
+        self.assertEqual(quick._image.kind, "unload")
+        self.assertEqual(quick._tooltip, "Unload Toolhead")
+        self.assertEqual(quick.get_text(), "")
+        self.assertEqual(quick._accessible_name, "Unload")
+
+    def test_unload_icon_confirms_in_place_and_returns_on_timeout(self):
+        p = self.panel
+        quick = p._quick_action_btn
+        self.assertEqual(quick._image.kind, "unload")
+        self.assertEqual(quick._image._size, p._bypass_icon._size)
+        quick.click()
+        self.assertEqual(self.sent_gcodes, [])
+        self.assertEqual(p._header_label.get_text(), "Unload Lane 2?")
         self.assertIsNone(quick._image)
         self.assertIsNone(quick._tooltip)
-        self.assertEqual(quick.get_text(), "Unload")
+        self.assertEqual(quick.get_text(), "Tap Again")
+        p._on_confirmation_timeout()
+        self.assertEqual(quick._image.kind, "unload")
         self.assertEqual(quick._accessible_name, "Unload")
+        self.assertEqual(self.sent_gcodes, [])
 
     def test_host_printing_beats_standby_poll_and_reactivation(self):
         p = self.panel
@@ -385,6 +401,21 @@ class TestVirtualBypass(PanelFixture):
         self.report(False)
         self.assertTrue(p._pager_box._visible)
         self.assertEqual(p._bypass_btn._image.kind, "bypass")
+
+    def test_unload_prompt_borrows_disabled_arrow_space_on_a_narrow_screen(self):
+        p = self.panel
+        p._on_root_size_allocate(p._root, SimpleNamespace(width=308, height=408))
+        self.report(AFC={"current_load": "lane2", "bypass_state": False})
+        self.assertTrue(p._bypass_btn._visible)
+        self.assertFalse(p._bypass_btn._sensitive)
+        p._quick_action_btn.click()
+        self.assertFalse(p._bypass_btn._visible)
+        self.assertEqual(p._header_label.get_text(), "Unload\nL2?")
+        p._on_confirmation_timeout()
+        self.assertTrue(p._bypass_btn._visible)
+        self.assertFalse(p._bypass_btn._sensitive)
+        self.assertEqual(p._quick_action_btn._image.kind, "unload")
+        self.assertEqual(self.sent_gcodes, [])
 
     def test_second_page_shows_print_and_fault_state_even_without_lane_two(self):
         p = self.panel

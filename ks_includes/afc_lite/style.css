@@ -56,7 +56,9 @@
     background-color: rgba(127, 127, 127, 0.30);
 }
 
-.afc-lite-root button.afc-quick-btn.afc-quick-warn { border-bottom: 3px solid #E67E22; }
+.afc-lite-root button.afc-quick-btn.afc-quick-warn:not(.afc-header-icon):not(.afc-armed) { border-bottom: 3px solid #E67E22; }
+/* Inset the accent so the toolhead stays centered beside the bypass arrow. */
+.afc-lite-root:not(.afc-hc) button.afc-header-icon.afc-quick-warn { box-shadow: inset 0 -3px #E67E22; }
 .afc-lite-root button.afc-quick-btn.afc-quick-danger { border-bottom: 3px solid #E53935; }
 .afc-lite-root button.afc-quick-btn.afc-armed {
     background-image: none;

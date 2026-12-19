@@ -1,16 +1,115 @@
 # KlipperScreen AFC Touch
 
-A simplified, easy-to-read **KlipperScreen** UI addon for [AFC (Automated Filament Control)](https://github.com/ArmoredTurtle/AFC-Klipper-Add-On) systems (BoxTurtle, NightOwl, HTLF, etc.).
+AFC Touch adds an **AFC** (Automated Filament Control) panel to KlipperScreen. Check the loaded filament, change lanes, edit spools or switch to manual feed from the touchscreen.
 
-Built for **small touchscreens** (4.3"–5" and up, landscape or portrait) with oversized buttons, automatic layout scaling, native KlipperScreen themes, and built-in **Spoolman** integration.
+**[Try it without a printer](https://mysteriousrsa.github.io/KlipperScreen-AFC-Touch/preview/?w=480&h=272&lanes=8&scenario=normal)** · [Install](#install) · [First steps](#usage) · [Manual feed](#manual-feed-with-virtual-bypass) · [Screenshots](#screenshots) · [Update](#update) · [Troubleshooting](#troubleshooting)
 
-**[▶ Try the Live Interactive Preview](https://mysteriousrsa.github.io/KlipperScreen-AFC-Touch/)** &nbsp;·&nbsp; No printer needed
+![AFC Touch showing Lane 2 loaded and four of eight lanes on a 480×272 display](docs/screenshots/unload-480x272.png)
 
-[Screenshots](#screenshots) · [Features](#features) · [Install](#install) · [Usage](#usage) · [Manual feed](#manual-feed-with-virtual-bypass) · [Config & Backups](#config--backups) · [Update & Uninstall](#update--uninstall) · [Troubleshooting](#troubleshooting)
+## Requirements
 
-![AFC Touch Lanes overview on 800x480](docs/screenshots/overview-800x480-ams.png)
+Start with a working [Klipper](https://www.klipper3d.org/) printer running [Moonraker](https://moonraker.readthedocs.io/), [AFC](https://github.com/AFCProject/AFC-Klipper-Add-On) and [KlipperScreen](https://klipperscreen.readthedocs.io/). You can optionally connect [Spoolman](https://github.com/Donkie/Spoolman) to track your filament inventory.
 
----
+On a Creality K1 or K1 Max, check which interface your display runs. This panel needs KlipperScreen (GTK3). It won't appear in Guppy Screen.
+
+## Install
+
+**Wait until the printer is idle.** Installation restarts KlipperScreen and may restart Moonraker. Already installed? [Update instead](#update).
+
+1. Connect to your Klipper host over SSH as your usual user.
+2. Copy and run the commands below. Run the installer without `sudo`. It may ask for your password to restart services.
+
+```bash
+cd ~
+git clone https://github.com/MysteriousRSA/KlipperScreen-AFC-Touch.git
+cd KlipperScreen-AFC-Touch
+chmod +x scripts/install.sh scripts/uninstall.sh
+./scripts/install.sh
+```
+
+3. If the installer finds the ArmoredTurtle AFC screen add-on, choose **y** to back it up and replace it, or **N** to stop. This only replaces the touchscreen interface. Keep the AFC Klipper add-on installed.
+4. After KlipperScreen restarts, tap **AFC** on the main menu. Check that the lane numbers and loaded filament match your printer.
+
+<details>
+<summary>Custom paths, backups and unattended installation</summary>
+
+The installer links the panel, helpers, icon and menu into KlipperScreen. Keep the cloned repository in place. It adds `[include afc_lite_menu.conf]` to `KlipperScreen.conf` and sets up Moonraker's Update Manager when `moonraker.conf` is present.
+
+The installer verifies the previous screen add-on backup before removing it. It stores backups of managed files under `~/printer_data/config/AFC_Touch/unmodified_backups/`.
+
+If you use custom paths, replace the last command in step 2 with the following, using your own directories.
+
+```bash
+KLIPPERSCREEN_DIR=/path/to/KlipperScreen PRINTER_CONFIG_DIR=/path/to/config ./scripts/install.sh
+```
+
+For unattended installation, `./scripts/install.sh --remove-official` backs up and removes the previous ArmoredTurtle screen add-on without asking.
+
+</details>
+
+## Usage
+
+### Read the overview
+
+Each card represents one filament lane. **LOADED** is the lane feeding the toolhead. **READY** means filament is available in that lane. **UP NEXT** shows the next lane AFC has selected. Empty lanes have a dashed spool.
+
+On a small display, **L2** means **Lane 2**. Tap **1/2 ▶** to see the next page, then **2/2 ▶** to return. Larger displays have separate **◀** and **▶** buttons.
+
+| Control | What it does |
+|---|---|
+| Up arrow above a toolhead | **Unload** the active lane. Tap twice to confirm. |
+| Circled checkmark | **Prep** runs AFC's `PREP` command on one tap. It replaces Unload when no lane is loaded. |
+| Branching arrow | **Bypass** switches to [manual feed](#manual-feed-with-virtual-bypass). Amber means bypass is on. |
+| ↻ | **Refresh** printer status and loaded spool information. |
+| ⚙ | **Settings** changes the layout, text size, contrast, animations and automatic spool prompt. |
+
+### Load or unload filament
+
+- **Load** a ready lane by tapping its card, then **Load to Toolhead**.
+- **Unload** by tapping the up arrow above the toolhead. Check the lane number, then press **Tap Again** within four seconds. Let the prompt expire to cancel. On a small screen, **Unload L2?** means **Unload Lane 2?**.
+- **Eject a spool** by opening its lane and tapping **Eject Spool** twice. Unload the toolhead first if that lane is loaded.
+
+| 1. Tap the toolhead icon beside the branching arrow | 2. Confirm the lane and tap again |
+|---|---|
+| ![Eight-lane overview with Unload available for Lane 2](docs/screenshots/unload-480x272.png) | ![Unload Lane 2 prompt with the red Tap Again button](docs/screenshots/confirm-unload-480x272.png) |
+
+**Unload, Eject Spool, Reset and both bypass directions** require two taps within four seconds. Leaving the page cancels the prompt. Motion controls stay locked during printing, while AFC is busy or until printer status is current.
+
+### Manual feed with virtual bypass
+
+Use this when you want to feed filament directly to the hotend. The branching arrow controls the same `virtual_bypass` switch as Fluidd. **It never heats the hotend or moves filament.** You insert and remove filament by hand.
+
+1. Start with the printer idle and the AFC path clear. If an AFC lane is loaded, [unload it first](#load-or-unload-filament).
+2. Tap the **branching arrow** beside the Prep checkmark, then press **Tap Again** within four seconds.
+3. Wait for **Bypass On** and the **BYPASS ACTIVE** banner before feeding filament manually.
+4. To edit a spool, tap **Edit spools** on the banner. Bypass stays on and lane motion and preheat stay locked. The banner returns when you reopen AFC or enable bypass again.
+5. **Remove the manual filament first.** Tap the branching arrow, then **Use AFC** within four seconds. Wait for the Prep checkmark to return.
+
+[Try bypass in the simulator](https://mysteriousrsa.github.io/KlipperScreen-AFC-Touch/preview/?w=480&h=272&lanes=8&scenario=unloaded) · [See the four screens](#virtual-bypass)
+
+### Edit a spool
+
+Tap a lane to open its details. Use KlipperScreen's **Back** button to return.
+
+- **To edit details with or without Spoolman**, tap **Edit Color / Material** (**Edit Details** on small screens). Choose a color, material, nozzle and bed temperatures, or a backup lane for runout.
+- **With Spoolman** configured in Moonraker, tap **Assign Spool** or **Change Spool**. Filter by material, pick a spool, or tap **+ New** to create one. If **Save & Sync** times out, check Spoolman before trying again to avoid creating a duplicate.
+- **When you insert filament**, the picker opens automatically by default. Without Spoolman, the new spool form opens instead. Change this under **⚙ Settings → Auto-Prompt on Filament Insert**.
+
+<details>
+<summary>Clearing a spool, synchronization and temperature limits</summary>
+
+- **Clear** asks AFC to remove the spool ID, material, color, weight and temperatures. It is unavailable when the lane uses `remember_spool`. The panel waits for the lane to report the change. If a change is unconfirmed, refresh before retrying.
+- **Save & Sync** creates a spool in Spoolman. If the target lane or printer changes, the panel leaves the new spool in inventory for manual assignment.
+- New Spool preserves custom materials and weights. If the material cannot be sent to AFC or the weight is outside 1–10,000 g, select a valid value before saving. Zero remaining weight stays zero during synchronization.
+- Manual preheat is capped at 320°C for the nozzle and 160°C for the bed. The button shows the command target. Stored filament temperatures can be higher.
+
+</details>
+
+## Features
+
+Open **⚙ Settings** to adjust the display. Start with **Auto**. Try **Lanes** for vertical cards or **Grid** to fit more cards on screen. You can choose **12, 14, 16 or 18 pt** where space permits, switch on **High Contrast**, or enable spool animations. The panel follows your KlipperScreen theme.
+
+[Screen examples](#screenshots) · [Edit presets and back up settings](#config--backups) · [Uninstall](#uninstall) · [Development](#live-preview--development)
 
 ## Screenshots
 
@@ -20,21 +119,19 @@ Built for **small touchscreens** (4.3"–5" and up, landscape or portrait) with 
 |---|---|
 | ![Lanes overview 800x480](docs/screenshots/overview-800x480-ams.png) | ![Grid overview 800x480](docs/screenshots/overview-800x480-grid.png) |
 
-| Compact screen (`480×272`) | 8-lane pager + Z-Bolt theme (`800×480`) |
+| Compact screen (`480×272`) | 8 lanes with paging, Z-Bolt theme (`800×480`) |
 |---|---|
 | ![Overview 480x272](docs/screenshots/overview-480x272.png) | ![8 lanes Z-Bolt 800x480](docs/screenshots/overview-800x480-zbolt.png) |
 
 ### Virtual Bypass
 
-On this `480×272` display with eight lanes, the **branching arrow** controls bypass. The **circled checkmark** runs **Prep**. Both directions of the bypass switch require two taps within four seconds.
+[Follow the manual feed steps](#manual-feed-with-virtual-bypass) on a 480×272 display with eight lanes.
 
-| 1. Tap the branching arrow | 2. Confirm with **Tap Again** |
+| 1. Tap the branching arrow beside Prep | 2. Confirm with **Tap Again** |
 |---|---|
 | ![Unloaded AFC overview with the branching arrow beside the circled Prep checkmark](docs/screenshots/unloaded-480x272.png) | ![Enable bypass prompt with a red Tap Again button](docs/screenshots/enable-bypass-480x272.png) |
 | **3. Wait for Bypass On** | **4. Remove the filament, tap the arrow, then Use AFC** |
 | ![Bypass active with dimmed lanes and the Edit spools button](docs/screenshots/bypass-480x272.png) | ![Remove filament first reminder with the Use AFC button](docs/screenshots/return-afc-480x272.png) |
-
-[Try the switch in the simulator](https://mysteriousrsa.github.io/KlipperScreen-AFC-Touch/preview/?w=480&h=272&lanes=8&scenario=unloaded) or see [how to feed filament manually and return to AFC](#manual-feed-with-virtual-bypass).
 
 ### Lane Controls, Settings & Themes
 
@@ -58,108 +155,79 @@ On this `480×272` display with eight lanes, the **branching arrow** controls by
 
 ---
 
-## Features
+## Update & Uninstall
 
-**Display & Accessibility**
-- **Lane layouts** let you choose **Auto**, **Lanes** (vertical cards) or **Grid** in **⚙ Settings**. Page controls appear when the lanes span more than one page, including on compact screens with larger text.
-- **Font size** options range from **12pt** to **18pt**. The panel disables sizes that exceed the space available in your layout.
-- **Low-vision friendly**: Minimum `14px` text everywhere, **High Contrast** mode, plain-language color names (`White`, `Red`, etc.), and shape + color status badges:
-  - `✓ LOADED` (green) · `→ UP NEXT` (dark teal) · `● READY` (blue) · `– EMPTY` (grey) · `⚠ ERROR` (red) · `… BUSY` (cyan)
-- **KlipperScreen themes** supply the panel colors. The contrast audit checks selected color pairs for `material-dark`, `material-darker`, `z-bolt`, `material-light` and high contrast.
-- **Responsive layouts** support landscape, portrait, square and wide displays. [Try different screen sizes](#live-preview--development) in the simulator.
-
-**Spools & Filament**
-- **[Virtual bypass](#manual-feed-with-virtual-bypass)** lets you feed filament directly to the hotend. You can still edit spools while the lane controls are locked.
-- **AMS-style spool graphics**: 3D-shaded standing spools with PTFE feed collar/LED dot, fill height matching remaining weight, dashed empty bays, and optional feed animations (**Slide Animations**: `Off` / `Auto` / `On`).
-- **One-tap Spoolman picker**: Filter by material (`All`, `Recent`, `PLA`, `PETG`, `ABS`, `ASA`, `TPU`, …) with matching spools sorted first.
-- **New Spool creator & auto-prompt**: Inserting filament into an empty lane opens the picker automatically so you can assign a Spoolman spool or create a new one (Brand, Material including filled/engineering options, Color, Weight, and editable default Extruder/Bed temps) and optionally sync it to Spoolman.
-- **Works without Spoolman**: Edit material, color, **Runout Backup (Infinite Spool)**, and **Extruder / Bed temps** (`− 5°` / `+ 5°` steppers) directly on the touchscreen with no keyboard required.
-- **Browser-editable config (`/config/AFC_Touch/`)**: Manage `brands.csv`, `materials.csv`, `colors.csv`, and `settings.cfg` directly in **Fluidd / Mainsail**.
-
-**Safety & Reliability**
-- **Two-tap confirmation** applies to **Bypass** in both directions, **Unload**, **Reset** and **Eject Spool**. Confirm within four seconds. Changing lanes or leaving the page cancels confirmation.
-- **Print safety lock** blocks manual actions during printing, while AFC is busy, and while waiting for current printer status. A failed poll or a gap of more than 6 seconds without a fresh poll locks the controls until status returns.
-- **Quick refresh (`↻`)**: Re-syncs loaded spools and refreshes the Moonraker/Spoolman connection from the header bar.
-
----
-
-## Requirements
-
-- [Klipper](https://www.klipper3d.org/) + [Moonraker](https://moonraker.readthedocs.io/)
-- [AFC-Klipper-Add-On](https://github.com/ArmoredTurtle/AFC-Klipper-Add-On)
-- [KlipperScreen](https://klipperscreen.readthedocs.io/) (GTK3)
-- *(Optional)* [Spoolman](https://github.com/Donkie/Spoolman) configured in `moonraker.conf`
-
-> **Creality K1 / K1 Max note:** This addon requires **KlipperScreen** (Python/GTK3), such as an external touchscreen or X11/Wayland KlipperScreen setup. Stock rooted K1 firmware running Guppy Screen uses LVGL/C++ rather than KlipperScreen.
-
----
-
-## Install
-
-Install while the printer is idle. The installer restarts KlipperScreen and may restart Moonraker when adding the Update Manager entry. SSH into your Klipper host as your normal user and run the installer without `sudo`.
+### Update
+While idle, update **afc_touch** in the Mainsail or Fluidd **Update Manager**, then restart KlipperScreen to load the new panel. You can also update and restart via SSH.
 
 ```bash
-cd ~
-git clone https://github.com/MysteriousRSA/KlipperScreen-AFC-Touch.git
-cd KlipperScreen-AFC-Touch
-chmod +x scripts/install.sh scripts/uninstall.sh
-./scripts/install.sh
+cd ~/KlipperScreen-AFC-Touch
+git pull --ff-only
+sudo systemctl restart KlipperScreen.service
 ```
-
-### What `install.sh` does
-1. Checks for the official ArmoredTurtle `AFC-Klipper-Screen-Add-On` **before** changing anything and prompts you to back it up and remove it *(answering No aborts cleanly)*.
-2. Verifies the previous add-on backup before removing it and records the files AFC Touch manages in `~/printer_data/config/AFC_Touch/unmodified_backups/`. Installation stops if copying or verification fails.
-3. Symlinks the panel (`panels/afc_lite.py`), helper package (`ks_includes/afc_lite`), icon (`afc-lite.svg`), and menu config (`afc_lite_menu.conf`).
-4. Adds the Moonraker `update_manager` include (`moonraker_afc_touch.conf`) if `moonraker.conf` exists and AFC Touch is not already configured.
-5. Creates editable preset files in `~/printer_data/config/AFC_Touch/` (`brands.csv`, `materials.csv`, `colors.csv`, `settings.cfg`).
-6. Restarts `KlipperScreen.service`.
 
 <details>
-<summary><strong>Custom install paths & non-interactive flag</strong></summary>
+<summary><strong>Manual Moonraker <code>update_manager</code> snippet</strong></summary>
 
-If KlipperScreen or your printer config lives in a custom folder:
-```bash
-KLIPPERSCREEN_DIR=/path/to/KlipperScreen PRINTER_CONFIG_DIR=/path/to/config ./scripts/install.sh
-```
+Only add this section to `~/printer_data/config/moonraker.conf` if you have neither `[include moonraker_afc_touch.conf]` nor `[update_manager afc_touch]`. Restart Moonraker while idle.
 
-To automatically back up and remove the official ArmoredTurtle add-on without prompting:
-```bash
-./scripts/install.sh --remove-official
+```ini
+[update_manager afc_touch]
+type: git_repo
+path: ~/KlipperScreen-AFC-Touch
+origin: https://github.com/MysteriousRSA/KlipperScreen-AFC-Touch.git
+primary_branch: main
+is_system_service: False
+info_tags:
+  desc=KlipperScreen AFC Touch UI addon
 ```
 </details>
 
+### Uninstall
+
+When the printer is idle, run these commands over SSH.
+
+```bash
+cd ~/KlipperScreen-AFC-Touch
+./scripts/uninstall.sh
+```
+
+The uninstaller backs up your settings under `~/printer_data/config/AFC_Touch_backup_<timestamp>_*/`. It restores original files and links, keeps later edits and replacement links, and removes AFC Touch entries from shared configs. Reinstalling restores settings from the newest backup.
+
 ---
 
-## Usage
+## Troubleshooting
 
-| Screen | What you can do |
+| What you see | What to check |
 |---|---|
-| **Main Menu** | Tap **AFC** (available both when idle and while printing). |
-| **Overview** | Check the active lane, material, **→ UP NEXT** lane and remaining weight. The header has **Bypass** when supported, **Unload** / **Prep** / **Reset**, **↻ Refresh** and **⚙ Settings**. Use `◀ 1/2 ▶` to change pages. On compact screens, tap **1/2 ▶** to advance and **2/2 ▶** to wrap back to the first page. |
-| **Lane screen** | Tap a lane to load, unload or eject filament. Choose **Edit Color / Material** (**Edit Details** on small screens) to edit the lane, or **Change Spool** / **Assign Spool** to open Spoolman. Use KlipperScreen’s **Back** button to return. |
-| **Auto-Prompt on Filament Insert** | When enabled in **⚙ Settings**, inserting filament into an empty lane opens the picker, or the new spool form without Spoolman. Tap **+ New** in the picker to create a spool. |
+| **AFC** missing from the menu | Check that `KlipperScreen.conf` includes `[include afc_lite_menu.conf]`. If you installed to a custom folder, check the paths under [Install](#install). |
+| Dimmed or dashed buttons | Wait for a print or AFC operation to finish. Tap **↻** to refresh status. A failed status check or more than six seconds without a fresh report locks the controls. |
+| Branching arrow missing | The printer must report AFC's `virtual_bypass` switch. A physical bypass sensor is read-only. |
+| Branching arrow disabled | Check for a loaded lane, a fault or a busy printer. Unload the active lane separately before enabling bypass. |
+| **…** or **Bypass unconfirmed** | Check the filament path and switch state in Fluidd. Tap **↻** before retrying. AFC Touch never retries the switch command automatically. |
+| Only four lanes visible | Tap **1/2 ▶** to see lanes 5–8. On larger displays, use **▶**. |
+| Text size unavailable | The selected layout limits text size. Try **Lanes** or a smaller font. |
+| No **UP NEXT** badge | AFC must report a ready lane other than the loaded lane as `next_lane`. |
+| Spoolman picker stops updating after a resize | If `KlipperScreen.log` mentions `_render_spool_list`, [update and restart KlipperScreen](#update), then reopen the picker. |
 
-### Manual feed with virtual bypass
+<details>
+<summary>Moonraker reports untracked KlipperScreen files</summary>
 
-1. Start with the printer idle and the AFC path clear. If a lane is loaded, **Unload** it separately. The branching arrow stays disabled while a lane is loaded.
-2. Tap the **branching arrow** beside the circled **Prep** checkmark. When **Enable bypass?** appears, press **Tap Again** within four seconds. Let the prompt expire to cancel.
-3. Wait for **Bypass On** and the **BYPASS ACTIVE** banner before feeding filament by hand. The virtual switch cannot detect whether filament is present.
-4. To edit inventory, tap **Edit spools** on the banner, then select a lane. Bypass stays on. The banner stays hidden until you reopen the AFC panel or re-enable bypass. Lane motion and preheat stay locked.
-5. **Remove the manual filament first.** Tap the **branching arrow**, then **Use AFC** within four seconds. Wait for the **Prep** checkmark to return before using the lanes again.
+The installer adds the AFC Touch links to KlipperScreen's local Git exclude file. If Moonraker still flags `panels/afc_lite.py` on a standard installation, run the following while idle.
 
-The button changes only the same virtual switch you see in Fluidd. It sends [`SET_FILAMENT_SENSOR SENSOR=virtual_bypass ENABLE=1` or `ENABLE=0`](https://www.klipper3d.org/G-Codes.html#filament_switch_sensor). It never moves filament, runs Prep, or heats the printer. A physical bypass sensor is read-only. The toggle is hidden when the printer has no virtual switch.
+```bash
+printf "panels/afc_lite.py\nks_includes/afc_lite\nstyles/*/images/afc-lite.svg\n" >> ~/KlipperScreen/.git/info/exclude
+sudo systemctl restart moonraker.service
+```
 
-While the arrow shows **…**, the panel checks that [Klipper’s switch status](https://www.klipper3d.org/Status_Reference.html#filament_switch_sensor) and [AFC’s bypass state](https://github.com/AFCProject/AFC-Klipper-Add-On/blob/main/extras/AFC.py) agree. If a change is unconfirmed or status is unavailable, check the filament path and tap **↻** to refresh before retrying. The panel never retries the switch command automatically.
+</details>
 
-### Lane controls and inventory
+<details>
+<summary>How the virtual switch is checked</summary>
 
-- Unload the toolhead before ejecting a loaded spool. If you insert filament while AFC is busy, the picker waits for AFC to become idle and checks that the filament is still present.
-- **Clear** asks AFC to remove the spool ID, material, color, weight and temperatures. It is unavailable when the lane uses `remember_spool`. The panel waits for the lane to report the change. If a change is unconfirmed, refresh before retrying.
-- **Save & Sync** creates a spool in Spoolman. If the connection times out, check inventory before retrying. If the target lane or printer changes, the panel leaves the new spool in inventory for manual assignment.
-- New Spool preserves custom materials and weights. If the material cannot be sent to AFC or the weight is outside 1–10,000 g, select a valid value before saving. Zero remaining weight stays zero during synchronization.
-- Manual preheat is capped at 320°C for the nozzle and 160°C for the bed. The button shows the command target. Stored filament temperatures can be higher.
+The branching arrow sends [`SET_FILAMENT_SENSOR SENSOR=virtual_bypass ENABLE=1` or `ENABLE=0`](https://www.klipper3d.org/G-Codes.html#filament_switch_sensor). The panel waits until [Klipper’s switch status](https://www.klipper3d.org/Status_Reference.html#filament_switch_sensor) and [AFC’s bypass state](https://github.com/AFCProject/AFC-Klipper-Add-On/blob/main/extras/AFC.py) agree. The switch cannot detect manual filament.
 
----
+</details>
 
 ## Config & Backups
 
@@ -174,26 +242,32 @@ User presets and preferences live in `~/printer_data/config/AFC_Touch/` (**`/con
 
 > To reset a preset file, move it to a backup location and restart KlipperScreen while idle. Opening AFC Touch recreates missing files. CSV readers ignore lines starting with `#`.
 
-### `settings.cfg` Options (`[afc_touch]`)
+<details>
+<summary>All settings.cfg options and defaults</summary>
+
+Use the `[afc_touch]` section in `settings.cfg`.
 
 | Parameter | Values | Default | Description |
 |---|---|---|---|
-| `font_size` | `12`, `14`, `16`, `18` *(pt)* | `12` | Preferred font size (auto-capped if larger than the current screen/layout allows; legacy `text_scale` `%` auto-migrates) |
-| `layout_mode` | `auto`, `vertical`, `grid` | `auto` | Overview layout (**Auto**, **Lanes**, or **Grid**; `lanes` also accepted as an alias for `vertical`) |
+| `font_size` | `12`, `14`, `16`, `18` *(pt)* | `12` | The panel caps the size to fit your screen and converts older `text_scale` percentages automatically. |
+| `layout_mode` | `auto`, `vertical`, `grid` | `auto` | Choose **Auto**, **Lanes** or **Grid**. Both `lanes` and `vertical` select **Lanes**. |
 | `high_contrast` | `true` / `false` | `false` | Pure black/white high-contrast accessibility palette |
 | `animations` | `off`, `auto`, `on` | `off` | Slide transitions & spool feed motion (`auto` follows GTK `gtk-enable-animations`) |
 | `auto_prompt_insert` | `true` / `false` | `true` | Auto-open picker when filament is inserted into an empty lane |
 | `last_page` | Integer `>= 0` | `0` | Last viewed lane page, counting from zero |
-| `spool_filter` | `ALL`, `RECENT`, or material | `ALL` | Active filter chip in the Spoolman picker |
+| `spool_filter` | `ALL`, `RECENT`, or material | `ALL` | Active filter in the Spoolman picker |
 | `recent_spools` | Up to 6 spool IDs | *(empty)* | Recently assigned Spoolman spool IDs |
 | `recent_brands` | Up to 12 names | *(empty)* | Recent brands pinned to the top of the **Brand** grid |
 | `custom_brands` | Up to 32 names | *(empty)* | Legacy/fallback custom brands (synced with `brands.csv`) |
 | `recent_materials` | Up to 12 names | *(empty)* | Recent materials pinned to the top of the **Material** grid |
 
+</details>
+
 <details>
 <summary><strong>Example CSV & <code>settings.cfg</code> files</strong></summary>
 
-`brands.csv`:
+**brands.csv**
+
 ```csv
 brand
 Generic
@@ -209,7 +283,8 @@ PETG,240,80
 ASA-CF,270,100
 ```
 
-`colors.csv` *(`#RRGGBB` or `RRGGBB`, label up to 24 chars)*:
+**colors.csv** accepts `#RRGGBB` or `RRGGBB` and labels up to 24 characters.
+
 ```csv
 name,hex
 White,#FFFFFF
@@ -217,7 +292,8 @@ Black,#1A1A1A
 Matte Charcoal,#2E2E2E
 ```
 
-`settings.cfg`:
+**settings.cfg**
+
 ```ini
 [afc_touch]
 font_size = 14
@@ -236,68 +312,12 @@ recent_materials = ASA-CF, PETG, PLA
 
 ---
 
-## Update & Uninstall
-
-### Update
-While idle, update **afc_touch** in the Mainsail or Fluidd **Update Manager**, then restart KlipperScreen to load the new panel. You can also update and restart via SSH.
-
-```bash
-cd ~/KlipperScreen-AFC-Touch
-git pull --ff-only
-sudo systemctl restart KlipperScreen.service
-```
-
-<details>
-<summary><strong>Manual Moonraker <code>update_manager</code> snippet</strong></summary>
-
-If you prefer not to use `[include moonraker_afc_touch.conf]`, paste this into `~/printer_data/config/moonraker.conf` and restart Moonraker:
-
-```ini
-[update_manager afc_touch]
-type: git_repo
-path: ~/KlipperScreen-AFC-Touch
-origin: https://github.com/MysteriousRSA/KlipperScreen-AFC-Touch.git
-primary_branch: main
-is_system_service: False
-info_tags:
-  desc=KlipperScreen AFC Touch UI addon
-```
-</details>
-
-### Uninstall
-```bash
-cd ~/KlipperScreen-AFC-Touch
-./scripts/uninstall.sh
-```
-
-Uninstalling saves a backup under `~/printer_data/config/AFC_Touch_backup_<timestamp>_*/`. The uninstaller restores original files and links, preserves subsequent edits to shared configs and removes only AFC Touch entries from edited files. If a user has replaced a link, the replacement stays in place. Reinstalling restores settings from the newest backup automatically.
-
----
-
-## Troubleshooting
-
-- **Bypass arrow missing or disabled**<br>
-  The arrow requires AFC’s `virtual_bypass` switch. Physical bypass sensors are read-only. If the arrow is disabled, check for a loaded lane, a print, a busy AFC or a fault. Wait for current status or tap **↻** to refresh. High contrast marks disabled controls with a dashed outline.
-- **Spoolman picker stops updating after a resize**<br>
-  If `KlipperScreen.log` mentions a missing `_render_spool_list` method, [update AFC Touch and restart KlipperScreen](#update). Reopen the picker to reload inventory.
-- **`Repo has untracked source files: ['panels/afc_lite.py']` in Moonraker:**
-  `install.sh` ignores AFC Touch symlinks locally inside `~/KlipperScreen/.git/info/exclude`. If you still see this warning, run:
-  ```bash
-  printf "panels/afc_lite.py\nks_includes/afc_lite\nstyles/*/images/afc-lite.svg\n" >> ~/KlipperScreen/.git/info/exclude
-  sudo systemctl restart moonraker.service
-  ```
-- **Font size button is disabled in `⚙` Settings**<br>
-  The UI shows the largest size that fits, such as `Font Size (Max 16pt)`, and disables larger sizes. Try **Lanes** for more vertical space per card.
-- **No `→ UP NEXT` highlight shown**<br>
-  AFC Touch displays `→ UP NEXT` whenever AFC reports `next_lane` for a ready, non-active lane (e.g., during multi-color prints/toolchanges).
-
----
-
 ## Live Preview & Development
 
-Open the **[live preview](https://mysteriousrsa.github.io/KlipperScreen-AFC-Touch/)** or [`preview/index.html`](preview/index.html) locally in any browser to test screen sizes, themes, 4/8 lanes, error states, **+ Insert Spool / − Remove Spool**, and Spoolman workflows.
+[Open the simulator](https://mysteriousrsa.github.io/KlipperScreen-AFC-Touch/preview/) or open [preview/index.html](preview/index.html) locally. Choose **Normal** to try Unload, **Unloaded** to try bypass, or **Physical bypass** to see the read-only sensor. Commands appear only in the simulator log. Use **+ Insert Spool** and **− Remove Spool** to test the picker.
 
-Choose **Unloaded** to try both directions of the switch, **Bypass** to start with the banner, or **Physical bypass** to try the read-only sensor. Commands appear only in the simulator log.
+<details>
+<summary>Run the automated checks</summary>
 
 [GitHub Actions](.github/workflows/tests.yml) runs the Python suite on Linux with Python 3.8, 3.12 and 3.13, checks both shell scripts, audits contrast and tests the browser simulator with Node.js 22. It runs on pushes, pull requests and manual dispatch.
 
@@ -312,6 +332,8 @@ node --test tests/preview.test.cjs
 ```
 
 Installation tests run only as a non-root Linux user. They use temporary homes and simulated service commands. The panel tests use GTK stubs and record commands locally. No printer or Spoolman server is required.
+
+</details>
 
 ## License
 

@@ -614,8 +614,8 @@ class _ActionIcon(Gtk.DrawingArea):
             r, g, b = fg.red, fg.green, fg.blue
         else:
             r, g, b = hex_to_rgb_float(self._hex)
-        # Subtle muted nozzle/slate accent reads well on both light & dark button themes.
-        nr, ng, nb = 0.58, 0.64, 0.72
+        # Small toolbar symbols use the theme foreground for the whole toolhead.
+        nr, ng, nb = (r, g, b) if self._symbolic else (0.58, 0.64, 0.72)
 
         if self.kind == "bypass":
             # The straight path recedes behind the diverging arrow.
@@ -1284,7 +1284,7 @@ class Panel(ScreenPanel):
         actions.pack_end(self._refresh_btn, False, False, 0)
 
         self._quick_action_btn = Gtk.Button()
-        self._prep_icon = _ActionIcon("prep", size=26, symbolic=True)
+        self._quick_icon = _ActionIcon("prep", size=26, symbolic=True)
         self._quick_action_btn.set_always_show_image(True)
         self._quick_action_btn.set_can_focus(False)
         self._quick_action_btn.set_valign(Gtk.Align.CENTER)
@@ -2739,9 +2739,12 @@ class Panel(ScreenPanel):
             if self._state.is_printing and limited:
                 label = "Print" if narrow or (compact and self._layout.font_size >= 16) else "Printing"
                 status = f"{label}{separator}{lane_id}"
+            elif armed:
+                target = lane_id if narrow or (short_status and self._layout.font_size >= 14) else active.display_name
+                status = f"Unload{separator}{target}?"
             elif narrow:
                 status = lane_id
-            elif (armed or compact) and self._layout.font_size >= 14:
+            elif compact and self._layout.font_size >= 14:
                 status = active.display_name
             elif compact or (short_status and self._layout.font_size >= 14):
                 status = f"{prefix}: {active.display_name}"
@@ -2760,13 +2763,17 @@ class Panel(ScreenPanel):
             else:
                 self._header_label.set_text("Idle" if narrow else "Unloaded" if short_status else f"No Filament Loaded{next_suffix}")
 
-        prep = quick_label == "Prep"
-        if prep:
+        hint = {"Prep": "Run AFC Prep", "Unload": "Unload Toolhead"}.get(quick_label)
+        if hint:
+            self._quick_icon.set_kind(quick_label.lower())
             btn_ctx.add_class("afc-header-icon")
-        self._quick_action_btn.set_label("" if prep else quick_label)
-        self._quick_action_btn.set_image(self._prep_icon if prep else None)
+        self._quick_action_btn.set_label("" if hint else quick_label)
+        self._quick_action_btn.set_image(self._quick_icon if hint else None)
         self._quick_action_btn.get_accessible().set_name(quick_label)
-        self._quick_action_btn.set_tooltip_text("Run AFC Prep" if prep else None)
+        self._quick_action_btn.set_tooltip_text(hint)
+        # Give the unload prompt the disabled arrow's space, keeping the second tap in place.
+        show_bypass = self._bypass_seen or self._bypass_target is not None
+        self._set_visible(self._bypass_btn, show_bypass and not (armed and active is not None))
         self._render_bypass_controls(confirming_bypass, short_status)
 
         hide_pager = compact and (confirming_bypass or armed or self._bypass_target is not None)
@@ -2789,7 +2796,6 @@ class Panel(ScreenPanel):
         pending = self._bypass_target is not None
         current = self._status_current()
         uncertain = self._bypass_seen and not self._bypass_current()
-        self._set_visible(self._bypass_btn, self._bypass_seen or pending)
         self._bypass_btn.set_sensitive(self._can_toggle_bypass())
         ctx = self._bypass_btn.get_style_context()
         ctx.remove_class("afc-bypass-on")

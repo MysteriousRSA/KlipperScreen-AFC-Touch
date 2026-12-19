@@ -630,7 +630,8 @@ class TestPanelWithGtkStub(PanelFixture):
         self.panel.process_update("notify_status_update", {"AFC": {"error_state": True}})
 
         # Header quick button must offer Unload (not Reset) while toolhead is loaded
-        self.assertEqual(self.panel._quick_action_btn.get_text(), "Unload")
+        self.assertEqual(self.panel._quick_action_btn._image.kind, "unload")
+        self.assertEqual(self.panel._quick_action_btn._accessible_name, "Unload")
         self.panel._quick_action_btn.click()
         self.panel._quick_action_btn.click()
         self.assertEqual(self.sent_gcodes[-1], "TOOL_UNLOAD")

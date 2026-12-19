@@ -81,6 +81,12 @@ def audit_palette(name: str) -> List[Tuple[str, float]]:
     add("text on screen background", text, pal["bg"])
     add("muted text on card", pal["muted"], card)
 
+    # GTK layers the quick button over the tinted overview header.
+    header = blend_hex("#7F7F7F", pal["bg"], 0.12)
+    quick = blend_hex("#7F7F7F", header, 0.16)
+    add("unload arrow and prep checkmark", text, quick)
+    add("unload toolhead outline", blend_hex(text, quick, 0.94), quick)
+
     for selector, opacity in TEXT_OPACITY.items():
         add(f"text {selector} at {opacity}", _text_at_opacity(text, card, opacity), card)
 
