@@ -482,6 +482,8 @@
   .afc-card-vertical .afc-card-bottom { justify-content: center; }
   .afc-card-vertical .afc-status-badge { text-align: center; }
   .afc-card-vertical .afc-spool-swatch { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; }
+  .afc-card-lanes .afc-spool-swatch { align-items: flex-start; padding-top: 6px; }
+  .afc-card-lanes .afc-material-line { flex-direction: column; align-items: center; gap: 0; }
 
   /* Animated filament scroll & feed chevrons when busy */
   @keyframes reel-wind-scroll { to { transform: translateY(8px); } }
@@ -1148,8 +1150,9 @@ function computeLayout(width, height, laneCount, fontSize = 12, layoutMode = "au
     const matH = Math.ceil(scaledRolePx("material", fpt) * 1.36);
     const badgeH = Math.ceil(scaledRolePx("badge", fpt) * 1.32) + 8;
     const chrome = (cardPadY * 2) + 4;
+    const weightH = (verticalCards && rows === 1 && showWeight) ? Math.ceil(scaledRolePx("weight", fpt) * 1.32) : 0;
     return verticalCards
-      ? titleH + matH + badgeH + (bodySpacing * 3) + chrome
+      ? titleH + matH + weightH + badgeH + (bodySpacing * 3) + chrome
       : titleH + matH + 2 + badgeH + bodySpacing + chrome;
   };
   const availCardH = (fpt) => {
@@ -2389,8 +2392,9 @@ function render() {
 
   const cardsHtml = pageLanes.map(lane => {
     const dimmed = lane.status === "empty";
+    const stackMeta = layout.verticalCards && layout.rows === 1;
     const weightHtml = (layout.showWeight && lane.weight && !dimmed)
-      ? `<span class="afc-lane-weight">· ${lane.weight}g</span>` : "";
+      ? `<span class="afc-lane-weight">${stackMeta ? "" : "· "}${lane.weight}g</span>` : "";
     const unitHtml = (showUnit && layout.showUnitLabel)
       ? `<span class="afc-lane-unit">${lane.unit}</span>` : "";
     const svgHtml = spoolSvg(layout.swatchSize, lane.color, { dimmed, active: lane.active, fill: fillFraction(lane.weight), spinning: lane.status === "busy", showFeed: true });
@@ -2398,7 +2402,7 @@ function render() {
     const barW = (layout.tier === "ultra_compact" || layout.tier === "compact" || layout.tier === "portrait") ? 3 : 5;
     if (layout.verticalCards) {
       return `
-      <button class="afc-lane-card afc-card-vertical afc-card-${vState}" data-lane="${lane.name}" style="gap:${barW === 3 ? 3 : 6}px;">
+      <button class="afc-lane-card afc-card-vertical${stackMeta ? " afc-card-lanes" : ""} afc-card-${vState}" data-lane="${lane.name}" style="gap:${barW === 3 ? 3 : 6}px;">
         <div class="afc-accent-bar" style="flex:0 0 ${barW}px;background:${lane.color};opacity:${dimmed ? 0.32 : 0.95};"></div>
         <div class="afc-card-body">
           <div class="afc-spool-swatch">${svgHtml}</div>

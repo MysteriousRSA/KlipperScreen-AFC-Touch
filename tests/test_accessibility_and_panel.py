@@ -397,7 +397,7 @@ def _install_gtk_stubs():
         DrawingArea=_Widget, ScrolledWindow=_Widget, Stack=_Stack,
         CssProvider=_CssProvider, StyleContext=_StyleCtx,
         Orientation=types.SimpleNamespace(HORIZONTAL=0, VERTICAL=1),
-        Align=types.SimpleNamespace(CENTER=0, FILL=1),
+        Align=types.SimpleNamespace(CENTER=0, FILL=1, START=2),
         Justification=types.SimpleNamespace(CENTER=0),
         PolicyType=types.SimpleNamespace(AUTOMATIC=0, NEVER=1),
         StackTransitionType=types.SimpleNamespace(NONE=0, SLIDE_LEFT_RIGHT=1),

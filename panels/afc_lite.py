@@ -758,8 +758,11 @@ class _LaneCard(Gtk.Button):
         self.set_vexpand(True)
         self.set_can_focus(False)
         self.get_style_context().add_class("afc-lane-card")
+        self._stack_meta = bool(layout.vertical_cards and layout.rows == 1)
         if layout.vertical_cards:
             self.get_style_context().add_class("afc-card-vertical")
+        if self._stack_meta:
+            self.get_style_context().add_class("afc-card-lanes")
         self.connect("clicked", self._handle_click)
 
         narrow_card = layout.tier in ("ultra_compact", "compact", "portrait")
@@ -796,7 +799,10 @@ class _LaneCard(Gtk.Button):
         title_line = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
         title_line.pack_start(self.name_label, True, True, 0)
 
-        meta_line = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
+        meta_line = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL if self._stack_meta else Gtk.Orientation.HORIZONTAL,
+            spacing=0 if self._stack_meta else 5,
+        )
         if layout.vertical_cards:
             meta_line.set_halign(Gtk.Align.CENTER)
         self.material_label = Gtk.Label()
@@ -806,7 +812,7 @@ class _LaneCard(Gtk.Button):
         meta_line.pack_start(self.material_label, False, False, 0)
 
         self.weight_label = Gtk.Label()
-        self.weight_label.set_xalign(0.0)
+        self.weight_label.set_xalign(0.5 if self._stack_meta else 0.0)
         self.weight_label.get_style_context().add_class("afc-lane-weight")
         meta_line.pack_start(self.weight_label, False, False, 0)
 
@@ -826,7 +832,11 @@ class _LaneCard(Gtk.Button):
         if layout.vertical_cards:
             # Vertical Bambu AMS bay: spool hero on top, slot + material + badge below.
             self.swatch.set_vexpand(True)
-            body.pack_start(self.swatch, True, True, 0)
+            if self._stack_meta:
+                self.swatch.set_valign(Gtk.Align.START)
+                body.pack_start(self.swatch, True, True, 4)
+            else:
+                body.pack_start(self.swatch, True, True, 0)
             body.pack_start(title_line, False, False, 0)
             body.pack_start(meta_line, False, False, 0)
             self.status_badge.set_hexpand(True)
@@ -898,7 +908,9 @@ class _LaneCard(Gtk.Button):
         self.material_label.set_text(lane.material_display)
 
         if layout.show_weight and lane.weight_display and not dimmed:
-            self.weight_label.set_text(f"· {lane.weight_display}")
+            self.weight_label.set_text(
+                lane.weight_display if self._stack_meta else f"· {lane.weight_display}"
+            )
             self.weight_label.set_no_show_all(False)
             self.weight_label.show()
         else:
@@ -2336,6 +2348,7 @@ class Panel(ScreenPanel):
         signature = (
             lane_names,
             self._layout.columns,
+            self._layout.rows,
             self._layout.tier,
             self._layout.font_size,
             self._layout.vertical_cards,

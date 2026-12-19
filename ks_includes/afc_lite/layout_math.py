@@ -74,6 +74,7 @@ def _estimated_card_text_height(
     font_pt: int,
     rows: int,
     vertical_cards: bool,
+    show_weight: bool = True,
 ) -> int:
     """Conservative pixel height required by card labels, badge, padding, and borders."""
     fs = font_sizes_for(tier, font_pt)
@@ -83,7 +84,10 @@ def _estimated_card_text_height(
     badge_h = int(math.ceil(fs["badge"] * 1.32)) + 8
     card_chrome = (_card_padding_y(tier) * 2) + 4
     if vertical_cards:
-        return title_h + mat_h + badge_h + (spacing * 3) + card_chrome
+        # In the 1-row Lanes layout, material and weight stack vertically so long
+        # material names (e.g. ASA-CF, PETG-GF) keep the full card width.
+        weight_h = int(math.ceil(fs["weight"] * 1.32)) if (rows == 1 and show_weight) else 0
+        return title_h + mat_h + weight_h + badge_h + (spacing * 3) + card_chrome
     return title_h + mat_h + 2 + badge_h + spacing + card_chrome
 
 
@@ -113,11 +117,12 @@ def _font_fits_vertical(
     vertical_cards: bool,
     font_pt: int,
     is_allocated: bool,
+    show_weight: bool = True,
 ) -> bool:
     card_h = _available_card_height(
         height, tier, outer_margin, card_spacing, rows, font_pt, is_allocated
     )
-    text_h = _estimated_card_text_height(tier, font_pt, rows, vertical_cards)
+    text_h = _estimated_card_text_height(tier, font_pt, rows, vertical_cards, show_weight=show_weight)
     if vertical_cards:
         if tier == "ultra_compact" or height <= 360:
             min_spool_h = 34
@@ -300,7 +305,7 @@ def compute_layout(
     for candidate_pt in VALID_FONT_PTS:
         if _font_fits_vertical(
             w, h, tier, outer_margin, card_spacing, columns, rows,
-            vertical_cards, candidate_pt, is_allocated,
+            vertical_cards, candidate_pt, is_allocated, show_weight=show_weight,
         ):
             max_font_pt = candidate_pt
     if pt > max_font_pt:
@@ -354,7 +359,7 @@ def compute_layout(
         card_h = _available_card_height(
             h, tier, outer_margin, card_spacing, rows, pt, is_allocated
         )
-        text_h = _estimated_card_text_height(tier, pt, rows, vertical_cards)
+        text_h = _estimated_card_text_height(tier, pt, rows, vertical_cards, show_weight=show_weight)
         budget_swatch = int((max(0.0, card_h - text_h) - 2.0) / _SPOOL_FEED_HEIGHT_RATIO)
         swatch_size = max(24, min(swatch_size, budget_swatch))
     else:
