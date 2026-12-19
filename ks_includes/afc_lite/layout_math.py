@@ -58,7 +58,7 @@ class LayoutSpec:
 
 def _card_padding_y(tier: str) -> int:
     if tier == "ultra_compact":
-        return 5
+        return 2
     if tier in ("compact", "portrait"):
         return 6
     if tier == "xlarge":
@@ -94,7 +94,9 @@ def _estimated_card_text_height(
         # material names (e.g. ASA-CF, PETG-GF) keep the full card width.
         weight_h = int(math.ceil(fs["weight"] * 1.32)) if (rows == 1 and show_weight) else 0
         unit_h = math.ceil(fs["unit"] * 1.32) + 2 if stack_unit else 0
-        return title_h + mat_h + weight_h + unit_h + badge_h + (spacing * 3) + card_chrome
+        # The single-row reel has 4px of packing above and below it.
+        reel_padding = 8 if rows == 1 else 0
+        return title_h + mat_h + weight_h + unit_h + badge_h + (spacing * 3) + card_chrome + reel_padding
     return title_h + mat_h + 2 + badge_h + spacing + card_chrome
 
 
@@ -249,20 +251,16 @@ def compute_layout(
         compact_header = False
         stack_detail_actions = False
 
+    panel_width = w if is_allocated or is_portrait else w - (42 if compact_header else 52)
     if effective_mode == "grid":
-        columns = 1 if (w < 320 and pt >= 18) else min(count, 2)
-        if is_portrait and h >= 680 and count > 4 and pt == 12:
-            lanes_per_page = 8
-        elif norm_mode == "auto" and h <= 340 and pt >= 16 and count > 2:
-            lanes_per_page = 2
-        else:
-            lanes_per_page = 4
-        if count <= 4 and not (norm_mode == "auto" and h <= 340 and pt >= 16 and count > 2):
-            lanes_per_page = max(lanes_per_page, min(count, 4))
+        # Keep two columns even when the panel is narrower than 320px.
+        # The font budget below handles large text without adding extra rows.
+        columns = min(count, 2)
+        lanes_per_page = 8 if is_portrait and h >= 680 and count > 4 and pt == 12 else 4
     else:
-        if w < 420:
+        if panel_width < 420:
             columns = min(count, 2)
-            lanes_per_page = 2 if h <= 340 else min(count, 4)
+            lanes_per_page = 2 if h <= 340 else 4
         else:
             columns = min(count, 4)
             lanes_per_page = 4
@@ -273,11 +271,12 @@ def compute_layout(
             columns = min(columns, 2)
             lanes_per_page = 2
 
-        columns = max(1, min(columns, count))
-        if count <= 4 and not (norm_mode == "auto" and tier == "ultra_compact" and (w < 420 or (pt >= 16 and count > 2))):
-            lanes_per_page = max(lanes_per_page, min(count, 4))
-
-    columns = max(1, min(columns, count))
+    # Four 100px cards leave 88px for the widest badge in high contrast.
+    if columns == 4 and panel_width < 430:
+        outer_margin = card_spacing = 4
+    # At 320x240 even two horizontal rows would hide the lower badges.
+    if (h if is_allocated else h - PANEL_CHROME_HEIGHT_PX) < 220:
+        lanes_per_page = columns
 
     show_weight = (tier != "ultra_compact") and not (h <= 340 and w < 720) and (w >= 540 or columns <= 2)
 
@@ -304,7 +303,6 @@ def compute_layout(
         stack_detail_actions = True
 
     total_pages = max(1, math.ceil(count / lanes_per_page))
-    panel_width = w if is_allocated or is_portrait else w - (42 if compact_header else 52)
     narrow_header = panel_width < 390
     compact_pager = panel_width < 560 and total_pages > 1
     # Portrait puts the action bar below the panel. GTK allocations exclude it.
@@ -381,7 +379,7 @@ def compute_layout(
             grid_height, tier, outer_margin, card_spacing, rows, pt, is_allocated
         )
         text_h = _estimated_card_text_height(tier, pt, rows, vertical_cards, show_weight, stack_unit)
-        budget_swatch = int((max(0.0, card_h - text_h) - 2.0) / _SPOOL_FEED_HEIGHT_RATIO)
+        budget_swatch = int((card_h - text_h - 2) / _SPOOL_FEED_HEIGHT_RATIO)
         swatch_size = max(24, min(swatch_size, budget_swatch))
     else:
         swatch_size = 28 if w < 380 else 30

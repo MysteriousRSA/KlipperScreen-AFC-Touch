@@ -78,6 +78,16 @@ class TestAccessibilityAndData(unittest.TestCase):
         for sel, op in TEXT_OPACITY.items():
             self.assertGreaterEqual(op, MIN_TEXT_OPACITY, sel)
 
+    def test_small_cards_preserve_badge_and_reel_space(self) -> None:
+        for width, height in ((420, 364), (430, 224)):
+            spec = compute_layout(width, height, 8, 18, "vertical", is_allocated=True)
+            css = build_css(spec.tier, spec.font_size)
+            self.assertIn("button.afc-tight-card { padding-left: 1px; padding-right: 1px; }", css)
+        # Leave room for the padding above and below a single row of reels.
+        pair = compute_layout(288, 195, 2, 18, is_allocated=True)
+        self.assertEqual(pair.max_font_pt, 16)
+        self.assertGreaterEqual(round(pair.swatch_size * 1.18), 32)
+
     def test_wcag_contrast_passes_all_themes_and_high_contrast(self) -> None:
         for theme in THEME_PALETTES:
             for label, ratio in audit_palette(theme):

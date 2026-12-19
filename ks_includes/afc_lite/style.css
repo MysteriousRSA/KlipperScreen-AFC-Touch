@@ -195,6 +195,11 @@
 }
 .afc-lite-root.afc-short-detail button.afc-action-btn { padding: 3px; }
 .afc-lite-root.afc-short-detail .afc-detail-header { padding: 2px 10px; }
+.afc-lite-root.afc-narrow .afc-spool-header { padding: 2px 4px; }
+.afc-lite-root.afc-narrow .afc-spool-header button { padding: 2px; }
+.afc-lite-root.afc-short-detail .afc-spool-header { padding: 1px 4px; }
+.afc-lite-root.afc-short-detail .afc-spool-header button,
+.afc-lite-root.afc-short-detail button.afc-filter-chip { padding: 0 4px; }
 .afc-lite-root.afc-short-detail .afc-notice-banner { padding: 3px 5px; }
 .afc-lite-root.afc-narrow button.afc-spool-trigger-btn,
 .afc-lite-root.afc-narrow button.afc-edit-btn,
@@ -264,6 +269,8 @@
 .afc-lite-root .afc-settings-page .afc-section-title { padding: 2px 0; }
 .afc-lite-root .afc-small-settings .afc-section-title { padding: 1px 0; }
 .afc-lite-root .afc-settings-hint { padding: 0 2px 4px; }
+.afc-lite-root .afc-rgb scale { margin: 0; padding: 0 10px; min-height: 40px; }
+.afc-lite-root .afc-signal { border-radius: 4px; padding: 2px; border: 1px solid rgba(127,127,127,0.45); }
 
 /* --- High-contrast mode: pure black/white, bright state colors, thick borders --- */
 .afc-lite-root.afc-hc,

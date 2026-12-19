@@ -164,7 +164,7 @@ def build_css(tier: str, font_pt: int = DEFAULT_FONT_PT) -> str:
         rules.append(f"{_PREFIX}{selector} {{ opacity: {opacity}; }}")
 
     if tier == "ultra_compact":
-        card_padding = "5px 4px 5px 3px"
+        card_padding = "2px 4px 2px 3px"
         badge_padding = "2px 4px"
     elif tier in ("compact", "portrait"):
         card_padding = "6px 5px 6px 4px"
@@ -180,13 +180,20 @@ def build_css(tier: str, font_pt: int = DEFAULT_FONT_PT) -> str:
 
     # Compact sizes must share this provider, which takes precedence over style.css.
     rules.extend((
+        f"{_PREFIX}button.afc-tight-card {{ padding-left: 1px; padding-right: 1px; }}",
+        ".afc-lite-root.afc-short-detail .afc-spool-header button, "
+        ".afc-lite-root.afc-short-detail button.afc-filter-chip { min-height: 38px; }",
+        f"{_PREFIX}button.afc-title-unit .afc-lane-title {{ font-size: 16px; }}",
+        f"{_PREFIX}button.afc-title-unit .afc-lane-unit {{ font-size: {MIN_FONT_PX}px; }}",
         f"{_PREFIX}button.afc-tight-card .afc-status-badge "
         f"{{ font-size: {MIN_FONT_PX}px; padding: 2px 1px; }}",
         f"{_PREFIX}button.afc-tight-card.afc-card-empty .afc-lane-material "
         f"{{ font-size: {MIN_FONT_PX}px; }}",
-        f"{_PREFIX}.afc-overview-header.afc-narrow .afc-header-text "
+        f"{_PREFIX}.afc-overview-header.afc-narrow .afc-header-text, "
+        f".afc-lite-root.afc-narrow .afc-spool-header .afc-header-text "
         f"{{ font-size: {MIN_FONT_PX}px; }}",
-        f"{_PREFIX}.afc-overview-header.afc-narrow button "
+        f"{_PREFIX}.afc-overview-header.afc-narrow button, "
+        f".afc-lite-root.afc-narrow .afc-spool-header button "
         f"{{ font-size: {MIN_FONT_PX}px; min-width: 38px; }}",
         f"{_PREFIX}.afc-overview-header.afc-narrow button.afc-bypass-switch.afc-armed "
         f"{{ min-width: 85px; }}",

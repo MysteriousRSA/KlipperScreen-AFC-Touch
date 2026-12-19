@@ -251,6 +251,7 @@ class AFCState:
     toolhead_sensor: Optional[bool] = None
     # None means no unambiguous, matching virtual switch and AFC report.
     virtual_bypass: Optional[bool] = None
+    toolchange_progress: str = ""
 
     def needs_bed_heat(self, target_c: Optional[int]) -> bool:
         """True if lane defines a bed temp > 0 and the bed is not yet heated/heating to it."""
@@ -300,7 +301,7 @@ def _merge_lane_dict(target: Dict[str, Dict[str, Any]], lane_name: str, data: An
             existing[key] = val
 
 
-def _extract_raw_lanes(printer_data: Dict[str, Any], afc_obj: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+def extract_raw_lanes(printer_data: Dict[str, Any], afc_obj: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
     """Collect lane dictionaries across all AFC Klipper object schema variants."""
     raw_lanes: Dict[str, Dict[str, Any]] = {}
 
@@ -405,6 +406,13 @@ def _determine_lane_status(
     return STATUS_EMPTY, False
 
 
+def _toolchange_progress(afc: Dict[str, Any]) -> str:
+    current, total = afc.get("current_toolchange"), afc.get("number_of_toolchanges")
+    if type(current) is int and type(total) is int and 0 <= current <= total and total > 0:
+        return f"{current}/{total}"
+    return ""
+
+
 def complete_afc_snapshot(status: Dict[str, Any], objects: Iterable[str]) -> bool:
     """Missing Klipper objects return {}. Never fill missing lane data from an older poll."""
     afc, stats = status.get("AFC"), status.get("print_stats")
@@ -416,7 +424,7 @@ def complete_afc_snapshot(status: Dict[str, Any], objects: Iterable[str]) -> boo
                 return False
     # A name in AFC.lanes alone is insufficient. Some AFC versions embed the
     # lane readings directly in the AFC object instead of separate steppers.
-    return all(_extract_raw_lanes(status, afc).values())
+    return all(extract_raw_lanes(status, afc).values())
 
 
 def sd_print_active(printer_data: Dict[str, Any]) -> bool:
@@ -433,7 +441,7 @@ def parse_afc_state(printer_data: Optional[Dict[str, Any]]) -> AFCState:
     if not isinstance(afc_obj, dict):
         afc_obj = {}
 
-    raw_lanes = _extract_raw_lanes(printer_data, afc_obj)
+    raw_lanes = extract_raw_lanes(printer_data, afc_obj)
     available = bool(afc_obj or raw_lanes)
 
     print_stats = printer_data.get("print_stats")
@@ -529,7 +537,10 @@ def parse_afc_state(printer_data: Optional[Dict[str, Any]]) -> AFCState:
         )
         color_hex, has_custom_color = normalize_hex_color(data.get("color"))
         material = _clean_optional_str(data.get("material")).upper()
-        tool_map = _clean_optional_str(data.get("map")).upper()
+        mapping = data.get("map")
+        if isinstance(mapping, list):
+            mapping = ", ".join(str(tool) for tool in mapping)
+        tool_map = _clean_optional_str(mapping).upper()
         unit = _clean_optional_str(data.get("unit"))
         if unit and unit not in unit_order:
             unit_order.append(unit)
@@ -589,6 +600,7 @@ def parse_afc_state(printer_data: Optional[Dict[str, Any]]) -> AFCState:
         bed_temp_c=bed_temp_c,
         bed_target_c=bed_target_c,
         toolhead_sensor=toolhead_sensor,
+        toolchange_progress=_toolchange_progress(afc_obj),
     )
 
 
@@ -684,6 +696,16 @@ def color_name(hex_color: str) -> str:
     if hue < 300:
         return "Purple"
     return "Pink"
+
+
+def custom_color(value: str) -> Optional[str]:
+    value = value.strip()
+    if re.fullmatch(r"#?[0-9a-fA-F]{6}", value):
+        return "#" + value.lstrip("#").upper()
+    parts = [part.strip() for part in value.split(",")]
+    if len(parts) == 3 and all(re.fullmatch(r"[0-9]{1,3}", n) and int(n) <= 255 for n in parts):
+        return "#" + "".join(f"{int(n):02X}" for n in parts)
+    return None
 
 
 def gcode_set_color(lane_name: str, color_hex: str) -> str:

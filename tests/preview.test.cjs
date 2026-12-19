@@ -33,8 +33,106 @@ function preview(search) {
     timers.delete(id);
     if (cb) cb();
   }
-  return {sim, render, applyScenario, fire, commands, click: id => element(id).onclick(), root: element("afcRoot")};
+  return {sim, render, applyScenario, fire, commands, element, click: id => element(id).onclick(), root: element("afcRoot")};
 }
+
+test("maintenance navigates without dispatch and confirms only a matching action", () => {
+  const {click, sim, commands, root, element} = preview("?settings=tools&scenario=unloaded&lanes=8");
+  click("diagnosticsTools");
+  assert.match(root.innerHTML, /Prep.*Load/);
+  click("ksBackBtn");
+  click("laneTools");
+  click("feed");
+  click("nextLane");
+  click("feed");
+  click("distance");
+  element("customValue").value = "9999";
+  click("applyValue");
+  assert.equal(sim.subpage, "value");
+  element("customValue").value = "13";
+  click("applyValue");
+  click("retract");
+  assert.deepEqual(commands, []);
+  click("retract");
+  assert.deepEqual(commands, ["LANE_MOVE LANE=lane2 DISTANCE=-13"]);
+  click("T4");
+  click("T4");
+  assert.equal(sim.lanes[1].tool, "T4");
+  assert.equal(sim.lanes[4].tool, "T1");
+});
+
+test("recovery and utilities require confirmation and respect motion locks", () => {
+  const {click, sim, commands} = preview("?settings=tools&scenario=unloaded");
+  click("recoveryTools");
+  click("set");
+  click("set");
+  click("unset");
+  click("unset");
+  click("ksBackBtn");
+  click("utilitiesTools");
+  click("led");
+  click("led");
+  click("purge");
+  sim.isPrinting = true;
+  click("purge");
+  assert.deepEqual(commands, ["SET_LANE_LOADED LANE=lane1", "UNSET_LANE_LOADED", "TURN_OFF_AFC_LED"]);
+});
+
+test("custom spool fields validate, send single edits and stage new spool values", () => {
+  for (const page of ["edit", "new_spool"]) {
+    const {element, click, commands} = preview("?lane=lane1&" + page + "=1");
+    for (const [key, value] of [["weight", "762"], ["color", "0,128,255"], ["material", "pa-cf"]]) {
+      click("custom" + key);
+      element("customValue").value = "1\nG28";
+      click("applyValue");
+      element("customValue").value = value;
+      click("applyValue");
+    }
+    assert.deepEqual(commands, page === "edit" ? ["SET_WEIGHT LANE=lane1 WEIGHT=762",
+      "SET_COLOR LANE=lane1 COLOR=0080FF", "SET_MATERIAL LANE=lane1 MATERIAL=PA-CF"] : []);
+  }
+});
+
+test("diagnostics distinguish prep, load and unavailable signals", () => {
+  const {root, render, sim, commands} = preview("?settings=tools&tool=diagnostics");
+  sim.lanes[0].load = false;
+  render();
+  assert.match(root.innerHTML, /Lane 1<\/span><span[^>]+>Yes<\/span><span[^>]+>No/);
+  sim.available = false;
+  render();
+  assert.doesNotMatch(root.innerHTML, /Trailing|Yes/);
+  assert.match(root.innerHTML, /Waiting for printer/);
+  assert.deepEqual(commands, []);
+});
+
+test("a different tool owner or active print invalidates a pending swap", () => {
+  const {click, render, sim, commands} = preview("?settings=tools&tool=lane&scenario=unloaded");
+  click("T1");
+  [sim.lanes[1].tool, sim.lanes[2].tool] = ["T2", "T1"];
+  render();
+  click("T1");
+  sim.isPrinting = true;
+  render();
+  sim.isPrinting = false;
+  render();
+  click("T1");
+  assert.deepEqual(commands, []);
+  click("T1");
+  assert.deepEqual(commands, ["SET_MAP LANE=lane1 MAP=T1"]);
+});
+
+test("RGB sliders preview color locally until Apply", () => {
+  const {element, click, commands, sim} = preview("?lane=lane2&edit=1&custom=color");
+  assert.equal(sim.subpage, "value");
+  element("rgbR").value = "0";
+  element("rgbG").value = "65";
+  element("rgbB").value = "254";
+  element("rgbB").oninput();
+  assert.equal(element("customValue").value, "#0041FE");
+  assert.deepEqual(commands, []);
+  click("applyValue");
+  assert.deepEqual(commands, ["SET_COLOR LANE=lane2 COLOR=0041FE"]);
+});
 
 test("settings change the picker, insert prompt and animation controls without printer commands", () => {
   const {sim, click, commands, root} = preview("?settings=1&lanes=8");
@@ -207,7 +305,8 @@ test("loaded, busy, printing and physical configurations cannot toggle", () => {
   const {sim, applyScenario, click, commands, root} = preview("");
   for (const scenario of ["normal", "printing", "busy", "error"]) {
     applyScenario(scenario);
-    assert.match(root.innerHTML, /id="bypassBtn"[^>]+disabled/);
+    if (scenario === "printing") assert.doesNotMatch(root.innerHTML, /id="bypassBtn"/);
+    else assert.match(root.innerHTML, /id="bypassBtn"[^>]+disabled/);
     click("bypassBtn");
     sim.lanes.forEach(l => l.active = false);
     if (scenario !== "normal") click("bypassBtn");
@@ -259,8 +358,8 @@ test("large text on small screens keeps the lane number in the unload prompt", (
 
 test("the unload icon respects printing and preserves the fault on a loaded lane", () => {
   const {root, commands, click, applyScenario, sim, fire} = preview("?w=480&h=272&lanes=8&scenario=printing");
-  assert.match(root.innerHTML, /id="quickActionBtn" disabled aria-label="Unload"[^>]*><svg/);
-  click("quickActionBtn");
+  assert.doesNotMatch(root.innerHTML, /id="quickActionBtn"/);
+  assert.match(root.innerHTML, /12\/48/);
   applyScenario("error");
   assert.match(root.innerHTML, /aria-label="Unload"[^>]*><svg/);
   click("quickActionBtn");
@@ -288,7 +387,7 @@ test("compact headers identify the print or jam even on another lane page", () =
   for (const size of ["w=320&h=480", "w=480&h=272", "w=480&h=400"]) {
     const {sim, applyScenario, click, root} = preview(`?${size}&pt=14&hc=1&lanes=8&scenario=printing`);
     click("nextPageBtn");
-    assert.match(root.innerHTML, /afc-header-text"[^>]*>Print[^<]*L2</);
+    assert.match(root.innerHTML, /afc-header-text"[^>]*>Print L2\n12\/48</);
     applyScenario("error");
     assert.equal(sim.currentPage, 0);
     click("nextPageBtn");
@@ -306,12 +405,35 @@ test("stacked lanes line up when weight is missing without inventing a reading",
   assert.doesNotMatch(root.innerHTML, /afc-lane-weight/);
 });
 
+test("the compact spool picker keeps the lane number beside its controls", () => {
+  for (const width of [320, 480, 800]) {
+    const {root} = preview(`?w=${width}&h=400&lane=lane2&spoolman=1&pt=18&hc=1`);
+    assert.match(root.innerHTML, /afc-spool-header/);
+    assert.match(root.innerHTML, width < 560 ? />Lane 2<\/div>/ : />Spools · Lane 2<\/div>/);
+    assert.match(root.innerHTML, /Clear removes the spool ID/);
+  }
+});
+
+test("tight cards keep full print badges and short screens page by row", () => {
+  for (const pt of [12, 14, 16, 18]) {
+    const {root} = preview(`?w=480&h=400&layout=vertical&pt=${pt}&lanes=8&scenario=printing&hc=1`);
+    assert.equal(root.innerHTML.match(/afc-tight-card/g).length, 4);
+    assert.match(root.innerHTML, /✓ LOADED/);
+    assert.match(root.innerHTML, /→ UP NEXT/);
+    const short = preview(`?w=320&h=240&layout=grid&pt=${pt}&lanes=8`);
+    assert.equal(short.root.innerHTML.match(/data-lane=/g).length, 2);
+    short.click("nextPageBtn");
+    assert.match(short.root.innerHTML, /data-lane="lane3"/);
+  }
+});
+
 test("narrow lane cards reserve space for badges and multi-unit labels", () => {
   const {root} = preview("?w=480&h=800&layout=vertical&pt=18&lanes=8&scenario=printing");
   assert.match(root.innerHTML, /afc-tight-card/);
   assert.match(root.innerHTML, /afc-stack-unit/);
   assert.match(root.innerHTML, /afc-lane-unit">Turtle 1/);
   const portrait = preview("?w=320&h=480&pt=16&lanes=8");
+  assert.match(portrait.root.innerHTML, /afc-title-unit/);
   assert.match(portrait.root.innerHTML, /afc-lane-title">Lane 1<\/span>\s*<span class="afc-lane-unit">Turtle 1/);
   portrait.click("openSettingsBtn");
   assert.match(portrait.root.innerHTML, /afc-choice-current" id="size16"\s+aria-pressed="true"/);

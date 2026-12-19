@@ -66,6 +66,8 @@ from ks_includes.afc_lite.config_csv import (  # noqa: E402
 )
 from ks_includes.afc_lite.css_builder import build_css  # noqa: E402
 from ks_includes.afc_lite.layout_math import LayoutSpec, compute_layout  # noqa: E402
+from ks_includes.afc_lite.maintenance import Maintenance  # noqa: E402
+from ks_includes.afc_lite.value_editor import ValueEditor  # noqa: E402
 from ks_includes.afc_lite.spool_art import (  # noqa: E402
     SPIN_INTERVAL_MS,
     advance_phase,
@@ -983,6 +985,10 @@ class _LaneCard(Gtk.Button):
 
         visual = lane.visual_state
         card_ctx = self.get_style_context()
+        if show_u and layout.unit_position == "title":
+            card_ctx.add_class("afc-title-unit")
+        else:
+            card_ctx.remove_class("afc-title-unit")
         for cls in self._STATUS_CLASSES + ("active",):
             card_ctx.remove_class(cls)
         card_ctx.add_class(f"afc-card-{visual}")
@@ -1141,6 +1147,7 @@ class Panel(ScreenPanel):
         self._brands_page = self._build_brands_page()
         self._add_brand_page = self._build_add_brand_page()
         self._materials_page = self._build_materials_page()
+        self._value_editor = ValueEditor(self, _StatusDot(size=32), self._apply_value)
         self._settings_page = self._build_settings_page()
         self._unavailable_page = self._build_unavailable_page()
 
@@ -1152,7 +1159,9 @@ class Panel(ScreenPanel):
         self._stack.add_named(self._brands_page, "brands")
         self._stack.add_named(self._add_brand_page, "add_brand")
         self._stack.add_named(self._materials_page, "materials")
+        self._stack.add_named(self._value_editor.page, "value")
         self._stack.add_named(self._settings_page, "settings")
+        self._stack.add_named(self._tools.page, "maintenance")
         self._stack.add_named(self._unavailable_page, "unavailable")
 
         self._root.pack_start(self._stack, True, True, 0)
@@ -1577,6 +1586,7 @@ class Panel(ScreenPanel):
         self._edit_color_grid.set_column_spacing(6)
         self._edit_color_grid.set_row_spacing(6)
         body.pack_start(self._edit_color_grid, False, False, 0)
+        self._custom_buttons(body, "edit")
 
         runout_hdr = self._make_section_header("Runout Backup (Infinite Spool)")
         body.pack_start(runout_hdr, False, False, 0)
@@ -1625,6 +1635,7 @@ class Panel(ScreenPanel):
 
         top_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         top_bar.get_style_context().add_class("afc-header-bar")
+        top_bar.get_style_context().add_class("afc-spool-header")
 
         self._spool_picker_title = Gtk.Label(label="Pick Spool")
         self._spool_picker_title.set_xalign(0.0)
@@ -1678,6 +1689,9 @@ class Panel(ScreenPanel):
         self._spool_scroll.set_kinetic_scrolling(True)
         self._spool_scroll.set_capture_button_press(True)
         self._constrain_scrolled_window(self._spool_scroll, horizontal=False)
+        # Keep Clear's warning and the filter row visible on short displays.
+        if hasattr(self._spool_scroll, "set_min_content_height"):
+            self._spool_scroll.set_min_content_height(44)
 
         self._spool_list_grid = Gtk.Grid()
         self._spool_list_grid.set_column_homogeneous(True)
@@ -1742,10 +1756,8 @@ class Panel(ScreenPanel):
             setattr(self, attr, grid)
             body.pack_start(grid, False, False, 0)
 
-        temp_hdr = Gtk.Label(label="Temperatures")
-        temp_hdr.set_xalign(0.0)
-        temp_hdr.get_style_context().add_class("afc-section-title")
-        body.pack_start(temp_hdr, False, False, 0)
+        self._custom_buttons(body, "new_spool")
+        body.pack_start(self._make_section_header("Temperatures"), False, False, 0)
 
         new_temp_box, self._new_ext_temp_lbl, self._new_bed_temp_lbl = self._build_temp_steppers(
             on_step=self._step_new_temp,
@@ -1888,6 +1900,79 @@ class Panel(ScreenPanel):
         page.pack_start(scroll, True, True, 0)
         return page
 
+    def _custom_buttons(self, body, page):
+        body.pack_start(self._make_section_header("Custom values"), False, False, 0)
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
+        row.set_homogeneous(True)
+        for field in ("material", "color", "weight"):
+            btn = self._make_choice_button(field.title())
+            btn.get_style_context().add_class("afc-setting-choice")
+            btn.connect("clicked", lambda _w, f=field: self._open_value(f, page))
+            row.pack_start(btn, True, True, 0)
+        body.pack_start(row, False, False, 0)
+
+    def _open_value(self, field, page):
+        if page == "maintenance":
+            if field != "distance" or self._tools.section != "lane":
+                return
+        elif page not in ("edit", "new_spool") or field not in ("material", "color", "weight"):
+            return
+        lane = self._state.get_lane(self._selected_lane)
+        if self._stack.get_visible_child_name() != page or (page != "maintenance" and not lane):
+            return
+        self._reset_confirmation()
+        self._value_return = page
+        self._value_lane = self._selected_lane
+        self._value_socket = getattr(self._screen, "_ws", None)
+        self._value_session = self._session
+        initial = ""
+        if field == "color":
+            initial = self._new_color_hex if page == "new_spool" else lane.color_hex
+        self._stack.set_visible_child_name("value")
+        self._value_editor.begin(field, initial)
+
+    def _apply_value(self, *_):
+        if self._stack.get_visible_child_name() != "value":
+            return
+        page, field = self._value_return, self._value_editor.field
+        lane = self._state.get_lane(self._value_lane)
+        if (not self._panel_active or self._session is not self._value_session
+                or self._value_socket is not getattr(self._screen, "_ws", None)
+                or (page != "maintenance" and (lane is None or self._selected_lane != lane.name))
+                or (page == "edit" and self._actions_locked())):
+            self._value_editor.title.set_text("Printer changed or busy")
+            return
+        value = self._value_editor.read(minimum_weight=0 if page == "edit" else 1)
+        if value is None:
+            return
+        self._remove_keyboard_safe()
+        self._stack.set_visible_child_name(page)
+        if page == "maintenance":
+            self._tools.set_distance(value)
+        elif page == "new_spool":
+            if field == "material":
+                self._on_new_select_material(None, value)
+            elif field == "color":
+                self._new_color_hex = self._new_color_name = value
+            else:
+                self._new_weight = value
+            self._render_new_spool_view(lane)
+            self._new_spool_page.show_all()
+        elif field == "material":
+            self._on_pick_material(self._value_editor.entry, value)
+        elif field == "color":
+            def accepted():
+                for child in self._edit_color_grid.get_children():
+                    self._edit_color_grid.remove(child)
+                    child.destroy()
+                self._attach_color_swatch_grid(self._edit_color_grid, value, self._on_pick_color)
+                self._edit_color_grid.show_all()
+
+            self._send_edit(None, gcode_set_color(lane.name, value), "color", f"Set color to {value}",
+                            on_accept=accepted)
+        else:
+            self._send_edit(None, gcode_set_weight(lane.name, value), "weight", f"Set weight to {value} g")
+
     def _build_settings_page(self) -> Gtk.Box:
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         page.get_style_context().add_class("afc-page")
@@ -1990,6 +2075,8 @@ class Panel(ScreenPanel):
                                      self._on_adjust_standby)
         self._standby_row, self._standby_hdr, _ = self._settings_rows[-1]
         self._unload_hint = hint(nozzle)
+        tools = section("tools", "Tools")
+        self._tools = Maintenance(self, tools)
         self._settings_stack.set_visible_child_name("display")
         return page
 
@@ -2045,8 +2132,18 @@ class Panel(ScreenPanel):
         if active == "materials":
             self._on_materials_back(self._root)
             return True
+        if active == "value":
+            self._remove_keyboard_safe()
+            self._stack.set_visible_child_name(self._value_return)
+            self._render()
+            return True
         if active in ("edit", "new_spool", "spoolman"):
             self._on_subpage_back_to_detail(self._root)
+            return True
+        if active == "maintenance":
+            self._reset_confirmation()
+            self._stack.set_visible_child_name("settings")
+            self._show_settings_tab("tools")
             return True
         if active == "settings":
             self._on_settings_back(self._root)
@@ -2058,6 +2155,7 @@ class Panel(ScreenPanel):
 
     def activate(self) -> None:
         self._panel_active = True
+        self._tools.clear_session()
         self._session = object()
         self._afc_live_data.clear()
         self._afc_objects = []
@@ -2092,6 +2190,7 @@ class Panel(ScreenPanel):
     def deactivate(self) -> None:
         self._panel_active = False
         self._edit_pending.clear()
+        self._tools.clear_session()
         self._unload_request = None
         self._finish_creation(allow_assignment=False)
         for _, timer in self._spool_changes.values():
@@ -2130,6 +2229,11 @@ class Panel(ScreenPanel):
                 self._unload_request = None
         # A sensor delta may invalidate a reading, but cannot confirm a command.
         settings_changed = False
+        if "filament_detected" in (data.get(TOOLHEAD_SWITCH) or {}):
+            self._tools.require_poll()
+            self._accepted_serial = self._poll_serial
+            self._force_sync_once = True
+            settings_changed = True
         for key in (TOOLHEAD_SWITCH, "pause_resume", "virtual_sdcard"):
             delta = data.get(key)
             if not isinstance(delta, dict) or not delta.keys() & {"smart", "enabled", "is_paused", "is_active"}:
@@ -2239,6 +2343,7 @@ class Panel(ScreenPanel):
         # Check live print/busy flags again at dispatch, even between GTK renders.
         host = getattr(self._printer, "data", None) or {}
         return (not self._status_current() or not self._state.available
+                or self._tools.pending is not None
                 or self._state.is_printing or self._notified_printing or self._host_printing()
                 or bool(self._state.busy_stage)
                 or afc_data.is_busy((host.get("AFC") or {}).get("current_state"))
@@ -2278,6 +2383,7 @@ class Panel(ScreenPanel):
             return False
         if self._unload_request and (not self._job_idle() or time.monotonic() >= self._unload_request.deadline):
             self._unload_request = None
+        self._tools.tick()
         for field, (token, deadline) in list(self._edit_pending.items()):
             if time.monotonic() >= deadline or self._poll_ws is not getattr(self._screen, "_ws", None):
                 del self._edit_pending[field]
@@ -2357,6 +2463,7 @@ class Panel(ScreenPanel):
         query_objs[VIRTUAL_BYPASS] = None
         query_objs[PHYSICAL_BYPASS] = None
         query_objs[TOOLHEAD_SWITCH] = ["enabled", "smart", "filament_detected"]
+        self._tools.add_switch_queries(query_objs)
         query_objs["pause_resume"] = ["is_paused"]
         query_objs["virtual_sdcard"] = ["is_active"]
         query_objs["toolhead"] = ["extruder"]
@@ -2422,6 +2529,11 @@ class Panel(ScreenPanel):
             ws = getattr(self._screen, "_ws", None)
             if self._poll_ws is not ws:
                 self._reset_confirmation()
+                self._tools.clear_session()
+                if self._stack.get_visible_child_name() in ("value", "maintenance"):
+                    self._remove_keyboard_safe()
+                    self._selected_lane = None
+                    self._stack.set_visible_child_name("overview")
                 self._smart_seen = False
                 self._smart_target = None
                 self._smart_notice = ""
@@ -2430,6 +2542,8 @@ class Panel(ScreenPanel):
                 self._unload_request = None
             changed = changed or self._poll_ws is not ws
             self._poll_ws = ws
+            if started is not None and self._tools.observe(status):
+                changed = True
             smart = status[TOOLHEAD_SWITCH].get("smart")
             if isinstance(smart, bool):
                 self._smart_seen = True
@@ -2452,6 +2566,8 @@ class Panel(ScreenPanel):
         ext_payload = None
         bed_payload = None
         for key, val in status.items():
+            if key.startswith("filament_switch_sensor ") and key not in (VIRTUAL_BYPASS, PHYSICAL_BYPASS, TOOLHEAD_SWITCH):
+                continue
             if key == "extruder":
                 self._afc_live_data[key] = val
                 ext_payload = val
@@ -2475,6 +2591,8 @@ class Panel(ScreenPanel):
             changed = True
         if changed:
             self._sync_from_printer()
+        elif self._tools.diagnosing:
+            self._tools.render()
         if "AFC" in status:
             self._observe_load_target(status)
         if self._unload_request is not None:
@@ -2645,6 +2763,8 @@ class Panel(ScreenPanel):
             self._add_brand_page,
             self._materials_page,
             self._settings_page,
+            self._tools.page,
+            self._value_editor.page,
         ):
             page.set_margin_top(margin)
             page.set_margin_bottom(margin)
@@ -2744,6 +2864,11 @@ class Panel(ScreenPanel):
         self._apply_layout_metrics(self._layout)
 
         active_page = self._stack.get_visible_child_name()
+        if active_page == "value":
+            return
+        if active_page == "maintenance":
+            self._tools.render()
+            return
         if active_page == "new_spool":
             self._update_save_buttons()
         if active_page == "spoolman" and self._selected_lane:
@@ -2785,6 +2910,7 @@ class Panel(ScreenPanel):
         active = self._state.active_lane
         confirming_bypass = self._confirming_bypass()
         armed = self._confirmation is not None and self._confirmation[0] == "overview" and not confirming_bypass
+        show_progress = self._show_print_progress()
         compact = self._layout.compact_pager
         narrow = self._layout.narrow_header
         short_status = self._layout.panel_width < 560
@@ -2853,6 +2979,16 @@ class Panel(ScreenPanel):
         elif self._state.bypass_active:
             self._header_dot.set_color("#FF9800")
             self._header_label.set_text("Bypass On" if self._bypass_seen else "Bypass Active")
+        elif show_progress:
+            self._header_dot.set_color(active.color_hex if active else "#78909C")
+            lane_text = " " + active.display_name.replace("Lane ", "L", 1) if active else ""
+            # Keep the count readable alongside a pager and optional view switch.
+            stacked = narrow or compact
+            caption = "Print" if stacked else "Printing"
+            counter = self._state.toolchange_progress
+            changes = counter if limited else f"Tool changes {counter}"
+            self._header_label.set_text(f"{caption}{lane_text}" + ("\n" if stacked else " · ") + changes)
+            self._header_label.set_tooltip_text(f"Tool changes {counter}")
         elif active is not None:
             self._header_dot.set_color(active.color_hex)
             mat = f" · {active.material}" if active.material else ""
@@ -2896,7 +3032,7 @@ class Panel(ScreenPanel):
         self._quick_action_btn.get_accessible().set_name(quick_label)
         self._quick_action_btn.set_tooltip_text(hint)
         # Give the unload prompt the disabled arrow's space, keeping the second tap in place.
-        show_bypass = self._bypass_seen or self._bypass_target is not None
+        show_bypass = (self._bypass_seen or self._bypass_target is not None) and not show_progress
         self._set_visible(self._bypass_btn, show_bypass and not (armed and active is not None))
         self._render_bypass_controls(confirming_bypass, short_status)
 
@@ -2913,6 +3049,12 @@ class Panel(ScreenPanel):
 
     def _confirming_bypass(self) -> bool:
         return self._confirmation == ("overview", gcode_virtual_bypass(not self._state.bypass_active), None)
+
+    def _show_print_progress(self) -> bool:
+        state = self._state
+        return bool(state.is_printing and state.toolchange_progress and not state.error_state
+                    and not state.busy_stage and not state.bypass_active and self._status_current()
+                    and self._bypass_target is None and (not self._bypass_seen or self._bypass_current()))
 
     def _render_bypass_controls(self, confirming: bool, short_status: bool) -> None:
         narrow = self._layout.narrow_header
@@ -2944,7 +3086,7 @@ class Panel(ScreenPanel):
         self._bypass_btn.set_image(None if caption else self._bypass_icon)
         self._bypass_btn.get_accessible().set_name(name)
         self._bypass_btn.set_tooltip_text(f"{name} — {hint}" if name != hint else name)
-        show_quick = not (self._state.bypass_active or enabling or pending or uncertain)
+        show_quick = not (self._state.bypass_active or enabling or pending or uncertain or self._show_print_progress())
         self._set_visible(self._quick_action_btn, show_quick)
         self._quick_action_btn.set_sensitive(show_quick and not self._actions_locked())
 
@@ -3587,6 +3729,10 @@ class Panel(ScreenPanel):
         self._stack.set_visible_child_name("overview")
 
     def _confirmation_context(self, state: AFCState) -> tuple:
+        if self._confirmation and self._confirmation[0] == "maintenance":
+            # A tool swap involves two lanes, either of which may have changed.
+            return (state.current_load, state.error_state, state.bypass_active, state.toolhead_sensor,
+                    tuple((l.name, l.tool_map, l.status, l.prep_sensor, l.load_sensor) for l in state.lanes))
         lane = state.get_lane(self._selected_lane) if self._selected_lane else state.active_lane
         return (state.current_load, state.error_state, state.bypass_active, state.busy_stage,
                 state.is_printing, lane and (lane.name, lane.status, lane.prep_sensor, lane.spool_id))
@@ -3848,6 +3994,8 @@ class Panel(ScreenPanel):
         tab = self._settings_stack.get_visible_child_name()
         self._mark_choice(self._settings_tabs, tab)
         width = self._layout.panel_width
+        self._settings_tabs["filament"].get_children()[0].set_text("Spools" if width < 360 else "Filament")
+        self._settings_tabs["display"].get_children()[0].set_text("View" if width < 360 else "Display")
         compact = self._effective_viewport_size()[1] <= 340 and width >= 390
         self._unload_options.set_orientation(Gtk.Orientation.VERTICAL if width < 390 else Gtk.Orientation.HORIZONTAL)
         self._standby_hdr.set_text("Standby" if compact else "Standby temperature")
@@ -4014,7 +4162,10 @@ class Panel(ScreenPanel):
         """Populate a color-swatch choice grid cleanly without duplicating button code."""
         col_cols = self._layout.color_columns
         target_hex = active_hex.upper() if active_hex else None
-        for idx, (cname, chex) in enumerate(self._active_colors()):
+        colors = list(self._active_colors())
+        if target_hex and all(chex.upper() != target_hex for _, chex in colors):
+            colors.insert(0, (target_hex, target_hex))
+        for idx, (cname, chex) in enumerate(colors):
             btn = Gtk.Button()
             btn.set_can_focus(False)
             btn.set_hexpand(True)
@@ -4934,7 +5085,7 @@ class Panel(ScreenPanel):
 
     def _update_picker_controls(self, lane: LaneInfo) -> None:
         self._spool_picker_title.set_text(
-            lane.display_name if self._layout.narrow_header else f"Spools · {lane.display_name}"
+            lane.display_name if self._layout.panel_width < 560 else f"Spools · {lane.display_name}"
         )
         enabled = not self._actions_locked() and lane.name not in self._spool_changes
         linked = lane.spool_id is not None

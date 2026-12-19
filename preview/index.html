@@ -423,7 +423,8 @@
   .afc-overview-header.narrow { padding: 3px; }
   .afc-overview-header.narrow, .narrow .afc-overview-info, .narrow .afc-overview-actions { gap: 3px; }
   .narrow .afc-status-dot { display: none; }
-  .afc-overview-header.narrow .afc-header-text { font-size: 14px; line-height: 1.15; white-space: pre-line; }
+  .afc-overview-header .afc-header-text { white-space: pre-line; }
+  .afc-overview-header.narrow .afc-header-text { font-size: 14px; line-height: 1.15; }
   .afc-overview-header.narrow button { min-width: 40px; padding: 2px; font-size: 14px; }
   .afc-overview-header.narrow #bypassBtn.afc-armed { min-width: 83px; }
   .afc-overview-header .afc-header-icon { padding: 0; display: grid; place-items: center; }
@@ -529,6 +530,9 @@
   .afc-card-lanes .afc-spool-swatch { align-items: flex-start; padding-top: 6px; }
   .afc-card-lanes .afc-material-line { flex-direction: column; align-items: center; gap: 0; }
   .afc-card-lanes .afc-lane-material { max-width: 100%; }
+  .afc-lane-card.afc-tight-card { padding-left: 1px; padding-right: 1px; }
+  .afc-title-unit .afc-lane-title { font-size: 16px; }
+  .afc-title-unit .afc-lane-unit { font-size: 14px; }
   .afc-tight-card.afc-card-empty .afc-lane-material { font-size: 14px; }
   .afc-tight-card .afc-status-badge { font-size: 14px; padding: 2px 1px; letter-spacing: 0; }
   .afc-stack-unit .afc-card-bottom { flex-direction: column-reverse; gap: 2px; align-items: stretch; text-align: center; }
@@ -676,6 +680,12 @@
   }
 
   /* Filter / Choice / Scrollable Sub-views */
+  .afc-narrow .afc-spool-header { padding: 2px 4px; }
+  .afc-narrow .afc-spool-header .afc-header-text { font-size: 14px; }
+  .afc-narrow .afc-spool-header button { font-size: 14px; padding: 2px; min-width: 40px; }
+  .afc-short-detail .afc-spool-header { padding: 1px 4px; }
+  .afc-short-detail .afc-spool-header button,
+  .afc-short-detail .afc-filter-chip { padding: 0 4px; min-height: 40px; }
   .afc-filter-bar {
     flex: 0 0 auto;
     display: flex;
@@ -735,6 +745,19 @@
   .afc-choice-row { display: flex; gap: 8px; }
   .afc-choice-row .afc-choice-btn { flex: 1 1 0; }
   .afc-settings .afc-choice-row { gap: 6px; }
+  .tool-grid { display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap:6px; }
+  .tool-grid.four { grid-template-columns:repeat(4, minmax(0,1fr)); }
+  .tool-grid.signals { grid-template-columns: repeat(3,minmax(0,1fr)); text-align:center; align-items:center; }
+  .signals > :nth-child(3n+1) { text-align:left; }
+  .afc-signal { border-radius:4px; padding:2px; border:1px solid rgba(127,127,127,.45); }
+  .tool-heading { display:flex; align-items:center; gap:8px; min-height:40px; }
+  .tool-heading strong, .tool-heading input { flex:1; min-width:0; }
+  .tool-heading input { font:inherit; color:inherit; border:1px solid #8192a7; border-radius:5px; padding:6px; background:transparent; }
+  .tool-heading output { min-width:3ch; }
+  .tool-heading .channel { width:2ch; text-align:center; }
+  .tool-heading #applyValue { min-width:80px; }
+  .tool-heading .afc-choice-btn { min-width:48px; padding:0 10px; }
+  #rgbChip { width:32px; height:32px; border:1px solid #999; border-radius:50%; }
   .afc-settings-tab {
     background: transparent;
     border-color: transparent;
@@ -1117,7 +1140,7 @@ function buildDynamicCss(tier, fontPt) {
   lines.push(`.afc-spool-trigger-btn, .afc-edit-btn { min-height: ${trigH}px; }`);
   lines.push(`.afc-action-btn { min-height: ${actH}px; }`);
   const narrow = tier === "compact" || tier === "portrait";
-  const cardPad = compact ? "5px 4px 5px 3px" : (narrow ? "6px 5px 6px 4px" : (xlarge ? "12px 12px 12px 8px" : "8px 8px 8px 6px"));
+  const cardPad = compact ? "2px 4px 2px 3px" : (narrow ? "6px 5px 6px 4px" : (xlarge ? "12px 12px 12px 8px" : "8px 8px 8px 6px"));
   const badgePad = compact ? "2px 4px" : (narrow ? "2px 5px" : "2px 8px");
   lines.push(`.afc-lane-card { padding: ${cardPad}; }`);
   lines.push(`.afc-status-badge { padding: ${badgePad}; }`);
@@ -1184,17 +1207,13 @@ function computeLayout(width, height, laneCount, fontSize = 12, layoutMode = "au
     showUnitLabel = true; compactHeader = false; stackDetailActions = false;
   }
 
+  const panelWidth = isPortrait ? w : w - (compactHeader ? 42 : 52);
   if (effectiveMode === "grid") {
-    columns = (w < 320 && pt >= 18) ? 1 : Math.min(count, 2);
-    if (isPortrait && h >= 680 && count > 4 && pt === 12) lanesPerPage = 8;
-    else if (normMode === "auto" && h <= 340 && pt >= 16 && count > 2) lanesPerPage = 2;
-    else lanesPerPage = 4;
-    if (count <= 4 && !(normMode === "auto" && h <= 340 && pt >= 16 && count > 2)) {
-      lanesPerPage = Math.max(lanesPerPage, Math.min(count, 4));
-    }
+    columns = Math.min(count, 2);
+    lanesPerPage = isPortrait && h >= 680 && count > 4 && pt === 12 ? 8 : 4;
   } else {
-    if (w < 420) {
-      columns = Math.min(count, 2); lanesPerPage = h <= 340 ? 2 : Math.min(count, 4);
+    if (panelWidth < 420) {
+      columns = Math.min(count, 2); lanesPerPage = h <= 340 ? 2 : 4;
     } else {
       columns = Math.min(count, 4); lanesPerPage = 4;
     }
@@ -1202,12 +1221,9 @@ function computeLayout(width, height, laneCount, fontSize = 12, layoutMode = "au
       columns = Math.min(columns, 2);
       lanesPerPage = 2;
     }
-    columns = Math.max(1, Math.min(columns, count));
-    if (count <= 4 && !(normMode === "auto" && tier === "ultra_compact" && (w < 420 || (pt >= 16 && count > 2)))) {
-      lanesPerPage = Math.max(lanesPerPage, Math.min(count, 4));
-    }
   }
-  columns = Math.max(1, Math.min(columns, count));
+  if (columns === 4 && panelWidth < 430) outerMargin = cardSpacing = 4;
+  if (h - 44 < 220) lanesPerPage = columns;
   showWeight = (tier !== "ultra_compact") && !(h <= 340 && w < 720) && (w >= 540 || columns <= 2);
 
   const effW = Math.max(200, w - (2 * outerMargin));
@@ -1231,7 +1247,6 @@ function computeLayout(width, height, laneCount, fontSize = 12, layoutMode = "au
   const rows = Math.max(1, Math.ceil(visibleOnPage / columns));
 
   const verticalCards = !(h <= 340 && rows >= 2);
-  const panelWidth = isPortrait ? w : w - (compactHeader ? 42 : 52);
   const cardWidth = (panelWidth - 2 * outerMargin - (columns - 1) * cardSpacing) / columns;
   const separateUnit = showUnitLabel && count > 4 && verticalCards && cardWidth < 212;
   const titleUnit = separateUnit && panelWidth < 390;
@@ -1242,7 +1257,7 @@ function computeLayout(width, height, laneCount, fontSize = 12, layoutMode = "au
     const effRatio = (MINOR_ROLES.has(role) && ratio > 1.0) ? 1.0 + (ratio - 1.0) * 0.45 : ratio;
     return Math.max(14, Math.round(FONT_ROLES[role][1][idx] * effRatio));
   };
-  const cardPadY = tier === "ultra_compact" ? 5 : ((tier === "compact" || tier === "portrait") ? 6 : (tier === "xlarge" ? 12 : 8));
+  const cardPadY = tier === "ultra_compact" ? 2 : ((tier === "compact" || tier === "portrait") ? 6 : (tier === "xlarge" ? 12 : 8));
   const bodySpacing = (tier === "ultra_compact" || (rows >= 2 && (tier === "compact" || tier === "standard")))
     ? 2
     : ((tier === "compact" || tier === "portrait" || !verticalCards) ? 4 : 6);
@@ -1253,8 +1268,9 @@ function computeLayout(width, height, laneCount, fontSize = 12, layoutMode = "au
     const chrome = (cardPadY * 2) + 4;
     const weightH = (verticalCards && rows === 1 && showWeight) ? Math.ceil(scaledRolePx("weight", fpt) * 1.32) : 0;
     const unitH = stackUnit ? Math.ceil(scaledRolePx("unit", fpt) * 1.32) + 2 : 0;
+    const reelPadding = rows === 1 ? 8 : 0;
     return verticalCards
-      ? titleH + matH + weightH + unitH + badgeH + (bodySpacing * 3) + chrome
+      ? titleH + matH + weightH + unitH + badgeH + (bodySpacing * 3) + chrome + reelPadding
       : titleH + matH + 2 + badgeH + bodySpacing + chrome;
   };
   const availCardH = (fpt) => {
@@ -1317,7 +1333,7 @@ function computeLayout(width, height, laneCount, fontSize = 12, layoutMode = "au
       else if (tier === "large") swatchSize = 76;
       else swatchSize = 88;
     }
-    const budgetSwatch = Math.floor((Math.max(0, availCardH(pt) - estTextH(pt)) - 2) / 1.18);
+    const budgetSwatch = Math.floor((availCardH(pt) - estTextH(pt) - 2) / 1.18);
     swatchSize = Math.max(24, Math.min(swatchSize, budgetSwatch));
   } else {
     swatchSize = w < 380 ? 28 : 30;
@@ -1325,7 +1341,7 @@ function computeLayout(width, height, laneCount, fontSize = 12, layoutMode = "au
   const colorSwatchSize = tier === "ultra_compact" ? 28 : ((tier === "large" || tier === "xlarge") ? 40 : 34);
 
   return {
-    tier, cssClass, columns, rows, lanesPerPage, totalPages,
+    tier, cssClass, columns, rows, lanesPerPage, totalPages, panelWidth,
     swatchSize, cardSpacing, outerMargin, showWeight, showUnitLabel,
     compactHeader, stackDetailActions, textScale: pt, spoolColumns: effSpoolCols, editColumns: effEditCols,
     brandColumns: effBrandCols, materialColumns: effMatCols, colorColumns: effColorCols, weightColumns: effWeightCols,
@@ -1545,6 +1561,7 @@ const sim = {
   animations: false,
   animationMode: "off",
   settingsTab: "display",
+  leds: true,
   autoPrompt: true,
   smart: false,
   smartPending: null,
@@ -1611,7 +1628,10 @@ function clearConfirmation() {
 }
 
 function confirmed(action, lane) {
-  const key = [sim.subpage, action, lane?.name, lane?.spoolId, sim.errorState].join("/");
+  const context = sim.subpage === "maintenance"
+    ? sim.lanes.map(l => [l.name, l.tool, l.status, l.prep, l.load, l.active].join(",")).join("/")
+    : "";
+  const key = [sim.subpage, action, lane?.name, lane?.spoolId, sim.errorState, context].join("/");
   const ok = sim.confirmation?.key === key && Date.now() < sim.confirmation.deadline;
   clearConfirmation();
   if (!ok) {
@@ -1649,6 +1669,7 @@ function applyScenario(scenario) {
   sim.scenario = scenario;
   sim.currentPage = 0;
   sim.lanes = makeSampleLanes(sim.laneCount);
+  sim.leds = true;
   sim.available = true;
   sim.isPrinting = false;
   clearTimeout(sim.bypassPending);
@@ -1888,11 +1909,15 @@ function renderSettings(root, layout, inline, small) {
       <div class="afc-choice-row">${buttons}</div></div>`;
   }
   const hint = text => `<div class="afc-settings-hint">${text}</div>`;
-  const tabs = ["display", "filament", "nozzle"].map(name =>
-    button(name + "Tab", name[0].toUpperCase() + name.slice(1), tab === name,
+  const shortTabs = layout.panelWidth < 360 ? {display: "View", filament: "Spools"} : {};
+  const tabs = ["display", "filament", "nozzle", "tools"].map(name =>
+    button(name + "Tab", shortTabs[name] || name[0].toUpperCase() + name.slice(1), tab === name,
       () => { sim.settingsTab = name; }, false, "afc-settings-tab")).join("");
   let body = "";
-  if (tab === "display") {
+  if (tab === "tools") {
+    body = '<div class="tool-grid">' + Object.entries(toolSections).map(([key,label]) =>
+      button(key+"Tools", label, false, () => openTools(key))).join("") + "</div>";
+  } else if (tab === "display") {
     body += row(!inline && layout.maxFontPt < 18 ? `Text size (max ${layout.maxFontPt}pt)` : "Text size",
       [12, 14, 16, 18].map(pt => button("size" + pt, pt + "pt", layout.textScale === pt,
         () => { sim.textScale = pt; }, pt > layout.maxFontPt)).join(""));
@@ -1947,6 +1972,201 @@ function renderSettings(root, layout, inline, small) {
     </div></div>`;
   for (const [id, handler] of Object.entries(handlers)) document.getElementById(id).onclick = handler;
   document.getElementById("settingsScroll").scrollTop = offset;
+}
+
+const toolSections = {diagnostics: "Diagnostics", lane: "Lane control", recovery: "Recovery", utilities: "Utilities"};
+
+function openTools(section) {
+  sim.subpage = "maintenance";
+  sim.toolSection = section;
+  sim.toolLane = Math.max(0, sim.lanes.findIndex(l => l.active));
+  sim.distance = 5;
+  sim.toolMessage = "";
+  clearConfirmation();
+}
+
+function renderTools(root, layout, narrow) {
+  const section = sim.toolSection, lane = sim.lanes[sim.toolLane];
+  const loaded = sim.lanes.some(l => l.active);
+  const chooser = ["lane", "recovery"].includes(section);
+  const title = chooser ? lane.display + " · " + lane.tool : toolSections[section];
+  const handlers = {};
+  const locked = () => actionsLocked() || sim.bypassActive || sim.smartPending !== null ||
+    (sim.errorState && section !== "recovery");
+  if (locked()) clearConfirmation();
+  const old = document.getElementById("toolScroll");
+  const offset = old?.dataset?.section === section ? old.scrollTop : 0;
+  let message = locked() ? "Printer controls locked." : sim.toolMessage || "Tap twice to run.";
+  function button(id, label, fn, active = false, disabled = false) {
+    handlers[id] = () => {
+      if (disabled || sim.subpage !== "maintenance" || section !== sim.toolSection || lane !== sim.lanes[sim.toolLane]) return;
+      fn();
+    };
+    return `<button class="afc-choice-btn ${active ? "afc-choice-current" : ""}" id="${id}" ${disabled ? "disabled" : ""}>${label}</button>`;
+  }
+  function action(id, label, command, apply, disabled = false, warning = label) {
+    const armed = sim.confirmation?.action === command;
+    if (armed) message = warning + "? Tap again.";
+    return button(id, label, () => {
+      if (locked()) { clearConfirmation(); return; }
+      if (!confirmed(command, lane)) return;
+      logGcode(command, "Simulated maintenance");
+      if (apply) apply();
+      sim.toolMessage = "Command accepted in simulator.";
+      render();
+    }, armed, disabled || locked());
+  }
+  function select(delta) {
+    clearConfirmation();
+    sim.toolMessage = "";
+    sim.toolLane = (sim.toolLane + sim.lanes.length + delta) % sim.lanes.length;
+    render();
+  }
+  let body = "";
+  if (section === "diagnostics") {
+    message = "Simulated signals · — means unavailable";
+    const signal = value => `<span class="afc-signal ${value ? "afc-badge-loaded" : ""}">${value ? "Yes" : "No"}</span>`;
+    body = '<div class="tool-grid signals"><strong>Lane</strong><strong>Prep</strong><strong>Load</strong>' +
+      sim.lanes.map(l => `<span>${l.display}</span>${signal(l.prep)}${signal(l.load ?? l.prep)}`).join("") + "</div>" +
+      `<div>Hub · ${loaded ? "Yes" : "No"}</div><div>Buffer · ${loaded ? "Trailing" : "Idle"}</div><div>Extruder · Start ${loaded ? "Yes" : "No"}</div>`;
+    if (!sim.available) {
+      message = "Waiting for printer status…";
+      body = "";
+    }
+  } else if (section === "lane") {
+    if (!sim.confirmation && !sim.toolMessage && !locked()) message = loaded ? "Unload before moving." : "Distance in mm";
+    body = `<div class="tool-grid four">` + [5, 10, 25, 50].map(d => button("mm"+d, d+(narrow ? "" : " mm"), () => {
+      clearConfirmation(); sim.distance = d; sim.toolMessage = ""; render();
+    }, d === sim.distance)).join("") + `</div><div class="tool-grid">` +
+      action("feed", `Feed ${sim.distance} mm`, `LANE_MOVE LANE=${lane.name} DISTANCE=${sim.distance}`, null, loaded) +
+      action("retract", `Retract ${sim.distance}${narrow ? "" : " mm"}`, `LANE_MOVE LANE=${lane.name} DISTANCE=-${sim.distance}`, null, loaded) +
+      button("distance", "Custom mm", () => openValue("distance")) +
+      action("test", "Test spooler", "TEST LANE=" + lane.name, null, loaded, "Spin spooler") +
+      `</div><div class="afc-section-title">Swap tool mapping</div><div class="tool-grid four">` +
+      sim.lanes.map(l => l.tool).sort().map(t => action(t, t, `SET_MAP LANE=${lane.name} MAP=${t}`, () => {
+        const other = sim.lanes.find(l => l.tool === t);
+        [other.tool, lane.tool] = [lane.tool, other.tool];
+      }, t === lane.tool, `Swap ${lane.tool} with ${t}`)).join("") + "</div>";
+  } else if (section === "recovery") {
+    if (!sim.confirmation && !locked() && !sim.toolMessage) message = "Verify filament path first.";
+    body = action("set", "Mark lane loaded", "SET_LANE_LOADED LANE="+lane.name, () => {
+      lane.active = true; lane.status = "loaded";
+    }, loaded || !(lane.load ?? lane.prep), "Engage motor and select lane") +
+      action("unset", "Clear loaded lane", "UNSET_LANE_LOADED", () => {
+        lane.active = false; lane.status = "ready";
+      }, !lane.active, "Clear lane (selector may move)") +
+      action("reset", "Reset AFC", "RESET_FAILURE", () => {
+        sim.errorState = false; sim.message = "";
+      }, !sim.errorState || loaded);
+  } else {
+    body = `<div class="tool-grid">` +
+      action("led", sim.leds ? "LEDs off" : "LEDs on", sim.leds ? "TURN_OFF_AFC_LED" : "TURN_ON_AFC_LED",
+        () => { sim.leds = !sim.leds; }) +
+      action("calibrate", "Calibration", "AFC_CALIBRATION", null, loaded) +
+      ["Cut", "Brush", "Kick", "Purge", "Park"].map(name => action(name.toLowerCase(), name,
+        "AFC_" + (name === "Purge" ? "POOP" : name.toUpperCase()), null, false, "Macro may move or heat")).join("") + "</div>";
+  }
+  root.innerHTML = `<div class="afc-page afc-settings" style="padding:${layout.outerMargin}px;gap:6px">
+    <div class="${chooser ? "tool-heading" : "afc-section-title"}">${chooser ? button("prevLane", "◀", () => select(-1)) : ""}
+    <strong>${title}</strong>${chooser ? button("nextLane", "▶", () => select(1)) : ""}</div>
+    <div class="afc-spool-scroll" id="toolScroll" data-section="${section}"><div class="afc-settings-body">${body}</div></div>
+    <div class="afc-settings-hint">${message}</div></div>`;
+  for (const [id, fn] of Object.entries(handlers)) document.getElementById(id).onclick = fn;
+  document.getElementById("toolScroll").scrollTop = offset;
+}
+
+const customFields = ["material", "color", "weight"];
+const customButtons = `<div class="afc-section-title">Custom values</div><div class="afc-choice-row">` +
+  customFields.map(f => `<button class="afc-choice-btn" id="custom${f}">${f[0].toUpperCase()+f.slice(1)}</button>`).join("") + "</div>";
+
+function bindCustomButtons() {
+  for (const f of customFields) document.getElementById("custom"+f).onclick = () => openValue(f);
+}
+
+function openValue(field) {
+  sim.valuePage = sim.subpage;
+  sim.valueField = field;
+  sim.subpage = "value";
+  clearConfirmation();
+  render();
+}
+
+function customColor(text) {
+  if (/^#?[a-f0-9]{6}$/i.test(text)) return "#" + text.replace("#", "").toUpperCase();
+  const rgb = text.split(",").map(s => s.trim());
+  if (rgb.length !== 3 || !rgb.every(n => /^[0-9]{1,3}$/.test(n) && +n <= 255)) return null;
+  return "#" + rgb.map(n => (+n).toString(16).padStart(2, "0")).join("").toUpperCase();
+}
+
+function renderValue(root, layout) {
+  const field = sim.valueField, page = sim.valuePage;
+  const lane = sim.lanes.find(l => l.name === sim.selectedLane);
+  const color = field === "color", isNew = page === "new_spool";
+  const label = {weight:"Remaining weight (g)", color:"Color · HEX or R,G,B", material:"Material · 1–16 chars",
+    distance:"Distance · 1–50 mm"}[field];
+  root.innerHTML = `<div class="afc-page afc-settings" style="padding:${layout.outerMargin}px; gap:6px;">
+    <div class="afc-section-title" id="valueTitle">${label}</div>
+    <div class="tool-heading">${color ? '<span id="rgbChip"></span>' : ""}
+      <input id="customValue" aria-label="${label}" autocomplete="off">
+      <button id="applyValue" class="afc-choice-btn">Apply</button></div>
+    <div class="afc-spool-scroll">${color ? ["R","G","B"].map(c =>
+      `<label class="tool-heading"><span class="channel">${c}</span><input id="rgb${c}" type="range" min="0" max="255"><output id="out${c}"></output></label>`).join("") : ""}</div>
+    </div>`;
+  const input = document.getElementById("customValue");
+  input.value = color ? (isNew ? sim.newColorHex : lane.color) : "";
+  if (color) {
+    const channels = ["R","G","B"].map(c => document.getElementById("rgb"+c));
+    input.oninput = () => {
+      const hex = customColor(input.value.trim());
+      if (!hex) return;
+      document.getElementById("rgbChip").style.background = hex;
+      channels.forEach((el, i) => {
+        el.value = parseInt(hex.slice(i*2+1,i*2+3),16);
+        document.getElementById("out"+"RGB"[i]).textContent = el.value;
+      });
+    };
+    channels.forEach(el => { el.oninput = () => {
+      input.value = customColor(channels.map(c => c.value).join(","));
+      input.oninput();
+    }; });
+    input.oninput();
+  }
+  document.getElementById("applyValue").onclick = () => {
+    if (sim.subpage !== "value" || sim.valueField !== field || (page === "edit" && actionsLocked())) return;
+    const text = input.value.trim();
+    const reject = msg => { document.getElementById("valueTitle").textContent = msg; };
+    if (field === "material") {
+      if (!/^[A-Za-z0-9_.+-]{1,16}$/.test(text)) return reject("1–16 of A–Z, 0–9, ._+-");
+      const mat = text.toUpperCase();
+      sim.recentMaterials = [mat, ...sim.recentMaterials.filter(m => m !== mat)].slice(0,12);
+      if (isNew) {
+        sim.newMaterial = mat; [sim.newExtruderTemp,sim.newBedTemp] = defaultTempsForMaterial(mat);
+      } else {
+        lane.material = mat; [sim.editExtruderTemp,sim.editBedTemp] = defaultTempsForMaterial(mat);
+        logGcode(`SET_MATERIAL LANE=${lane.name} MATERIAL=${mat}`);
+      }
+    } else if (color) {
+      const hex = customColor(text);
+      if (!hex) return reject("#FF8000 or 255,128,0");
+      if (isNew) sim.newColorName = sim.newColorHex = hex;
+      else { lane.color = hex; logGcode(`SET_COLOR LANE=${lane.name} COLOR=${hex.slice(1)}`); }
+    } else {
+      const max = field === "distance" ? 50 : 10000, min = page === "edit" ? 0 : 1;
+      if (!/^[0-9]{1,5}$/.test(text) || +text < min || +text > max) {
+        return reject(`Enter ${min}–${max} ${field === "distance" ? "mm" : "g"}`);
+      }
+      if (field === "distance") { sim.distance = +text; sim.toolMessage = ""; }
+      else if (isNew) sim.newWeight = +text;
+      else { lane.weight = +text; logGcode(`SET_WEIGHT LANE=${lane.name} WEIGHT=${+text}`); }
+    }
+    sim.subpage = page;
+    if (page === "edit") showFeedback("Updated " + field);
+    render();
+  };
+}
+
+function colorChoices(hex) {
+  return COLOR_PRESETS.some(([, c]) => c === hex) ? COLOR_PRESETS : [[hex,hex], ...COLOR_PRESETS];
 }
 
 let _lastDynamicCssKey = "";
@@ -2004,6 +2224,8 @@ function render() {
     <div class="metric-box"><div class="k">Min Font</div><div class="v" style="color:#66BB6A">✓ ≥14px</div></div>
   `;
 
+  if (sim.subpage === "maintenance") return renderTools(root, layout, narrow);
+  if (sim.subpage === "value") return renderValue(root, layout);
   if (sim.subpage === "settings") {
     renderSettings(root, layout, shortDetail && !narrow, panelW < 560);
     return;
@@ -2055,13 +2277,14 @@ function render() {
             </div>
             <div class="afc-section-title">Color</div>
             <div class="afc-choice-grid" style="grid-template-columns:repeat(${colCols}, minmax(0, 1fr));">
-              ${COLOR_PRESETS.map(([name, hex]) => `
+              ${colorChoices(lane.color).map(([name, hex]) => `
                 <button class="afc-choice-btn afc-color-btn ${lane.color.toUpperCase() === hex ? "afc-choice-current" : ""}" data-pick-color="${hex}" data-color-name="${name}">
                   <span class="afc-spool-swatch">${spoolSvg(layout.colorSwatchSize, hex)}</span>
                   <span class="afc-swatch-name">${name}</span>
                 </button>
               `).join("")}
             </div>
+            ${customButtons}
             <div class="afc-section-title">Runout Backup (Infinite Spool)</div>
             <div class="afc-choice-grid" style="grid-template-columns:repeat(${brandCols}, minmax(0, 1fr));">
               ${runoutChoices.map(r => `
@@ -2093,6 +2316,7 @@ function render() {
         </div>
       </div>`;
 
+    bindCustomButtons();
     if (sim.editTempsLane !== lane.name) {
       const [dExt, dBed] = defaultTempsForMaterial(lane.material);
       sim.editExtruderTemp = lane.temp || dExt;
@@ -2288,7 +2512,7 @@ function render() {
             </div>
             <div class="afc-section-title">Color</div>
             <div class="afc-choice-grid" style="grid-template-columns:repeat(${colCols}, minmax(0, 1fr));">
-              ${COLOR_PRESETS.map(([name, hex]) => `
+              ${colorChoices(sim.newColorHex).map(([name, hex]) => `
                 <button class="afc-choice-btn afc-color-btn ${sim.newColorHex.toUpperCase() === hex ? "afc-choice-current" : ""}" data-new-color="${hex}" data-new-cname="${name}">
                   <span class="afc-spool-swatch">${spoolSvg(layout.colorSwatchSize, hex)}</span>
                   <span class="afc-swatch-name">${name}</span>
@@ -2301,6 +2525,7 @@ function render() {
                 <button class="afc-choice-btn ${sim.newWeight === w ? "afc-choice-current" : ""}" data-new-weight="${w}">${w === 1000 ? "1 kg" : w + " g"}</button>
               `).join("")}
             </div>
+            ${customButtons}
             <div class="afc-section-title">Temperatures</div>
             <div style="display:flex; flex-direction:column; gap:6px;">
               <div style="display:flex; align-items:center; gap:8px;">
@@ -2322,6 +2547,7 @@ function render() {
         </div>
       </div>`;
 
+    bindCustomButtons();
     document.getElementById("moreBrandsBtn").onclick = () => { sim.brandsReturnPage = "new_spool"; sim.subpage = "brands"; render(); };
     root.querySelectorAll("[data-new-brand]").forEach(b => {
       b.onclick = () => {
@@ -2420,8 +2646,8 @@ function render() {
 
     root.innerHTML = `
       <div class="afc-page" style="padding:${layout.outerMargin}px; gap:${layout.cardSpacing}px;">
-        <div class="afc-header-bar">
-          <div class="afc-header-text" style="flex:1 1 auto;">${narrow ? "" : "Spools · "}${lane.display}</div>
+        <div class="afc-header-bar afc-spool-header">
+          <div class="afc-header-text" style="flex:1 1 auto;">${layout.panelWidth < 560 ? "" : "Spools · "}${lane.display}</div>
           <button class="afc-quick-btn" style="border-bottom:3px solid var(--ks-c3);" id="spoolNewBtn">+ New</button>
           <button class="afc-pager-btn" id="spoolRefreshBtn" title="Refresh Spoolman">↻</button>
           <button class="afc-quick-btn afc-quick-warn" id="spoolClearBtn" ${(!lane.spoolId || sim.isPrinting) ? "disabled" : ""}>Clear</button>
@@ -2688,8 +2914,14 @@ function render() {
   const quickHint = {Prep: "Run AFC Prep", Unload: "Unload Toolhead"}[qLabel];
   const quickContent = quickHint ? actionIconSvg(qLabel.toLowerCase(), 26, "currentColor") : qLabel;
   const quickAttrs = quickHint ? ` aria-label="${qLabel}" title="${quickHint}"` : "";
-  const showQuick = !sim.bypassActive && !pending && !enabling;
-  const showBypass = sim.scenario !== "physical" && !(headerArmed && active);
+  const counter = sim.isPrinting && !sim.errorState && !sim.busyStage && !sim.bypassActive;
+  if (counter) {
+    const stacked = narrow || compact;
+    headerText = (stacked ? "Print" : "Printing") + (laneId ? " " + laneId : "") +
+      (stacked ? "\n" : " · ") + (limited ? "" : "Tool changes ") + "12/48";
+  }
+  const showQuick = !counter && !sim.bypassActive && !pending && !enabling;
+  const showBypass = !counter && sim.scenario !== "physical" && !(headerArmed && active);
   const bypassLabel = pending ? "Waiting…" : enabling ? "Tap Again" : returning ? "Use AFC" : sim.bypassActive ? "Bypass On" : "Bypass Off";
   const bypassStyle = enabling ? "afc-armed" : returning ? "" : "afc-header-icon";
   const bypassHint = active ? "Unload the lane first" : sim.bypassActive ? "Return to AFC" : "Enable manual feed";
@@ -2723,7 +2955,7 @@ function render() {
     const barW = (layout.tier === "ultra_compact" || layout.tier === "compact" || layout.tier === "portrait") ? 3 : 5;
     if (layout.verticalCards) {
       return `
-      <button class="afc-lane-card afc-card-vertical${stackMeta ? " afc-card-lanes" : ""}${layout.stackUnit ? " afc-stack-unit" : ""}${layout.tightCard ? " afc-tight-card" : ""} afc-card-${vState}" data-lane="${lane.name}" style="gap:${barW === 3 ? 3 : 6}px;">
+      <button class="afc-lane-card afc-card-vertical${stackMeta ? " afc-card-lanes" : ""}${layout.stackUnit ? " afc-stack-unit" : ""}${layout.titleUnit && unitHtml ? " afc-title-unit" : ""}${layout.tightCard ? " afc-tight-card" : ""} afc-card-${vState}" data-lane="${lane.name}" style="gap:${barW === 3 ? 3 : 6}px;">
         <div class="afc-accent-bar" style="flex:0 0 ${barW}px;background:${lane.color};opacity:${dimmed ? 0.32 : 0.95};"></div>
         <div class="afc-card-body">
           <div class="afc-spool-swatch">${svgHtml}</div>
@@ -2976,7 +3208,11 @@ document.getElementById("simRemoveSpoolBtn").onclick = () => {
 };
 
 document.getElementById("ksBackBtn").onclick = () => {
-  if (sim.subpage === "brands") {
+  if (sim.subpage === "maintenance" || sim.subpage === "value") {
+    clearConfirmation();
+    sim.subpage = sim.subpage === "value" ? sim.valuePage : "settings";
+    render();
+  } else if (sim.subpage === "brands") {
     sim.subpage = sim.brandsReturnPage === "edit" ? "edit" : "new_spool"; render();
   } else if (sim.subpage === "materials") {
     sim.subpage = sim.materialsReturnPage; render();
@@ -3019,15 +3255,19 @@ logGcode("# Ready", "Accessible KlipperScreen theme simulator initialized");
   if (q.get("lanes")) { sim.laneCount = parseInt(q.get("lanes"), 10); setActive("laneCountControls", "lanes", sim.laneCount); }
   const scenario = q.get("scenario") || sim.scenario;
   applyScenario(scenario);
-  if (["1", "display", "filament", "nozzle"].includes(q.get("settings"))) {
+  if (["1", "display", "filament", "nozzle", "tools"].includes(q.get("settings"))) {
     sim.subpage = "settings";
     sim.settingsTab = q.get("settings") === "1" ? "display" : q.get("settings");
-  } else if (q.get("lane")) {
+    if (sim.settingsTab === "tools" && Object.keys(toolSections).includes(q.get("tool"))) openTools(q.get("tool"));
+  } else if (sim.lanes.some(l => l.name === q.get("lane"))) {
     sim.selectedLane = q.get("lane");
     if (q.get("spoolman") === "1") sim.subpage = "spoolman";
     else if (q.get("new_spool") === "1") sim.subpage = "new_spool";
     else if (q.get("edit") === "1") sim.subpage = "edit";
     else sim.subpage = "detail";
+    if (["edit", "new_spool"].includes(sim.subpage) && customFields.includes(q.get("custom"))) {
+      openValue(q.get("custom"));
+    }
   }
   if (q.get("shot") === "1") {
     document.querySelectorAll(".studio-header, .toolbar, .inspector, .meta-caption").forEach(e => e.style.display = "none");

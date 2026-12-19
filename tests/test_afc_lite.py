@@ -185,6 +185,30 @@ class TestAfcData(unittest.TestCase):
 
 
 class TestLayoutMath(unittest.TestCase):
+    def test_four_narrow_lanes_fit_the_widest_status_in_high_contrast(self):
+        for width, height in ((420, 364), (428, 368), (420, 224), (430, 224)):
+            for mode in ("auto", "vertical"):
+                for pt in (12, 14, 16, 18):
+                    spec = compute_layout(width, height, 8, pt, mode, is_allocated=True)
+                    if mode == "vertical":
+                        self.assertEqual(spec.columns, 4)
+                    if spec.columns == 4:
+                        self.assertTrue(spec.tight_card)
+                        usable = width - 2 * spec.outer_margin - 3 * spec.card_spacing
+                        # High-contrast borders, side padding, accent and gap.
+                        body = usable // 4 - (4 + 2 + 3 + 3)
+                        self.assertGreaterEqual(body, 88)  # Pango width of → UP NEXT including padding
+
+    def test_small_allocations_keep_lane_rows_on_screen(self):
+        for mode in ("auto", "grid", "vertical"):
+            for count in (4, 8):
+                for pt in (12, 14, 16, 18):
+                    portrait = compute_layout(312, 412, count, pt, mode, is_allocated=True)
+                    self.assertEqual((portrait.columns, portrait.rows), (2, 2))
+                    short = compute_layout(288, 195, count, pt, mode, is_allocated=True)
+                    self.assertEqual((short.columns, short.rows), (2, 1))
+                    self.assertEqual(short.total_pages, count // 2)
+
     def test_unit_and_badge_space_tracks_card_width(self):
         for pt in (12, 14, 16, 18):
             narrow = compute_layout(480, 800, 8, pt, "vertical")

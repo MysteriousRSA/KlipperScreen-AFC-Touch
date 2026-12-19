@@ -471,6 +471,7 @@ class TestVirtualBypass(PanelFixture):
         p._on_root_size_allocate(p._root, SimpleNamespace(width=320, height=395))
         self.report(True)
         self.assertEqual(p._layout.unit_position, "title")
+        self.assertIn("afc-title-unit", p._cards["lane1"].get_style_context().classes)
         self.assertEqual(p._cards["lane1"].unit_label.get_text(), "Turtle 1")
         p._bypass_banner.click()
         p._next_btn.click()
@@ -653,12 +654,14 @@ class TestSpoolTransactions(PanelFixture):
         with patch.object(p, "_fetch_spoolman_spools") as fetch:
             for width, height, positions in (
                 (716, 444, [(0, 0), (1, 0)]),
+                (420, 364, [(0, 0), (0, 1)]),
                 (320, 395, [(0, 0), (0, 1)]),
             ):
                 with self.subTest(width=width), patch.object(grid, "attach", wraps=grid.attach) as attach:
                     p._on_root_size_allocate(p._root, SimpleNamespace(width=width, height=height))
                     self.assertEqual([call.args[1:3] for call in attach.call_args_list], positions)
                     self.assertEqual(p._stack.get_visible_child_name(), "spoolman")
+                    self.assertEqual(p._spool_picker_title.get_text(), "Lane 1" if width < 560 else "Spools · Lane 1")
                     self.assertEqual(p._selected_lane, "lane1")
                     self.assertEqual(p._settings.spool_filter, "PLA")
                     self.assertEqual([b._sensitive for b in grid.get_children()], [False, True])

@@ -28,6 +28,8 @@ VALID_LAYOUTS = ("auto", "vertical", "grid")
 UNLOAD_MODES = ("keep", "last", "standby", "off")
 STANDBY_MIN, STANDBY_MAX, DEFAULT_STANDBY = 50, 200, 150
 DEFAULT_LAYOUT = "auto"
+MACRO_SHORTCUTS = {"cut": "AFC_CUT", "brush": "AFC_BRUSH", "kick": "AFC_KICK",
+                   "purge": "AFC_POOP", "park": "AFC_PARK"}
 MAX_RECENT_SPOOLS = 6
 MAX_RECENT_BRANDS = 12
 MAX_CUSTOM_BRANDS = 32
@@ -77,6 +79,7 @@ class UiSettings:
     recent_materials: Tuple[str, ...] = ()
     after_unload: str = "keep"
     standby_temp: int = DEFAULT_STANDBY
+    macro_shortcuts: Tuple[str, ...] = tuple(MACRO_SHORTCUTS)
 
 
 def legacy_settings_path() -> str:
@@ -139,6 +142,9 @@ def sanitize_settings(raw: Any) -> UiSettings:
         m.upper() for m in _sanitize_brand_list(raw.get("recent_materials"), MAX_RECENT_MATERIALS)
     )
 
+    shortcuts = raw.get("macro_shortcuts", list(MACRO_SHORTCUTS))
+    if not isinstance(shortcuts, list):
+        shortcuts = []
     return UiSettings(
         font_size=font_size,
         high_contrast=raw.get("high_contrast") is True,
@@ -147,6 +153,7 @@ def sanitize_settings(raw: Any) -> UiSettings:
         auto_prompt_insert=raw.get("auto_prompt_insert") is not False,
         after_unload=after_unload,
         standby_temp=standby,
+        macro_shortcuts=tuple(dict.fromkeys(s for s in shortcuts if isinstance(s, str) and s in MACRO_SHORTCUTS)),
         last_page=page,
         spool_filter=flt,
         recent_spools=tuple(recent[:MAX_RECENT_SPOOLS]),
@@ -220,6 +227,7 @@ def _parse_cfg_text(text: str) -> Dict[str, Any]:
         "layout_mode": sec.get("layout_mode", DEFAULT_LAYOUT).strip().lower(),
         "auto_prompt_insert": _parse_bool(sec.get("auto_prompt_insert"), True),
         "after_unload": sec.get("after_unload", "keep").strip().lower(),
+        "macro_shortcuts": _parse_csv_list(sec.get("macro_shortcuts", ",".join(MACRO_SHORTCUTS)).lower()),
         "standby_temp": _parse_int(sec.get("standby_temp", str(DEFAULT_STANDBY)), -1),
         "last_page": _parse_int(sec.get("last_page"), 0),
         "spool_filter": sec.get("spool_filter", "ALL").strip(),
@@ -253,6 +261,8 @@ def _format_cfg_text(settings: UiSettings) -> str:
         f"layout_mode = {settings.layout_mode}",
         f"auto_prompt_insert = {'true' if settings.auto_prompt_insert else 'false'}",
         f"after_unload = {settings.after_unload}",
+        "# Utilities shortcuts in display order. Omit unwanted names.",
+        f"macro_shortcuts = {_join(settings.macro_shortcuts)}",
         f"standby_temp = {settings.standby_temp}",
         f"last_page = {settings.last_page}",
         f"spool_filter = {settings.spool_filter}",
@@ -321,6 +331,7 @@ def save_settings(settings: UiSettings, path: Optional[str] = None) -> bool:
                     "layout_mode": settings.layout_mode,
                     "auto_prompt_insert": settings.auto_prompt_insert,
                     "after_unload": settings.after_unload,
+                    "macro_shortcuts": list(settings.macro_shortcuts),
                     "standby_temp": settings.standby_temp,
                     "last_page": settings.last_page,
                     "spool_filter": settings.spool_filter,
