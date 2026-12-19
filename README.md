@@ -61,7 +61,7 @@ On a small display, **L2** means **Lane 2**. Tap **1/2 ▶** to see the next pag
 | Circled checkmark | **Prep** runs AFC's `PREP` command on one tap. It replaces Unload when no lane is loaded. |
 | Branching arrow | **Bypass** switches to [manual feed](#manual-feed-with-virtual-bypass). Amber means bypass is on. |
 | ↻ | **Refresh** printer status and loaded spool information. |
-| ⚙ | **Settings** changes the layout, text size, contrast, animations and automatic spool prompt. |
+| ⚙ | **[Settings](#settings)** opens the Display, Filament and Nozzle tabs. |
 
 ### Load or unload filament
 
@@ -93,7 +93,7 @@ Tap a lane to open its details. Use KlipperScreen's **Back** button to return.
 
 - **To edit details with or without Spoolman**, tap **Edit Color / Material** (**Edit Details** on small screens). Choose a color, material, nozzle and bed temperatures, or a backup lane for runout.
 - **With Spoolman** configured in Moonraker, tap **Assign Spool** or **Change Spool**. Filter by material, pick a spool, or tap **+ New** to create one. If **Save & Sync** times out, check Spoolman before trying again to avoid creating a duplicate.
-- **When you insert filament**, the picker opens automatically by default. Without Spoolman, the new spool form opens instead. Change this under **⚙ Settings → Auto-Prompt on Filament Insert**.
+- **When you insert filament**, the picker opens automatically by default. Without Spoolman, the new spool form opens instead. Change this under **⚙ Settings → Filament → Spool prompt on insert**.
 
 <details>
 <summary>Clearing a spool, synchronization and temperature limits</summary>
@@ -105,9 +105,28 @@ Tap a lane to open its details. Use KlipperScreen's **Back** button to return.
 
 </details>
 
-## Features
+## Settings
 
-Open **⚙ Settings** to adjust the display. Start with **Auto**. Try **Lanes** for vertical cards or **Grid** to fit more cards on screen. You can choose **12, 14, 16 or 18 pt** where space permits, switch on **High Contrast**, or enable spool animations. The panel follows your KlipperScreen theme.
+Tap **⚙** on the AFC screen. Tap a tab to switch sections and swipe up for more options on small screens.
+
+- **Display** controls text size, lane layout, contrast and animations. Start with **Auto** layout. Try **Lanes** for vertical cards or **Grid** to fit more cards on screen. **System** follows KlipperScreen's animation preference.
+- **Filament** controls the spool prompt and the Spoolman filter. **Recent** becomes available after you assign a spool. The picker and this tab share the same filter. Compatible Kalico printers also show [Toolhead Smart Mode](#false-pause-after-an-unload-on-kalico).
+- **Nozzle** controls what happens after a manual unload. Choosing an option saves it for future unloads. It leaves the current temperature alone.
+
+### After a manual unload
+
+Open **⚙ Settings → Nozzle** and choose one option.
+
+| Option | What happens after Unload |
+|---|---|
+| **AFC** (default) | Leave the target set by AFC. |
+| **Last load** | Cool to the nozzle target AFC Touch saw when this lane finished loading. If the lane was already loaded when you opened the panel, the target stays unchanged. |
+| **Standby** | Use **−5°** and **+5°** to choose a target from 50 to 200 °C. The starting value is 150 °C. |
+| **Off** | Set the nozzle target to 0 °C. The bed stays unchanged. |
+
+Keep AFC Touch open until the unload finishes. Cooling applies only to **Unload** from the overview or lane details, outside a print. It skips paused jobs, lane changes, ejects and unloads started elsewhere. The panel checks that AFC is idle, the toolhead is clear and the nozzle is still hotter than the requested target. It leaves a lower target or a switched-off heater alone.
+
+If the unload fails or status is missing, cooling is skipped. Check the nozzle target before leaving the printer.
 
 [Screen examples](#screenshots) · [Edit presets and back up settings](#config--backups) · [Uninstall](#uninstall) · [Development](#live-preview--development)
 
@@ -138,6 +157,10 @@ Open **⚙ Settings** to adjust the display. Start with **Auto**. Try **Lanes** 
 | Lane actions with toolhead/spool icons (`480×400`) | Font size, layout and contrast settings (`800×480`) |
 |---|---|
 | ![Lane detail 480x400](docs/screenshots/lane-detail-480x400.png) | ![Display settings 800x480](docs/screenshots/settings-800x480.png) |
+
+| Filament and Kalico Smart Mode (`480×272`) | Nozzle standby after unload (`480×272`) |
+|---|---|
+| ![Filament settings with Toolhead Smart Mode on](docs/screenshots/settings-filament-480x272.png) | ![Nozzle settings with standby set to 150 degrees](docs/screenshots/settings-nozzle-480x272.png) |
 
 | High Contrast + `14pt` (`480×272`) | Error state — Light theme (`480×400`) |
 |---|---|
@@ -234,9 +257,15 @@ The branching arrow sends [`SET_FILAMENT_SENSOR SENSOR=virtual_bypass ENABLE=1` 
 
 If `klippy.log` shows a toolhead sensor runout followed by `action:paused` during a manual unload, the sensor may have mistaken movement for a print. [Kalico smart mode](https://docs.kalico.gg/Config_Reference.html#filament_switch_sensor) checks the print job instead. Use it for prints from the virtual SD card, including files started from Fluidd or Mainsail. It can miss runouts on prints streamed over USB.
 
+**To try it now**, open **⚙ Settings → Filament → Toolhead Smart Mode** while idle. Tap **On**, then **Tap Again** within four seconds. Wait for **On** to be highlighted. Choose **Off** the same way to undo it. This changes only the running sensor setting until Kalico restarts.
+
+The control appears only when the standalone `[filament_switch_sensor toolhead_sensor]` reports Smart Mode support. AFC Touch leaves bypass and AFC's internal sensors alone. If your switch has a different name, use the console instructions below.
+
+**To keep the setting after restarts**
+
 1. In `printer.cfg` or an included file, find your **existing** toolhead switch section, for example `[filament_switch_sensor toolhead_sensor]`. Leave the pin and `pause_on_runout` unchanged.
 2. Set `smart: true` in that section and save the file so the setting survives restarts.
-3. With the printer idle, run these [console commands](https://docs.kalico.gg/G-Codes.html#set_filament_sensor) one at a time. Replace `toolhead_sensor` with your sensor's name in both lines. The first enables smart mode immediately. The second should report `Smart: true`.
+3. If you haven't enabled it on screen, run these [console commands](https://docs.kalico.gg/G-Codes.html#set_filament_sensor) one at a time while idle. Replace `toolhead_sensor` with your sensor's name in both lines. The first enables smart mode immediately. The second should report `Smart: true`.
 
 ```gcode
 SET_FILAMENT_SENSOR SENSOR=toolhead_sensor SMART=1
@@ -254,7 +283,7 @@ User presets and preferences live in `~/printer_data/config/AFC_Touch/` (**`/con
 | `brands.csv` | `brand` | Filament brands (updated automatically by **+ Add Brand** on screen) |
 | `materials.csv` | `material,extruder_temp,bed_temp` | Materials and default extruder / bed temperatures (`°C`) |
 | `colors.csv` | `name,hex` | Named color swatches (e.g., `Matte Charcoal,#2E2E2E`) |
-| `settings.cfg` | `[afc_touch]` INI | Font size, layout mode, contrast, animations, and recent lists |
+| `settings.cfg` | `[afc_touch]` INI | Display, spool prompt, nozzle cooling, filters and recent lists |
 
 > To reset a preset file, move it to a backup location and restart KlipperScreen while idle. Opening AFC Touch recreates missing files. CSV readers ignore lines starting with `#`.
 
@@ -270,6 +299,8 @@ Use the `[afc_touch]` section in `settings.cfg`.
 | `high_contrast` | `true` / `false` | `false` | Pure black/white high-contrast accessibility palette |
 | `animations` | `off`, `auto`, `on` | `off` | Slide transitions & spool feed motion (`auto` follows GTK `gtk-enable-animations`) |
 | `auto_prompt_insert` | `true` / `false` | `true` | Auto-open picker when filament is inserted into an empty lane |
+| `after_unload` | `keep`, `last`, `standby`, `off` | `keep` | [Manual unload cooling](#after-a-manual-unload). `keep` leaves AFC in control. |
+| `standby_temp` | 50–200 °C | `150` | Nozzle target for `standby` |
 | `last_page` | Integer `>= 0` | `0` | Last viewed lane page, counting from zero |
 | `spool_filter` | `ALL`, `RECENT`, or material | `ALL` | Active filter in the Spoolman picker |
 | `recent_spools` | Up to 6 spool IDs | *(empty)* | Recently assigned Spoolman spool IDs |
@@ -317,6 +348,8 @@ high_contrast = false
 animations = off
 layout_mode = auto
 auto_prompt_insert = true
+after_unload = keep
+standby_temp = 150
 last_page = 0
 spool_filter = ALL
 recent_spools = 4, 3, 2

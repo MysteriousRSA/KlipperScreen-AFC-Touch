@@ -36,6 +36,103 @@ function preview(search) {
   return {sim, render, applyScenario, fire, commands, click: id => element(id).onclick(), root: element("afcRoot")};
 }
 
+test("settings change the picker, insert prompt and animation controls without printer commands", () => {
+  const {sim, click, commands, root} = preview("?settings=1&lanes=8");
+  click("animauto");
+  assert.equal(sim.animationMode, "auto");
+  click("animoff");
+  assert.equal(sim.animations, false);
+  click("filamentTab");
+  click("filterRecent");
+  click("promptOff");
+  assert.equal(sim.spoolFilter, "RECENT");
+  assert.deepEqual(commands, []);
+  click("ksBackBtn");
+  click("simInsertSpoolBtn");
+  assert.equal(sim.subpage, "overview");
+  click("openSettingsBtn");
+  click("filamentTab");
+  click("promptOn");
+  click("ksBackBtn");
+  click("simInsertSpoolBtn");
+  assert.equal(sim.subpage, "spoolman");
+  assert.match(root.innerHTML, /afc-filter-active" data-mat="RECENT"/);
+});
+
+test("smart mode waits for two taps and sensor status in both directions", () => {
+  const {sim, click, commands, fire, root} = preview("?settings=filament&lanes=8");
+  click("smartOn");
+  assert.match(root.innerHTML, /Tap Again/);
+  click("nozzleTab");
+  click("filamentTab");
+  click("smartOn");
+  fire(sim.confirmTimer);
+  assert.deepEqual(commands, []);
+  for (const id of ["smartOn", "smartOff"]) {
+    const previous = sim.smart;
+    click(id);
+    click(id);
+    click(id);
+    assert.equal(sim.smart, previous);
+    assert.match(root.innerHTML, /Waiting for Kalico/);
+    fire(sim.smartPending);
+    assert.equal(sim.smart, !previous);
+  }
+  assert.deepEqual(commands, [1, 0].map(n => `SET_FILAMENT_SENSOR SENSOR=toolhead_sensor SMART=${n}`));
+});
+
+test("smart mode respects unavailable sensors and printer state", () => {
+  assert.doesNotMatch(preview("?settings=filament&smart=unsupported").root.innerHTML, /smartOn/);
+  for (const scenario of ["offline", "printing", "busy", "error"]) {
+    const {click, commands, root} = preview(`?settings=filament&scenario=${scenario}`);
+    click("smartOn");
+    click("smartOn");
+    assert.match(root.innerHTML, /id="smartOn"[^>]*disabled/);
+    assert.deepEqual(commands, []);
+  }
+});
+
+test("the nozzle target changes only after a completed manual unload", () => {
+  for (const [choice, target] of [["keep", null], ["last", null], ["off", 0], ["standby", 155]]) {
+    const {sim, click, commands, fire} = preview("?settings=nozzle");
+    click("unload" + choice);
+    if (choice === "standby") click("standbyPlus");
+    click("ksBackBtn");
+    click("quickActionBtn");
+    assert.deepEqual(commands, []);
+    click("quickActionBtn");
+    assert.deepEqual(commands, ["TOOL_UNLOAD"]);
+    fire(sim.motionTimer);
+    assert.equal(sim.nozzleTarget, target ?? 215);
+    assert.deepEqual(commands.slice(1), target === null ? [] :
+      [`SET_HEATER_TEMPERATURE HEATER=extruder TARGET=${target}`]);
+  }
+});
+
+test("unload never raises the target or cools during a print or interrupted operation", () => {
+  for (const change of [{nozzleTarget: 0}, {nozzleTarget: 120}, {nozzleTemp: 120},
+                        {isPrinting: true}, {errorState: true}, {afterUnload: "keep"}]) {
+    const {sim, click, commands, fire} = preview("?lane=lane2&after_unload=standby");
+    click("primaryBtn");
+    click("primaryBtn");
+    Object.assign(sim, change);
+    fire(sim.motionTimer);
+    assert.deepEqual(commands, ["TOOL_UNLOAD"]);
+  }
+});
+
+test("last load uses the nozzle target recorded when the lane finished loading", () => {
+  const {sim, click, commands, fire} = preview("?scenario=unloaded&lane=lane1&after_unload=last");
+  click("primaryBtn");
+  fire(sim.motionTimer);
+  sim.nozzleTemp = sim.nozzleTarget = 235;
+  click("primaryBtn");
+  click("primaryBtn");
+  fire(sim.motionTimer);
+  assert.deepEqual(commands, ["CHANGE_TOOL LANE=lane1", "TOOL_UNLOAD",
+    "SET_HEATER_TEMPERATURE HEATER=extruder TARGET=210"]);
+});
+
 test("bypass requires two taps each way and waits for status before dimming lanes", () => {
   const {sim, render, fire, commands, click, root} = preview("?scenario=unloaded&lanes=8");
   const before = JSON.stringify(sim.lanes);
@@ -217,7 +314,7 @@ test("narrow lane cards reserve space for badges and multi-unit labels", () => {
   const portrait = preview("?w=320&h=480&pt=16&lanes=8");
   assert.match(portrait.root.innerHTML, /afc-lane-title">Lane 1<\/span>\s*<span class="afc-lane-unit">Turtle 1/);
   portrait.click("openSettingsBtn");
-  assert.match(portrait.root.innerHTML, /afc-choice-current" data-set-scale="16"/);
+  assert.match(portrait.root.innerHTML, /afc-choice-current" id="size16"\s+aria-pressed="true"/);
 });
 
 test("compact headers use an accessible arrow and make room for confirmation", () => {

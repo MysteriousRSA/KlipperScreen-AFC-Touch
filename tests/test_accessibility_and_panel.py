@@ -411,7 +411,7 @@ def _install_gtk_stubs():
     gtk = types.SimpleNamespace(
         Box=_Widget, Button=_Widget, Label=_Widget, Grid=_Widget, Entry=_Widget,
         DrawingArea=_Widget, ScrolledWindow=_Widget, Stack=_Stack, Overlay=_Widget,
-        SizeGroup=_SizeGroup, SizeGroupMode=types.SimpleNamespace(VERTICAL=1),
+        SizeGroup=_SizeGroup, SizeGroupMode=types.SimpleNamespace(VERTICAL=1, HORIZONTAL=0),
         CssProvider=_CssProvider, StyleContext=_StyleCtx,
         Orientation=types.SimpleNamespace(HORIZONTAL=0, VERTICAL=1),
         Align=types.SimpleNamespace(CENTER=0, FILL=1, START=2),

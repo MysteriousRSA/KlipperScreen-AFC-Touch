@@ -734,6 +734,26 @@
   .afc-swatch-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .afc-choice-row { display: flex; gap: 8px; }
   .afc-choice-row .afc-choice-btn { flex: 1 1 0; }
+  .afc-settings .afc-choice-row { gap: 6px; }
+  .afc-settings-tab {
+    background: transparent;
+    border-color: transparent;
+    border-bottom: 3px solid var(--ks-btn-border);
+    border-radius: 4px 4px 0 0;
+  }
+  .afc-settings-tab.afc-choice-current { background: #1976D2; border-bottom-color: #90CAF9; }
+  .afc-settings-body, .afc-setting { display: flex; flex-direction: column; gap: 4px; }
+  .afc-settings-hint { padding: 0 2px 4px; color: var(--ks-text); line-height: 1.25; }
+  .afc-setting .afc-section-title { overflow-wrap: anywhere; }
+  .afc-settings-value { display: grid; place-items: center; flex: 1 1 0; font-weight: bold; }
+  .afc-settings .afc-choice-btn { padding: 0 2px; }
+  .afc-short-detail .afc-settings .afc-choice-btn { min-height: 40px; }
+  .afc-settings.inline .afc-setting:not(.unload-options) { flex-direction: row; align-items: center; }
+  .afc-settings.inline .afc-section-title { width: 30%; }
+  .afc-settings.inline.filament .afc-section-title { width: 45%; }
+  .afc-settings.inline .afc-setting .afc-choice-row { flex: 1; }
+  .afc-settings.inline .unload-options .afc-section-title { width: 100%; }
+  .afc-narrow .afc-settings.nozzle .unload-options .afc-choice-row { display: grid; grid-template-columns: 1fr 1fr; }
 
   .afc-unavailable {
     flex: 1 1 auto;
@@ -907,7 +927,7 @@
         <div class="ks-main-col">
           <div class="ks-titlebar" id="ksTitlebar">
             <span>AFC</span>
-            <div class="ks-tb-temps">E 215°/215° &nbsp; B 60°/60°</div>
+            <div class="ks-tb-temps">E <span id="nozzleReadout">215°/215°</span> &nbsp; B 60°/60°</div>
           </div>
           <div class="afc-lite-root" id="afcRoot"></div>
         </div>
@@ -927,7 +947,7 @@
       <strong>Using the simulator</strong><br/>
       • Choose <strong>Unloaded</strong>. Tap the branching arrow and then <strong>Tap Again</strong> within four seconds for manual feed. The circled checkmark runs <strong>Prep</strong>.<br/>
       • Tap <strong>Edit spools</strong> to dismiss the banner. To return, remove the manual filament, tap the arrow, then <strong>Use AFC</strong> within four seconds.<br/>
-      • Tap <strong>⚙</strong> to change font size, lane layout or contrast.<br/>
+      • Tap <strong>⚙</strong> for display options, the spool prompt and Smart Mode. Choose <strong>Nozzle</strong> to try cooling after an unload.<br/>
       • Tap a lane, then <strong>Edit Details</strong> or <strong>Edit Color / Material</strong> to change filament, temperatures or the backup lane.<br/>
       • Use <strong>+ Insert Spool</strong> and <strong>− Remove Spool</strong> to simulate spool changes. Tap <strong>+ New</strong> in the picker to create a spool.<br/>
       • The arrow pointing up from the toolhead is <strong>Unload</strong>. Tap it or <strong>Reset</strong> twice to confirm.
@@ -950,12 +970,13 @@ const FONT_ROLES = {
   pager:        [".afc-pager-label",                 [14, 14, 14, 14, 15, 17]],
   detail_title: [".afc-detail-title",                [16, 17, 18, 18, 20, 24]],
   detail_sub:   [".afc-detail-subtitle",             [14, 14, 15, 15, 16, 19]],
-  notice:       [".afc-notice-banner, .afc-bypass-caption, .afc-bypass-edit", [14, 14, 14, 14, 15, 17]],
+  notice:       [".afc-notice-banner, .afc-bypass-caption, .afc-bypass-edit, .afc-settings-hint", [14, 14, 14, 14, 15, 17]],
   action:       [".afc-action-btn",                  [16, 17, 20, 20, 22, 26]],
   trigger:      [".afc-spool-trigger-btn, .afc-edit-btn", [14, 15, 16, 16, 17, 19]],
   spool_name:   [".afc-spool-name",                  [15, 15, 16, 16, 17, 20]],
   spool_meta:   [".afc-spool-meta",                  [14, 14, 14, 14, 15, 17]],
   section:      [".afc-section-title",               [14, 15, 16, 16, 17, 19]],
+  setting:      [".afc-small-settings .afc-section-title, .afc-small-settings .afc-choice-btn", [14, 14, 14, 14, 14, 14]],
   swatch_name:  [".afc-swatch-name",                 [14, 14, 14, 14, 15, 17]],
   empty_title:  [".afc-empty-title",                 [18, 19, 20, 20, 22, 26]],
   empty_sub:    [".afc-empty-subtitle",              [14, 14, 15, 15, 16, 18]],
@@ -1072,7 +1093,7 @@ function fontScaleRatio(fontPt) {
   return 1.32;
 }
 
-const MINOR_ROLES = new Set(["pill", "unit", "badge", "pager", "notice"]);
+const MINOR_ROLES = new Set(["pill", "unit", "badge", "pager", "notice", "setting"]);
 
 function buildDynamicCss(tier, fontPt) {
   const idx = Math.max(0, TIER_ORDER.indexOf(tier));
@@ -1521,7 +1542,17 @@ const sim = {
   textScale: 12,
   highContrast: false,
   layoutMode: "auto",
-  animations: true,
+  animations: false,
+  animationMode: "off",
+  settingsTab: "display",
+  autoPrompt: true,
+  smart: false,
+  smartPending: null,
+  afterUnload: "keep",
+  standbyTemp: 150,
+  nozzleTarget: 215,
+  nozzleTemp: 215,
+  loadTarget: null,
   laneCount: 4,
   scenario: "normal",
   available: true,
@@ -1607,6 +1638,11 @@ function showFeedback(text) {
 }
 
 function applyScenario(scenario) {
+  clearTimeout(sim.smartPending);
+  sim.smartPending = null;
+  sim.nozzleTarget = sim.nozzleTemp = 215;
+  sim.loadTarget = null;
+  sim.nozzleCold = false;
   clearTimeout(sim.motionTimer);
   clearTimeout(sim.refreshTimer);
   sim.motionTimer = sim.refreshTimer = null;
@@ -1696,6 +1732,8 @@ function simulateLoad(lane) {
   finishMotion(750, () => {
     lane.status = "loaded";
     lane.active = true;
+    sim.loadTarget = sim.nozzleTarget = sim.nozzleTemp = lane.temp || defaultTempsForMaterial(lane.material)[0];
+    sim.nozzleCold = false;
     sim.busyStage = "";
     sim.scenario = "normal";
   });
@@ -1703,6 +1741,8 @@ function simulateLoad(lane) {
 
 function simulateUnload() {
   const active = sim.lanes.find(l => l.active);
+  const target = {last: sim.loadTarget, standby: sim.standbyTemp, off: 0}[sim.afterUnload];
+  const mode = sim.afterUnload;
   logGcode("TOOL_UNLOAD", active ? `Unload ${active.display}` : "Unload toolhead");
   if (active) {
     showFeedback(`Unloading ${active.display}...`);
@@ -1714,6 +1754,13 @@ function simulateUnload() {
       active.status = "ready";
       sim.busyStage = "";
       if (!sim.errorState) sim.scenario = "unloaded";
+      if (mode === sim.afterUnload && (mode !== "standby" || target === sim.standbyTemp)
+          && !actionsLocked() && !sim.errorState && !sim.bypassActive && !sim.lanes.some(l => l.active)
+          && Number.isFinite(target) && target < sim.nozzleTarget && target < sim.nozzleTemp) {
+        sim.nozzleTarget = target;
+        logGcode(`SET_HEATER_TEMPERATURE HEATER=extruder TARGET=${target}`, "After manual unload");
+      }
+      sim.loadTarget = null;
     });
   }
 }
@@ -1806,9 +1853,106 @@ function syncToolbarControls() {
   if (animBtn) animBtn.classList.toggle("active", sim.animations);
 }
 
+function setSmart(target) {
+  if (sim.subpage !== "settings" || sim.settingsTab !== "filament" || sim.smart === null ||
+      actionsLocked() || sim.errorState || sim.smartPending !== null) return;
+  if (target === sim.smart) { clearConfirmation(); render(); return; }
+  if (!confirmed(target ? "smartOn" : "smartOff")) return;
+  logGcode(`SET_FILAMENT_SENSOR SENSOR=toolhead_sensor SMART=${Number(target)}`);
+  sim.smartPending = setTimeout(() => {
+    sim.smart = target;
+    sim.smartPending = null;
+    render();
+  }, 650);
+  render();
+}
+
+function renderSettings(root, layout, inline, small) {
+  const tab = sim.settingsTab;
+  const scroll = document.getElementById("settingsScroll");
+  const offset = scroll?.dataset?.tab === tab ? scroll.scrollTop : 0;
+  const handlers = {};
+  function button(id, label, active, select, disabled = false, style = "") {
+    handlers[id] = () => {
+      if (disabled || sim.subpage !== "settings" || sim.settingsTab !== tab) return;
+      if (id === "smartOn" || id === "smartOff") return setSmart(id === "smartOn");
+      clearConfirmation();
+      select();
+      render();
+    };
+    return `<button class="afc-choice-btn ${style} ${active ? "afc-choice-current" : ""}" id="${id}"
+      aria-pressed="${active}" ${disabled ? "disabled" : ""}>${label}</button>`;
+  }
+  function row(label, buttons, style = "") {
+    return `<div class="afc-setting ${style}"><div class="afc-section-title">${label}</div>
+      <div class="afc-choice-row">${buttons}</div></div>`;
+  }
+  const hint = text => `<div class="afc-settings-hint">${text}</div>`;
+  const tabs = ["display", "filament", "nozzle"].map(name =>
+    button(name + "Tab", name[0].toUpperCase() + name.slice(1), tab === name,
+      () => { sim.settingsTab = name; }, false, "afc-settings-tab")).join("");
+  let body = "";
+  if (tab === "display") {
+    body += row(!inline && layout.maxFontPt < 18 ? `Text size (max ${layout.maxFontPt}pt)` : "Text size",
+      [12, 14, 16, 18].map(pt => button("size" + pt, pt + "pt", layout.textScale === pt,
+        () => { sim.textScale = pt; }, pt > layout.maxFontPt)).join(""));
+    body += row("Lane layout", [["auto", "Auto"], ["vertical", "Lanes"], ["grid", "Grid"]].map(([key, label]) =>
+      button("layout" + key, label, sim.layoutMode === key, () => { sim.layoutMode = key; })).join(""));
+    body += row("Contrast",
+      button("hcOffBtn", "Standard", !sim.highContrast, () => { sim.highContrast = false; }) +
+      button("hcOnBtn", "High", sim.highContrast, () => { sim.highContrast = true; }));
+    body += row("Animations", [["off", "Off"], ["auto", "System"], ["on", "On"]].map(([key, label]) =>
+      button("anim" + key, label, sim.animationMode === key, () => {
+        sim.animationMode = key;
+        sim.animations = key === "on" || (key === "auto" && !globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+      })).join(""));
+  } else if (tab === "filament") {
+    if (sim.smart !== null) {
+      const reason = sim.smartPending !== null ? "Waiting for Kalico…" :
+        actionsLocked() || sim.errorState ? "Available when the printer is idle." : "";
+      body += row("Toolhead Smart Mode", ["Off", "On"].map((label, i) => {
+        const id = "smart" + label;
+        return button(id, sim.confirmation?.action === id ? "Tap Again" : label, sim.smart === !!i, null, !!reason);
+      }).join(""));
+      body += hint(reason || "Until Kalico restarts. Leave off for USB streaming.");
+    }
+    body += row("Spool prompt on insert",
+      button("promptOff", "Off", !sim.autoPrompt, () => { sim.autoPrompt = false; }) +
+      button("promptOn", "On", sim.autoPrompt, () => { sim.autoPrompt = true; }));
+    body += row(["ALL", "RECENT"].includes(sim.spoolFilter) ? "Spoolman filter" : `Filter · ${sim.spoolFilter}`,
+      button("filterAll", "All", sim.spoolFilter === "ALL", () => { sim.spoolFilter = "ALL"; }) +
+      button("filterRecent", "Recent", sim.spoolFilter === "RECENT", () => { sim.spoolFilter = "RECENT"; }, !sim.recentSpools.length));
+  } else {
+    body += row("After manual unload", [["keep", "AFC"], ["last", "Last load"], ["standby", "Standby"], ["off", "Off"]]
+      .map(([key, label]) => button("unload" + key, label, sim.afterUnload === key, () => { sim.afterUnload = key; }))
+      .join(""), "unload-options");
+    if (sim.afterUnload === "standby") {
+      body += row(inline ? "Standby" : "Standby temperature",
+        button("standbyMinus", "−5°", false, () => { sim.standbyTemp -= 5; }, sim.standbyTemp <= 50) +
+        `<span class="afc-settings-value">${sim.standbyTemp} °C</span>` +
+        button("standbyPlus", "+5°", false, () => { sim.standbyTemp += 5; }, sim.standbyTemp >= 200));
+    }
+    body += hint({
+      keep: "AFC controls the nozzle temperature.",
+      last: "Cool to the last load target if known. Never reheat.",
+      standby: "Cool to standby. Keep any lower target.",
+      off: "Set only the nozzle target to 0 °C.",
+    }[sim.afterUnload] + " Skipped during prints and pauses.");
+  }
+  root.innerHTML = `<div class="afc-page afc-settings ${tab} ${inline ? "inline" : ""} ${small ? "afc-small-settings" : ""}"
+      style="padding:${layout.outerMargin}px; gap:${layout.cardSpacing}px">
+    <div class="afc-choice-row">${tabs}</div>
+    <div class="afc-spool-scroll" id="settingsScroll" data-tab="${tab}">
+      <div class="afc-settings-body">${body}</div>
+    </div></div>`;
+  for (const [id, handler] of Object.entries(handlers)) document.getElementById(id).onclick = handler;
+  document.getElementById("settingsScroll").scrollTop = offset;
+}
+
 let _lastDynamicCssKey = "";
 
 function render() {
+  document.getElementById("nozzleReadout").textContent = `${sim.nozzleTemp}°/${sim.nozzleTarget}°`;
   const screen = document.getElementById("ksScreen");
   const actionbar = document.getElementById("ksActionBar");
   const titlebar = document.getElementById("ksTitlebar");
@@ -1860,48 +2004,8 @@ function render() {
     <div class="metric-box"><div class="k">Min Font</div><div class="v" style="color:#66BB6A">✓ ≥14px</div></div>
   `;
 
-  // Settings View
   if (sim.subpage === "settings") {
-    root.innerHTML = `
-      <div class="afc-page" style="padding:${layout.outerMargin}px; gap:${layout.cardSpacing}px;">
-        <div class="afc-header-bar">
-          <div class="afc-header-text" style="flex:1 1 auto;">Display Settings</div>
-        </div>
-        <div class="afc-spool-scroll">
-          <div style="display:flex; flex-direction:column; gap:8px;">
-            <div class="afc-section-title">${layout.maxFontPt < 18 ? `Font Size (Max ${layout.maxFontPt}pt)` : "Font Size"}</div>
-            <div class="afc-choice-row">
-              ${[12, 14, 16, 18].map(s => `
-                <button class="afc-choice-btn ${layout.textScale === s ? "afc-choice-current" : ""}" data-set-scale="${s}" ${s > layout.maxFontPt ? "disabled" : ""}>${s}pt</button>
-              `).join("")}
-            </div>
-            <div class="afc-section-title">Lane Layout</div>
-            <div class="afc-choice-row">
-              ${[["auto", "Auto"], ["vertical", "Lanes"], ["grid", "Grid"]].map(([m, lbl]) => `
-                <button class="afc-choice-btn ${sim.layoutMode === m ? "afc-choice-current" : ""}" data-set-layout="${m}">${lbl}</button>
-              `).join("")}
-            </div>
-            <div class="afc-section-title">High Contrast Mode</div>
-            <div class="afc-choice-row">
-              <button class="afc-choice-btn ${!sim.highContrast ? "afc-choice-current" : ""}" id="hcOffBtn">Standard</button>
-              <button class="afc-choice-btn ${sim.highContrast ? "afc-choice-current" : ""}" id="hcOnBtn">High Contrast</button>
-            </div>
-          </div>
-        </div>
-      </div>`;
-    root.querySelectorAll("[data-set-scale]").forEach(btn => {
-      btn.onclick = () => {
-        const nextPt = parseInt(btn.dataset.setScale, 10);
-        if (nextPt > layout.maxFontPt) return;
-        sim.textScale = nextPt;
-        render();
-      };
-    });
-    root.querySelectorAll("[data-set-layout]").forEach(btn => {
-      btn.onclick = () => { sim.layoutMode = btn.dataset.setLayout; render(); };
-    });
-    document.getElementById("hcOffBtn").onclick = () => { sim.highContrast = false; render(); };
-    document.getElementById("hcOnBtn").onclick = () => { sim.highContrast = true; render(); };
+    renderSettings(root, layout, shortDetail && !narrow, panelW < 560);
     return;
   }
 
@@ -2470,6 +2574,7 @@ function render() {
     if (showPreheat) {
       document.getElementById("preheatBtn").onclick = () => {
         logGcode(`M104 S${preheatTemp}`, "Preheat nozzle");
+        sim.nozzleTarget = sim.nozzleTemp = preheatTemp;
         sim.nozzleCold = false;
         showFeedback(`Heating nozzle to ${preheatTemp}°C...`);
         render();
@@ -2732,6 +2837,7 @@ function render() {
 
   document.getElementById("openSettingsBtn").onclick = () => {
     clearConfirmation();
+    sim.settingsTab = "display";
     sim.subpage = "settings";
     render();
   };
@@ -2794,6 +2900,7 @@ document.querySelectorAll("#scaleControls .chip-btn").forEach(btn => {
 
 document.getElementById("animToggleChip").onclick = () => {
   sim.animations = !sim.animations;
+  sim.animationMode = sim.animations ? "on" : "off";
   render();
 };
 
@@ -2824,6 +2931,11 @@ document.getElementById("simInsertSpoolBtn").onclick = () => {
   target.prep = true;
   target.status = "ready";
   if (!target.material) target.material = "PLA";
+  if (!sim.autoPrompt || !["overview", "detail"].includes(sim.subpage)) {
+    logGcode(`# Sensor: ${target.name} prep=True`, "Filament inserted");
+    render();
+    return;
+  }
   const [dExt, dBed] = defaultTempsForMaterial(target.material);
   sim.newMaterial = target.material;
   sim.newExtruderTemp = target.temp || dExt;
@@ -2900,12 +3012,16 @@ logGcode("# Ready", "Accessible KlipperScreen theme simulator initialized");
   else if (q.get("scale")) { sim.textScale = normalizeFontPt(q.get("scale")); }
   if (q.get("hc") === "1") { sim.highContrast = true; }
   if (q.get("layout")) { sim.layoutMode = q.get("layout"); }
-  if (q.get("anim") === "0") { sim.animations = false; }
+  sim.animations = q.get("anim") === "1";
+  sim.animationMode = sim.animations ? "on" : "off";
+  sim.smart = q.get("smart") === "unsupported" ? null : q.get("smart") === "1";
+  if (["last", "off", "standby"].includes(q.get("after_unload"))) sim.afterUnload = q.get("after_unload");
   if (q.get("lanes")) { sim.laneCount = parseInt(q.get("lanes"), 10); setActive("laneCountControls", "lanes", sim.laneCount); }
   const scenario = q.get("scenario") || sim.scenario;
   applyScenario(scenario);
-  if (q.get("settings") === "1") {
+  if (["1", "display", "filament", "nozzle"].includes(q.get("settings"))) {
     sim.subpage = "settings";
+    sim.settingsTab = q.get("settings") === "1" ? "display" : q.get("settings");
   } else if (q.get("lane")) {
     sim.selectedLane = q.get("lane");
     if (q.get("spoolman") === "1") sim.subpage = "spoolman";

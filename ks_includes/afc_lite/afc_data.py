@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional, Tuple
 DEFAULT_SPOOL_COLOR = "#64748B"
 VIRTUAL_BYPASS = "filament_switch_sensor virtual_bypass"
 PHYSICAL_BYPASS = "filament_switch_sensor bypass"
+TOOLHEAD_SWITCH = "filament_switch_sensor toolhead_sensor"
 
 STATUS_LOADED = "loaded"
 STATUS_READY = "ready"
@@ -581,6 +582,10 @@ def _validate_lane_name(lane_name: str) -> str:
 
 def gcode_virtual_bypass(enabled: bool) -> str:
     return f"SET_FILAMENT_SENSOR SENSOR=virtual_bypass ENABLE={1 if enabled else 0}"
+
+
+def gcode_toolhead_smart(enabled: bool) -> str:
+    return f"SET_FILAMENT_SENSOR SENSOR=toolhead_sensor SMART={1 if enabled else 0}"
 
 
 def gcode_load_lane(lane_name: str) -> str:

@@ -31,13 +31,15 @@ FONT_ROLES: Dict[str, Tuple[str, Tuple[int, int, int, int, int, int]]] = {
     "pager":        (".afc-pager-label",                 (14, 14, 14, 14, 15, 17)),
     "detail_title": (".afc-detail-title",                (16, 17, 18, 18, 20, 24)),
     "detail_sub":   (".afc-detail-subtitle",             (14, 14, 15, 15, 16, 19)),
-    "notice":       (".afc-notice-banner, .afc-bypass-caption, .afc-bypass-edit label",
+    "notice":       (".afc-notice-banner, .afc-bypass-caption, .afc-bypass-edit label, .afc-settings-hint",
                      (14, 14, 14, 14, 15, 17)),
     "action":       ("button.afc-action-btn, .afc-action-label", (16, 17, 20, 20, 22, 26)),
     "trigger":      ("button.afc-spool-trigger-btn, button.afc-edit-btn", (14, 15, 16, 16, 17, 19)),
     "spool_name":   (".afc-spool-name",                  (15, 15, 16, 16, 17, 20)),
     "spool_meta":   (".afc-spool-meta",                  (14, 14, 14, 14, 15, 17)),
     "section":      (".afc-section-title",               (14, 15, 16, 16, 17, 19)),
+    "setting":      (".afc-small-settings .afc-section-title, .afc-small-settings button.afc-setting-choice",
+                     (14, 14, 14, 14, 14, 14)),
     "swatch_name":  (".afc-swatch-name",                 (14, 14, 14, 14, 15, 17)),
     "empty_title":  (".afc-empty-title",                 (18, 19, 20, 20, 22, 26)),
     "empty_sub":    (".afc-empty-subtitle, .afc-spool-status-label", (14, 14, 15, 15, 16, 18)),
@@ -69,7 +71,7 @@ _PREFIX = ".afc-lite-root "
 DEFAULT_FONT_PT = 12
 
 
-_MINOR_ROLES = {"pill", "unit", "badge", "pager", "notice"}
+_MINOR_ROLES = {"pill", "unit", "badge", "pager", "notice", "setting"}
 
 
 def _font_scale_ratio(font_pt: int) -> float:
@@ -141,6 +143,13 @@ def build_css(tier: str, font_pt: int = DEFAULT_FONT_PT) -> str:
         f"{_PREFIX}button.afc-choice-btn "
         f"{{ min-height: {touch['button']}px; min-width: {touch['button']}px; }}"
     )
+    # GTK min-height excludes the button borders. Fit five 40 px rows
+    # (including the tabs) in the 480x272 panel without a partial last row.
+    rules.extend([
+        ".afc-lite-root.afc-short-detail button.afc-setting-choice { min-height: 38px; }",
+        ".afc-lite-root.afc-short-detail button.afc-settings-tab, "
+        ".afc-lite-root.afc-hc.afc-short-detail button.afc-setting-choice { min-height: 36px; }",
+    ])
     # Span both icons, including their padding, borders and the 5px gap.
     rules.append(
         f"{_PREFIX}button.afc-bypass-switch.afc-armed {{ min-width: {2 * touch['button'] + 13}px; }}"

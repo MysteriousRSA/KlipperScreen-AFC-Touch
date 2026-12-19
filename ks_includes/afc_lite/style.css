@@ -250,6 +250,20 @@
 .afc-lite-root .afc-spool-tag-current { background-color: #2E7D32; color: #FFFFFF; }
 .afc-lite-root .afc-spool-status-label { padding: 16px; }
 .afc-lite-root .afc-section-title { padding: 4px 0 2px 2px; }
+.afc-lite-root button.afc-settings-tab {
+    background-color: transparent;
+    border-color: transparent;
+    border-bottom: 3px solid rgba(127, 127, 127, 0.36);
+    border-radius: 4px 4px 0 0;
+}
+.afc-lite-root button.afc-settings-tab.afc-choice-current {
+    background-color: #1976D2;
+    border-bottom-color: #90CAF9;
+}
+.afc-lite-root .afc-page button.afc-setting-choice { padding: 0 2px; }
+.afc-lite-root .afc-settings-page .afc-section-title { padding: 2px 0; }
+.afc-lite-root .afc-small-settings .afc-section-title { padding: 1px 0; }
+.afc-lite-root .afc-settings-hint { padding: 0 2px 4px; }
 
 /* --- High-contrast mode: pure black/white, bright state colors, thick borders --- */
 .afc-lite-root.afc-hc,

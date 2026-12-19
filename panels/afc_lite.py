@@ -33,6 +33,7 @@ from ks_includes.afc_lite.afc_data import (  # noqa: E402
     AFCState,
     LaneInfo,
     PHYSICAL_BYPASS,
+    TOOLHEAD_SWITCH,
     VIRTUAL_BYPASS,
     STATUS_BUSY,
     STATUS_EMPTY,
@@ -48,6 +49,7 @@ from ks_includes.afc_lite.afc_data import (  # noqa: E402
     gcode_set_runout,
     gcode_set_spool_temp,
     gcode_set_weight,
+    gcode_toolhead_smart,
     gcode_unload_tool,
     gcode_virtual_bypass,
     hex_to_rgb_float,
@@ -82,6 +84,9 @@ from ks_includes.afc_lite.presets import (  # noqa: E402
     top_material_choices,
 )
 from ks_includes.afc_lite.settings import (  # noqa: E402
+    STANDBY_MAX,
+    STANDBY_MIN,
+    UNLOAD_MODES,
     VALID_ANIMATIONS,
     VALID_FONT_PTS,
     VALID_LAYOUTS,
@@ -1006,6 +1011,15 @@ class _SpoolSubmission:
     bed_temp: int
 
 
+@dataclass
+class _UnloadRequest:
+    socket: Any
+    lane: str
+    target: int
+    deadline: float
+    completed: bool = False
+
+
 class Panel(ScreenPanel):
     """Simplified, accessible KlipperScreen panel for AFC."""
 
@@ -1045,6 +1059,15 @@ class Panel(ScreenPanel):
         self._bypass_seen = False
         self._bypass_ws = None
         self._notified_printing = False
+        self._notified_paused = False
+        self._poll_ws = None
+        self._smart_seen = False
+        self._smart_target: Optional[bool] = None
+        self._smart_deadline = 0.0
+        self._smart_notice = ""
+        self._unload_request: Optional[_UnloadRequest] = None
+        self._observed_lane: Optional[str] = None
+        self._load_target: Optional[int] = None
         self._feedback_timer_id: Optional[int] = None
         self._refresh_timer_id: Optional[int] = None
         self._refresh_follow_timer_id: Optional[int] = None
@@ -1864,105 +1887,108 @@ class Panel(ScreenPanel):
         return page
 
     def _build_settings_page(self) -> Gtk.Box:
-        """Display accessibility settings: Text Size (100/125/150%) & High Contrast."""
-        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        page.set_hexpand(True)
-        page.set_vexpand(True)
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         page.get_style_context().add_class("afc-page")
+        page.get_style_context().add_class("afc-settings-page")
+        tabs = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        tabs.set_homogeneous(True)
+        page.pack_start(tabs, False, False, 0)
+        self._settings_stack = Gtk.Stack()
+        self._settings_stack.set_homogeneous(False)
+        page.pack_start(self._settings_stack, True, True, 0)
+        self._settings_tabs = {}
+        self._settings_rows = []
+        label_groups = {}
 
-        top_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        top_bar.get_style_context().add_class("afc-header-bar")
-
-        title = Gtk.Label(label="Display Settings")
-        title.set_xalign(0.0)
-        title.set_ellipsize(Pango.EllipsizeMode.END)
-        title.get_style_context().add_class("afc-header-text")
-        top_bar.pack_start(title, True, True, 0)
-        page.pack_start(top_bar, False, False, 0)
-
-        scroll = Gtk.ScrolledWindow()
-        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scroll.set_hexpand(True)
-        scroll.set_vexpand(True)
-        scroll.set_kinetic_scrolling(True)
-        scroll.set_capture_button_press(True)
-        self._constrain_scrolled_window(scroll, horizontal=False)
-
-        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        body.set_hexpand(True)
-
-        # Font Size Section
-        self._size_hdr = self._make_section_header("Font Size")
-        body.pack_start(self._size_hdr, False, False, 0)
-
-        size_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        size_row.set_homogeneous(True)
-        self._scale_btns: Dict[int, Gtk.Button] = {}
-        for pt in VALID_FONT_PTS:
-            btn = self._make_choice_button(f"{pt}pt")
-            btn.connect("clicked", lambda _w, s=pt: self._on_set_text_scale(s))
-            size_row.pack_start(btn, True, True, 0)
-            self._scale_btns[pt] = btn
-        body.pack_start(size_row, False, False, 0)
-
-        layout_hdr = self._make_section_header("Lane Layout")
-        body.pack_start(layout_hdr, False, False, 0)
-
-        layout_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        layout_row.set_homogeneous(True)
-        self._layout_btns: Dict[str, Gtk.Button] = {}
-        for mode, label in (("auto", "Auto"), ("vertical", "Lanes"), ("grid", "Grid")):
+        def section(name, label):
             btn = self._make_choice_button(label)
-            btn.connect("clicked", lambda _w, m=mode: self._on_set_layout_mode(m))
-            layout_row.pack_start(btn, True, True, 0)
-            self._layout_btns[mode] = btn
-        body.pack_start(layout_row, False, False, 0)
+            btn.get_style_context().add_class("afc-settings-tab")
+            btn.get_style_context().add_class("afc-setting-choice")
+            btn.connect("clicked", lambda _w: self._show_settings_tab(name))
+            self._settings_tabs[name] = btn
+            tabs.pack_start(btn, True, True, 0)
+            scroll = Gtk.ScrolledWindow()
+            scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+            scroll.set_kinetic_scrolling(True)
+            scroll.set_capture_button_press(True)
+            self._constrain_scrolled_window(scroll)
+            body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            label_groups[body] = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.HORIZONTAL)
+            scroll.add(body)
+            self._settings_stack.add_named(scroll, name)
+            return body
 
-        # High Contrast Section
-        hc_hdr = self._make_section_header("High Contrast Mode")
-        body.pack_start(hc_hdr, False, False, 0)
+        def choices(body, title, options, callback, pairs=False):
+            row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            header = self._make_section_header(title)
+            if not pairs:
+                label_groups[body].add_widget(header)
+            row.pack_start(header, False, False, 0)
+            buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+            buttons.set_homogeneous(True)
+            if pairs:
+                self._unload_options = buttons
+            group = {}
+            for index, (value, label) in enumerate(options):
+                if pairs and index % 2 == 0:
+                    pair = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+                    pair.set_homogeneous(True)
+                    buttons.pack_start(pair, True, True, 0)
+                if label is None:
+                    readout = Gtk.Label()
+                    readout.get_style_context().add_class("afc-section-title")
+                    buttons.pack_start(readout, True, True, 0)
+                    group[value] = readout
+                    continue
+                btn = self._make_choice_button(label)
+                btn.get_style_context().add_class("afc-setting-choice")
+                btn.connect("clicked", lambda _w, v=value: callback(v))
+                (pair if pairs else buttons).pack_start(btn, True, True, 0)
+                group[value] = btn
+            row.pack_start(buttons, True, True, 0)
+            body.pack_start(row, False, False, 0)
+            self._settings_rows.append((row, header, body))
+            return group
 
-        hc_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        hc_row.set_homogeneous(True)
-        self._hc_off_btn = self._make_choice_button("Standard")
-        self._hc_off_btn.connect("clicked", lambda _w: self._on_set_high_contrast(False))
-        hc_row.pack_start(self._hc_off_btn, True, True, 0)
+        def hint(body):
+            label = Gtk.Label()
+            label.set_line_wrap(True)
+            label.set_xalign(0.0)
+            label.get_style_context().add_class("afc-settings-hint")
+            body.pack_start(label, False, False, 0)
+            return label
 
-        self._hc_on_btn = self._make_choice_button("High Contrast")
-        self._hc_on_btn.connect("clicked", lambda _w: self._on_set_high_contrast(True))
-        hc_row.pack_start(self._hc_on_btn, True, True, 0)
-        body.pack_start(hc_row, False, False, 0)
+        display = section("display", "Display")
+        self._scale_btns = choices(display, "Text size", [(pt, f"{pt}pt") for pt in VALID_FONT_PTS],
+                                   self._on_set_text_scale)
+        self._size_hdr = self._settings_rows[-1][1]
+        self._layout_btns = choices(display, "Lane layout", [("auto", "Auto"), ("vertical", "Lanes"),
+                                                            ("grid", "Grid")], self._on_set_layout_mode)
+        self._contrast_btns = choices(display, "Contrast", [(False, "Standard"), (True, "High")],
+                                      self._on_set_high_contrast)
+        self._anim_btns = choices(display, "Animations", [("off", "Off"), ("auto", "System"), ("on", "On")],
+                                  self._on_set_animations)
 
-        anim_hdr = self._make_section_header("Slide Animations")
-        body.pack_start(anim_hdr, False, False, 0)
+        filament = self._filament_settings = section("filament", "Filament")
+        on_off = [(False, "Off"), (True, "On")]
+        self._smart_btns = choices(filament, "Toolhead Smart Mode", on_off, self._on_set_smart)
+        self._smart_row = self._settings_rows[-1][0]
+        self._smart_hint = hint(filament)
+        self._prompt_btns = choices(filament, "Spool prompt on insert", on_off, self._on_set_auto_prompt)
+        self._filter_btns = choices(filament, "Spoolman filter", [("ALL", "All"), ("RECENT", "Recent")],
+                                    self._on_settings_filter)
+        self._filter_row, self._filter_hdr, _ = self._settings_rows[-1]
 
-        anim_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        anim_row.set_homogeneous(True)
-        self._anim_btns: Dict[str, Gtk.Button] = {}
-        for mode, label in (("off", "Off"), ("auto", "Auto (System)"), ("on", "On")):
-            btn = self._make_choice_button(label)
-            btn.connect("clicked", lambda _w, m=mode: self._on_set_animations(m))
-            anim_row.pack_start(btn, True, True, 0)
-            self._anim_btns[mode] = btn
-        body.pack_start(anim_row, False, False, 0)
-
-        prompt_hdr = self._make_section_header("Auto-Prompt on Filament Insert")
-        body.pack_start(prompt_hdr, False, False, 0)
-
-        prompt_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        prompt_row.set_homogeneous(True)
-        self._prompt_on_btn = self._make_choice_button("On")
-        self._prompt_on_btn.connect("clicked", lambda _w: self._on_set_auto_prompt(True))
-        prompt_row.pack_start(self._prompt_on_btn, True, True, 0)
-
-        self._prompt_off_btn = self._make_choice_button("Off")
-        self._prompt_off_btn.connect("clicked", lambda _w: self._on_set_auto_prompt(False))
-        prompt_row.pack_start(self._prompt_off_btn, True, True, 0)
-        body.pack_start(prompt_row, False, False, 0)
-
-        scroll.add(body)
-        page.pack_start(scroll, True, True, 0)
-
+        nozzle = section("nozzle", "Nozzle")
+        self._unload_btns = choices(nozzle, "After manual unload",
+                                    [("keep", "AFC"), ("last", "Last load"), ("standby", "Standby"), ("off", "Off")],
+                                    self._on_set_after_unload, pairs=True)
+        self._unload_row = self._settings_rows[-1][0]
+        self._standby_btns = choices(nozzle, "Standby temperature", [(-5, "−5°"), (0, None), (5, "+5°")],
+                                     self._on_adjust_standby)
+        self._standby_row, self._standby_hdr, _ = self._settings_rows[-1]
+        self._unload_hint = hint(nozzle)
+        self._settings_stack.set_visible_child_name("display")
         return page
 
     def _build_unavailable_page(self) -> Gtk.Box:
@@ -2034,6 +2060,13 @@ class Panel(ScreenPanel):
         self._afc_live_data.clear()
         self._afc_objects = []
         self._last_poll = None
+        self._poll_ws = None
+        self._smart_seen = False
+        self._smart_target = None
+        self._smart_notice = ""
+        self._unload_request = None
+        self._observed_lane = self._load_target = None
+        self._notified_paused = False
         self._bypass_target = None
         self._bypass_ws = None
         self._bypass_dismissed = False
@@ -2056,6 +2089,7 @@ class Panel(ScreenPanel):
 
     def deactivate(self) -> None:
         self._panel_active = False
+        self._unload_request = None
         self._finish_creation(allow_assignment=False)
         for _, timer in self._spool_changes.values():
             GLib.source_remove(timer)
@@ -2085,6 +2119,25 @@ class Panel(ScreenPanel):
         stats = data.get("print_stats")
         if isinstance(stats, dict) and "state" in stats:
             self._notified_printing = str(stats["state"]).lower() == "printing"
+            self._notified_paused = str(stats["state"]).lower() == "paused"
+        if self._unload_request and self._unload_request.completed:
+            # A new setpoint between completion and the status reply wins.
+            if ("target" in (data.get("extruder") or {}) or "extruder" in (data.get("toolhead") or {})
+                    or (data.get(TOOLHEAD_SWITCH) or {}).get("filament_detected")):
+                self._unload_request = None
+        # A sensor delta may invalidate a reading, but cannot confirm a command.
+        settings_changed = False
+        for key in (TOOLHEAD_SWITCH, "pause_resume", "virtual_sdcard"):
+            delta = data.get(key)
+            if not isinstance(delta, dict) or not delta.keys() & {"smart", "enabled", "is_paused", "is_active"}:
+                continue
+            self._accepted_serial = self._poll_serial
+            self._force_sync_once = True
+            settings_changed = True
+            if key == TOOLHEAD_SWITCH:
+                self._afc_live_data.pop(TOOLHEAD_SWITCH, None)
+            else:
+                self._afc_live_data.setdefault(key, {}).update(delta)
         for key, val in data.items():
             if (key in ("AFC", VIRTUAL_BYPASS, PHYSICAL_BYPASS) or key.startswith("AFC_")) and isinstance(val, dict):
                 if key in (VIRTUAL_BYPASS, PHYSICAL_BYPASS) or (key == "AFC" and "bypass_state" in val):
@@ -2097,7 +2150,7 @@ class Panel(ScreenPanel):
                     self._afc_live_data[key].update(val)
                 # An outstanding query predates this notification.
                 self._accepted_serial = self._poll_serial
-        afc_or_print = any(
+        afc_or_print = settings_changed or any(
             key in ("print_stats", "AFC", VIRTUAL_BYPASS, PHYSICAL_BYPASS) or key.startswith("AFC_")
             for key in data.keys()
         )
@@ -2214,6 +2267,12 @@ class Panel(ScreenPanel):
         if not self._panel_active:
             self._poll_timer_id = None
             return False
+        if self._unload_request and (not self._job_idle() or time.monotonic() >= self._unload_request.deadline):
+            self._unload_request = None
+        if self._smart_target is not None and time.monotonic() >= self._smart_deadline:
+            self._smart_target = None
+            self._smart_notice = "Change unconfirmed. Check the sensor."
+            self._render()
         if not self._status_current() or (
             self._bypass_target is not None and time.monotonic() >= self._bypass_deadline
         ):
@@ -2276,6 +2335,10 @@ class Panel(ScreenPanel):
         # dynamically created switches). Klipper returns {} for absent objects.
         query_objs[VIRTUAL_BYPASS] = None
         query_objs[PHYSICAL_BYPASS] = None
+        query_objs[TOOLHEAD_SWITCH] = ["enabled", "smart", "filament_detected"]
+        query_objs["pause_resume"] = ["is_paused"]
+        query_objs["virtual_sdcard"] = ["is_active"]
+        query_objs["toolhead"] = ["extruder"]
         query_objs["print_stats"] = ["state"]
         query_objs["extruder"] = ["temperature", "target"]
         query_objs["heater_bed"] = ["temperature", "target"]
@@ -2311,6 +2374,8 @@ class Panel(ScreenPanel):
         ):
             self._fallback_spools.clear()
             self._last_poll = None
+            self._unload_request = None
+            self._observed_lane = self._load_target = None
             self._reset_confirmation()
             self._render()
             return
@@ -2325,9 +2390,30 @@ class Panel(ScreenPanel):
         if started is not None or "AFC" in status:
             previous_ws = self._bypass_ws
             status = dict(status)
-            for name in (VIRTUAL_BYPASS, PHYSICAL_BYPASS):
+            for name in (VIRTUAL_BYPASS, PHYSICAL_BYPASS, TOOLHEAD_SWITCH,
+                         "pause_resume", "virtual_sdcard", "toolhead"):
                 if not isinstance(status.get(name), dict):
                     status[name] = {}
+            ws = getattr(self._screen, "_ws", None)
+            if self._poll_ws is not ws:
+                self._reset_confirmation()
+                self._smart_seen = False
+                self._smart_target = None
+                self._smart_notice = ""
+            if not was_current or self._poll_ws is not ws:
+                self._observed_lane = self._load_target = None
+                self._unload_request = None
+            changed = changed or self._poll_ws is not ws
+            self._poll_ws = ws
+            smart = status[TOOLHEAD_SWITCH].get("smart")
+            if isinstance(smart, bool):
+                self._smart_seen = True
+                if self._smart_target is smart:
+                    self._smart_target = None
+                    self._smart_notice = ""
+                    changed = True
+                elif smart != self._afc_live_data.get(TOOLHEAD_SWITCH, {}).get("smart"):
+                    self._smart_notice = ""
             host = getattr(self._printer, "data", None) or {}
             physical = (status[PHYSICAL_BYPASS] or host.get(PHYSICAL_BYPASS)
                         or PHYSICAL_BYPASS in self._afc_objects)
@@ -2364,6 +2450,10 @@ class Panel(ScreenPanel):
             changed = True
         if changed:
             self._sync_from_printer()
+        if "AFC" in status:
+            self._observe_load_target(status)
+        if self._unload_request is not None:
+            self._check_unload_cooling(status)
         if self._created_id is not None:
             self._finish_creation()
         self._try_spool_fallback()
@@ -2377,6 +2467,10 @@ class Panel(ScreenPanel):
         previous = self._state
         was_printing = previous.is_printing
         self._state = parse_afc_state(self._merged_printer_data())
+        if self._unload_request is not None and (
+            not self._job_idle() or self._state.error_state or self._state.bypass_active
+        ):
+            self._unload_request = None
         if previous.bypass_active != self._state.bypass_active:
             self._bypass_dismissed = False
             if self._refresh_banner in ("Bypass failed", "Bypass unconfirmed"):
@@ -2496,6 +2590,11 @@ class Panel(ScreenPanel):
                 root_ctx.add_class(cls)
             else:
                 root_ctx.remove_class(cls)
+        settings_ctx = self._settings_page.get_style_context()
+        if layout.panel_width < 560:
+            settings_ctx.add_class("afc-small-settings")
+        else:
+            settings_ctx.remove_class("afc-small-settings")
         logging.info(
             "AFC Touch layout: tier=%s alloc=%dx%d req=%dpt eff=%dpt max=%dpt grid=%dx%d sw=%d mode=%s",
             layout.tier,
@@ -3347,12 +3446,16 @@ class Panel(ScreenPanel):
     # User Interaction Handlers
     # ------------------------------------------------------------------
 
-    def _send_gcode(self, widget: Gtk.Widget, script: str) -> bool:
+    def _send_gcode(self, widget: Gtk.Widget, script: str, on_complete=None) -> bool:
         if self._actions_locked():
             return False
+        if on_complete is None:
+            self._unload_request = None
         logging.info("AFC Lite sending G-code: %s", script)
         try:
-            if hasattr(self._screen, "_send_action"):
+            if on_complete is not None:
+                sent = self._screen._ws.send_method("printer.gcode.script", {"script": script}, on_complete)
+            elif hasattr(self._screen, "_send_action"):
                 sent = self._screen._send_action(
                     widget,
                     "printer.gcode.script",
@@ -3486,6 +3589,93 @@ class Panel(ScreenPanel):
         self._render()
         return False
 
+    def _observe_load_target(self, status: dict) -> None:
+        # Only record a load transition observed in this live session. An
+        # already-loaded lane may have been reheated to a different target.
+        if not self._job_idle() or self._state.error_state or self._state.bypass_active:
+            self._observed_lane = self._load_target = None
+            return
+        if self._state.busy_stage or any(l.status == STATUS_BUSY for l in self._state.lanes):
+            return
+        lane = self._state.current_load or ""
+        if lane == self._observed_lane:
+            return
+        target = (status.get("extruder") or {}).get("target")
+        self._load_target = None
+        if (self._observed_lane is not None and lane and status["toolhead"].get("extruder") == "extruder"
+                and type(target) in (int, float) and 1 <= target <= 500):
+            self._load_target = int(target)
+        self._observed_lane = lane
+
+    def _cooling_available(self, status: dict) -> bool:
+        return (self._job_idle() and not self._state.error_state and not self._state.bypass_active
+                and status.get("toolhead", {}).get("extruder") == "extruder"
+                and status.get("pause_resume", {}).get("is_paused") is False
+                and status.get("virtual_sdcard", {}).get("is_active") is False)
+
+    def _start_unload(self, widget, lane: LaneInfo) -> bool:
+        mode = self._settings.after_unload
+        target = {"last": self._load_target, "standby": self._settings.standby_temp, "off": 0}.get(mode)
+        if (target is None or not self._cooling_available(self._afc_live_data)
+                or (mode == "last" and self._observed_lane != lane.name)):
+            return self._send_gcode(widget, gcode_unload_tool())
+        request = _UnloadRequest(self._poll_ws, lane.name, target, time.monotonic() + 180)
+        self._unload_request = request
+
+        def completed(response, *_):
+            if request is not self._unload_request or request.completed:
+                return
+            if (not isinstance(response, dict) or "error" in response or response.get("result") != "ok"
+                    or request.socket is not self._poll_ws or not self._job_idle()
+                    or time.monotonic() >= request.deadline):
+                self._unload_request = None
+                return
+            # Ignore every query sent before Moonraker finished TOOL_UNLOAD.
+            request.completed = True
+            request.deadline = time.monotonic() + 6
+            self._accepted_serial = self._poll_serial
+            self._poll_afc_status()
+
+        if self._send_gcode(widget, gcode_unload_tool(), completed):
+            return True
+        self._unload_request = None
+        return False
+
+    def _check_unload_cooling(self, status: dict) -> None:
+        request = self._unload_request
+        if not request.completed:
+            if self._state.current_load not in (None, request.lane):
+                self._unload_request = None
+            return
+        # A single fresh, complete snapshot gets one chance. Never retry on
+        # a later unload, another tool, a resumed print or a stale connection.
+        self._unload_request = None
+        afc = status.get("AFC") or {}
+        sensor = status.get(TOOLHEAD_SWITCH, {})
+        lane = self._state.get_lane(request.lane)
+        # Some AFC releases clear the lane's text status after unloading.
+        unloaded = any((status.get(f"{kind} {request.lane}") or {}).get("tool_loaded") is False
+                       for kind in ("AFC_lane", "AFC_stepper"))
+        if (request.socket is not self._poll_ws or time.monotonic() >= request.deadline
+                or not self._cooling_available(status) or self._actions_locked() or self._manual_refresh
+                or "current_load" not in afc or self._state.current_load
+                or self._state.current_state.lower() not in ("idle", "ready")
+                or afc.get("error_state") is not False
+                or self._state.toolhead_sensor or (sensor.get("enabled") and sensor.get("filament_detected"))
+                or lane is None or not (unloaded or lane.raw_status)
+                or any(l.status == STATUS_ERROR for l in self._state.lanes)):
+            return
+        ext = status.get("extruder") or {}
+        target, temp = ext.get("target"), ext.get("temperature")
+        if (type(target) not in (int, float) or not request.target < target <= 500
+                or type(temp) not in (int, float) or not request.target < temp <= 500):
+            return
+        host_target = ((getattr(self._printer, "data", None) or {}).get("extruder") or {}).get("target")
+        if host_target is not None and (type(host_target) not in (int, float) or not host_target > request.target):
+            return
+        if not self._send_gcode(None, f"SET_HEATER_TEMPERATURE HEATER=extruder TARGET={request.target}"):
+            logging.warning("AFC Touch: nozzle cooling command could not be sent")
+
     def _run_motion(self, widget, script, lane=None, feedback="", confirm=False) -> None:
         if self._actions_locked() or self._state.bypass_active:
             self._reset_confirmation()
@@ -3496,7 +3686,11 @@ class Panel(ScreenPanel):
         if self._last_motion_gcode_ts > 0 and now - self._last_motion_gcode_ts < 1.5:
             return
         self._reset_confirmation()
-        if self._send_gcode(widget, script):
+        if script == gcode_unload_tool() and lane:
+            sent = self._start_unload(widget, lane)
+        else:
+            sent = self._send_gcode(widget, script)
+        if sent:
             self._last_motion_gcode_ts = now
             if feedback:
                 self._show_temporary_feedback(feedback)
@@ -3540,15 +3734,20 @@ class Panel(ScreenPanel):
         self._run_motion(widget, gcode_eject_lane(lane.name), lane, f"Ejecting {lane.display_name}...", True)
 
     # ------------------------------------------------------------------
-    # Display Accessibility Settings
+    # Settings
     # ------------------------------------------------------------------
 
     def _on_open_settings(self, _widget: Gtk.Widget) -> None:
-        self._reset_confirmation()
-        self._render_settings_view()
+        self._show_settings_tab("display")
         self._stack.set_visible_child_name("settings")
 
+    def _show_settings_tab(self, name: str) -> None:
+        self._reset_confirmation()
+        self._settings_stack.set_visible_child_name(name)
+        self._render_settings_view()
+
     def _on_settings_back(self, _widget: Gtk.Widget) -> None:
+        self._reset_confirmation()
         self._stack.set_visible_child_name("overview")
         self._render()
 
@@ -3606,76 +3805,154 @@ class Panel(ScreenPanel):
         self._apply_stack_transition()
         self._render()
 
+    @staticmethod
+    def _mark_choice(buttons, selected) -> None:
+        for value, btn in buttons.items():
+            ctx = btn.get_style_context()
+            for style in ("afc-choice-current", "active"):
+                if value == selected:
+                    ctx.add_class(style)
+                else:
+                    ctx.remove_class(style)
+
     def _render_settings_view(self) -> None:
-        max_pt = getattr(self._layout, "max_font_pt", 18)
-        effective_pt = getattr(self._layout, "font_size", self._settings.font_size)
-        if hasattr(self, "_size_hdr"):
-            if max_pt < 18:
-                self._size_hdr.set_text(f"Font Size (Max {max_pt}pt)")
-            else:
-                self._size_hdr.set_text("Font Size")
-        for pt, btn in self._scale_btns.items():
-            btn.set_sensitive(pt <= max_pt)
-            ctx = btn.get_style_context()
-            if pt == effective_pt:
-                ctx.add_class("afc-choice-current")
-                ctx.add_class("active")
-            else:
-                ctx.remove_class("afc-choice-current")
-                ctx.remove_class("active")
+        tab = self._settings_stack.get_visible_child_name()
+        self._mark_choice(self._settings_tabs, tab)
+        width = self._layout.panel_width
+        compact = self._effective_viewport_size()[1] <= 340 and width >= 390
+        self._unload_options.set_orientation(Gtk.Orientation.VERTICAL if width < 390 else Gtk.Orientation.HORIZONTAL)
+        self._standby_hdr.set_text("Standby" if compact else "Standby temperature")
+        for row, header, body in self._settings_rows:
+            inline = compact and row is not self._unload_row
+            row.set_orientation(Gtk.Orientation.HORIZONTAL if inline else Gtk.Orientation.VERTICAL)
+            header.set_size_request(int(width * (0.44 if body is self._filament_settings else 0.29))
+                                    if inline else -1, -1)
+        if tab == "display":
+            max_pt = self._layout.max_font_pt
+            self._size_hdr.set_text("Text size" if compact or max_pt == 18 else f"Text size (max {max_pt}pt)")
+            for pt, btn in self._scale_btns.items():
+                btn.set_sensitive(pt <= max_pt)
+            self._mark_choice(self._scale_btns, self._layout.font_size)
+            self._mark_choice(self._layout_btns, self._settings.layout_mode)
+            self._mark_choice(self._contrast_btns, self._settings.high_contrast)
+            self._mark_choice(self._anim_btns, self._settings.animations)
+        elif tab == "filament":
+            self._mark_choice(self._prompt_btns, self._settings.auto_prompt_insert)
+            self._set_visible(self._filter_row, self._is_spoolman_enabled())
+            current = self._settings.spool_filter
+            self._filter_hdr.set_text("Spoolman filter" if current in self._filter_btns else f"Filter · {current}")
+            self._filter_btns["RECENT"].set_sensitive(bool(self._settings.recent_spools))
+            self._mark_choice(self._filter_btns, current)
+            self._render_smart_mode()
+        elif tab == "nozzle":
+            mode, temp = self._settings.after_unload, self._settings.standby_temp
+            self._mark_choice(self._unload_btns, mode)
+            self._set_visible(self._standby_row, mode == "standby")
+            self._standby_btns[0].set_text(f"{temp} °C")
+            self._standby_btns[-5].set_sensitive(temp > STANDBY_MIN)
+            self._standby_btns[5].set_sensitive(temp < STANDBY_MAX)
+            self._unload_hint.set_text({
+                "keep": "AFC controls the nozzle temperature.",
+                "last": "Cool to the last load target if known. Never reheat.",
+                "standby": "Cool to standby. Keep any lower target.",
+                "off": "Set only the nozzle target to 0 °C.",
+            }[mode] + " Skipped during prints and pauses.")
 
-        for mode, btn in self._layout_btns.items():
-            ctx = btn.get_style_context()
-            if mode == self._settings.layout_mode:
-                ctx.add_class("afc-choice-current")
-                ctx.add_class("active")
-            else:
-                ctx.remove_class("afc-choice-current")
-                ctx.remove_class("active")
+    def _on_settings_filter(self, value: str) -> None:
+        if not self._is_spoolman_enabled() or (value == "RECENT" and not self._settings.recent_spools):
+            return
+        self._reset_confirmation()
+        self._on_select_material_filter(value)
+        self._render_settings_view()
 
-        for btn, active in (
-            (self._hc_off_btn, not self._settings.high_contrast),
-            (self._hc_on_btn, self._settings.high_contrast),
-        ):
-            ctx = btn.get_style_context()
-            if active:
-                ctx.add_class("afc-choice-current")
-                ctx.add_class("active")
-            else:
-                ctx.remove_class("afc-choice-current")
-                ctx.remove_class("active")
+    def _on_set_after_unload(self, mode: str) -> None:
+        if mode in UNLOAD_MODES and mode != self._settings.after_unload:
+            self._unload_request = None
+            self._settings = replace(self._settings, after_unload=mode)
+            save_settings(self._settings)
+            self._render_settings_view()
 
-        for mode, btn in self._anim_btns.items():
-            ctx = btn.get_style_context()
-            if mode == self._settings.animations:
-                ctx.add_class("afc-choice-current")
-                ctx.add_class("active")
-            else:
-                ctx.remove_class("afc-choice-current")
-                ctx.remove_class("active")
+    def _on_adjust_standby(self, delta: int) -> None:
+        if self._settings.after_unload != "standby" or delta not in (-5, 5):
+            return
+        temp = max(STANDBY_MIN, min(STANDBY_MAX, self._settings.standby_temp + delta))
+        self._unload_request = None
+        self._settings = replace(self._settings, standby_temp=temp)
+        save_settings(self._settings)
+        self._render_settings_view()
 
-        for mode, btn in self._layout_btns.items():
-            ctx = btn.get_style_context()
-            if mode == self._settings.layout_mode:
-                ctx.add_class("afc-choice-current")
-                ctx.add_class("active")
-            else:
-                ctx.remove_class("afc-choice-current")
-                ctx.remove_class("active")
+    def _job_idle(self) -> bool:
+        if (self._poll_ws is None or self._poll_ws is not getattr(self._screen, "_ws", None)
+                or not self._status_current() or self._host_printing() or self._notified_printing
+                or self._notified_paused or getattr(self._printer, "state", None) == "paused"):
+            return False
+        for data in (self._afc_live_data, getattr(self._printer, "data", None) or {}):
+            if ("print_stats" in data and (data["print_stats"] or {}).get("state") not in
+                    ("standby", "complete", "cancelled")):
+                return False
+            if ((data.get("pause_resume") or {}).get("is_paused")
+                    or (data.get("virtual_sdcard") or {}).get("is_active")):
+                return False
+        return "print_stats" in self._afc_live_data
 
-        for btn, active in (
-            (self._prompt_on_btn, self._settings.auto_prompt_insert),
-            (self._prompt_off_btn, not self._settings.auto_prompt_insert),
-        ):
-            ctx = btn.get_style_context()
-            if active:
-                ctx.add_class("afc-choice-current")
-                ctx.add_class("active")
-            else:
-                ctx.remove_class("afc-choice-current")
-                ctx.remove_class("active")
+    def _smart_mode(self) -> Optional[bool]:
+        smart = self._afc_live_data.get(TOOLHEAD_SWITCH, {}).get("smart")
+        if (isinstance(smart, bool) and self._poll_ws is not None
+                and self._poll_ws is getattr(self._screen, "_ws", None) and self._status_current()):
+            return smart
+        return None
+
+    def _smart_lock_reason(self) -> str:
+        if self._smart_target is not None:
+            return "Waiting for Kalico…"
+        if self._smart_mode() is None:
+            return "Waiting for toolhead sensor status…"
+        if self._afc_live_data[TOOLHEAD_SWITCH].get("enabled") is not True:
+            return "Toolhead sensor disabled."
+        if (not self._job_idle() or self._actions_locked() or self._state.error_state
+                or self._manual_refresh or self._unload_request is not None):
+            return "Available when the printer is idle."
+        return ""
+
+    def _render_smart_mode(self) -> None:
+        self._set_visible(self._smart_row, self._smart_seen)
+        self._set_visible(self._smart_hint, self._smart_seen)
+        current = self._smart_mode()
+        reason = self._smart_lock_reason()
+        self._mark_choice(self._smart_btns, current)
+        if self._confirmation and (reason or self._confirmation[1] == gcode_toolhead_smart(current)):
+            self._reset_confirmation()
+        for target, btn in self._smart_btns.items():
+            armed = self._confirmation == ("settings", gcode_toolhead_smart(target), None)
+            btn.get_children()[0].set_text("Tap Again" if armed else ("On" if target else "Off"))
+            btn.set_sensitive(not reason)
+        self._smart_hint.set_text(reason or self._smart_notice or
+                                  "Until Kalico restarts. Leave off for USB streaming.")
+
+    def _on_set_smart(self, target: bool) -> None:
+        if (self._stack.get_visible_child_name() != "settings"
+                or self._settings_stack.get_visible_child_name() != "filament"):
+            return
+        if self._smart_lock_reason() or target is self._smart_mode():
+            self._reset_confirmation()
+            self._render_smart_mode()
+            return
+        self._smart_notice = ""
+        script = gcode_toolhead_smart(target)
+        if not self._confirmed("settings", script, None):
+            return
+        self._reset_confirmation()
+        if self._send_gcode(None, script):
+            self._accepted_serial = self._poll_serial
+            self._smart_target = target
+            self._smart_deadline = time.monotonic() + 6
+            self._poll_afc_status()
+        else:
+            self._smart_notice = "Could not change Smart Mode."
+        self._render_smart_mode()
 
     def _on_set_auto_prompt(self, enabled: bool) -> None:
+        self._reset_confirmation()
         self._settings = replace(self._settings, auto_prompt_insert=enabled)
         save_settings(self._settings)
         self._render()

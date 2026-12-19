@@ -25,6 +25,8 @@ _LEGACY_SCALE_TO_PT = {100: 12, 125: 14, 150: 18}
 
 VALID_ANIMATIONS = ("off", "auto", "on")
 VALID_LAYOUTS = ("auto", "vertical", "grid")
+UNLOAD_MODES = ("keep", "last", "standby", "off")
+STANDBY_MIN, STANDBY_MAX, DEFAULT_STANDBY = 50, 200, 150
 DEFAULT_LAYOUT = "auto"
 MAX_RECENT_SPOOLS = 6
 MAX_RECENT_BRANDS = 12
@@ -73,6 +75,8 @@ class UiSettings:
     recent_brands: Tuple[str, ...] = ()
     custom_brands: Tuple[str, ...] = ()
     recent_materials: Tuple[str, ...] = ()
+    after_unload: str = "keep"
+    standby_temp: int = DEFAULT_STANDBY
 
 
 def legacy_settings_path() -> str:
@@ -114,6 +118,15 @@ def sanitize_settings(raw: Any) -> UiSettings:
     if layout_mode not in VALID_LAYOUTS:
         layout_mode = DEFAULT_LAYOUT
 
+    after_unload = raw.get("after_unload")
+    if after_unload not in UNLOAD_MODES:
+        after_unload = "keep"
+    standby = raw.get("standby_temp", DEFAULT_STANDBY)
+    if type(standby) is not int or not STANDBY_MIN <= standby <= STANDBY_MAX:
+        standby = DEFAULT_STANDBY
+        if after_unload == "standby":
+            after_unload = "keep"
+
     recent_raw = raw.get("recent_spools")
     recent = []
     if isinstance(recent_raw, list):
@@ -132,6 +145,8 @@ def sanitize_settings(raw: Any) -> UiSettings:
         animations=anim,
         layout_mode=layout_mode,
         auto_prompt_insert=raw.get("auto_prompt_insert") is not False,
+        after_unload=after_unload,
+        standby_temp=standby,
         last_page=page,
         spool_filter=flt,
         recent_spools=tuple(recent[:MAX_RECENT_SPOOLS]),
@@ -204,6 +219,8 @@ def _parse_cfg_text(text: str) -> Dict[str, Any]:
         "animations": sec.get("animations", "off").strip().lower(),
         "layout_mode": sec.get("layout_mode", DEFAULT_LAYOUT).strip().lower(),
         "auto_prompt_insert": _parse_bool(sec.get("auto_prompt_insert"), True),
+        "after_unload": sec.get("after_unload", "keep").strip().lower(),
+        "standby_temp": _parse_int(sec.get("standby_temp", str(DEFAULT_STANDBY)), -1),
         "last_page": _parse_int(sec.get("last_page"), 0),
         "spool_filter": sec.get("spool_filter", "ALL").strip(),
         "recent_spools": recent_spools,
@@ -227,12 +244,16 @@ def _format_cfg_text(settings: UiSettings) -> str:
         "#   animations = off | auto | on",
         "#   layout_mode = auto | vertical | grid",
         "#   auto_prompt_insert = true | false",
+        "#   after_unload = keep | last | standby | off",
+        f"#   standby_temp = {STANDBY_MIN}..{STANDBY_MAX} (C)",
         f"[{CFG_SECTION}]",
         f"font_size = {settings.font_size}",
         f"high_contrast = {'true' if settings.high_contrast else 'false'}",
         f"animations = {settings.animations}",
         f"layout_mode = {settings.layout_mode}",
         f"auto_prompt_insert = {'true' if settings.auto_prompt_insert else 'false'}",
+        f"after_unload = {settings.after_unload}",
+        f"standby_temp = {settings.standby_temp}",
         f"last_page = {settings.last_page}",
         f"spool_filter = {settings.spool_filter}",
         f"recent_spools = {_join(settings.recent_spools)}",
@@ -299,6 +320,8 @@ def save_settings(settings: UiSettings, path: Optional[str] = None) -> bool:
                     "animations": settings.animations,
                     "layout_mode": settings.layout_mode,
                     "auto_prompt_insert": settings.auto_prompt_insert,
+                    "after_unload": settings.after_unload,
+                    "standby_temp": settings.standby_temp,
                     "last_page": settings.last_page,
                     "spool_filter": settings.spool_filter,
                     "recent_spools": list(settings.recent_spools),
