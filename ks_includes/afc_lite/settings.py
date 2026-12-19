@@ -109,6 +109,8 @@ def sanitize_settings(raw: Any) -> UiSettings:
     layout_mode = raw.get("layout_mode")
     if isinstance(layout_mode, str):
         layout_mode = layout_mode.strip().lower()
+        if layout_mode == "lanes":
+            layout_mode = "vertical"
     if layout_mode not in VALID_LAYOUTS:
         layout_mode = DEFAULT_LAYOUT
 

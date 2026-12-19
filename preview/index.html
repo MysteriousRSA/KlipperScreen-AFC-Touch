@@ -1079,11 +1079,11 @@ function computeLayout(width, height, laneCount, fontSize = 12, layoutMode = "au
   }
 
   if (effectiveMode === "grid") {
-    columns = (w < 360 && pt >= 16) ? 1 : Math.min(count, 2);
+    columns = (w < 320 && pt >= 18) ? 1 : Math.min(count, 2);
     if (isPortrait && h >= 680 && count > 4 && pt === 12) lanesPerPage = 8;
-    else if (h <= 340 && pt >= 14 && count > 2) lanesPerPage = 2;
+    else if (normMode === "auto" && h <= 340 && pt >= 16 && count > 2) lanesPerPage = 2;
     else lanesPerPage = 4;
-    if (count <= 4 && !(h <= 340 && pt >= 14 && count > 2)) {
+    if (count <= 4 && !(normMode === "auto" && h <= 340 && pt >= 16 && count > 2)) {
       lanesPerPage = Math.max(lanesPerPage, Math.min(count, 4));
     }
   } else {
@@ -1092,20 +1092,12 @@ function computeLayout(width, height, laneCount, fontSize = 12, layoutMode = "au
     } else {
       columns = Math.min(count, 4); lanesPerPage = 4;
     }
-    if (pt >= 14 && w <= 580) {
+    if (normMode === "auto" && pt >= 16 && tier === "ultra_compact" && count > 2) {
       columns = Math.min(columns, 2);
-      lanesPerPage = h <= 340 ? 2 : 4;
-    }
-    if (pt >= 16 && tier === "standard") {
-      columns = Math.min(columns, 2);
-      lanesPerPage = h < 380 ? 2 : 4;
-    }
-    if (pt >= 18) {
-      if (tier === "compact" && h < 380 && count > 2) { columns = Math.min(columns, 2); lanesPerPage = 2; }
-      else if (tier === "large" && w < 900) { columns = Math.min(columns, 2); }
+      lanesPerPage = 2;
     }
     columns = Math.max(1, Math.min(columns, count));
-    if (count <= 4 && !(h <= 340 && (w < 420 || (pt >= 14 && w <= 580) || (pt >= 18 && w <= 860)))) {
+    if (count <= 4 && !(normMode === "auto" && tier === "ultra_compact" && (w < 420 || (pt >= 16 && count > 2)))) {
       lanesPerPage = Math.max(lanesPerPage, Math.min(count, 4));
     }
   }
@@ -1664,7 +1656,7 @@ function render() {
             </div>
             <div class="afc-section-title">Lane Layout</div>
             <div class="afc-choice-row">
-              ${[["auto", "Auto"], ["vertical", "4 Vertical"], ["grid", "2×2 Grid"]].map(([m, lbl]) => `
+              ${[["auto", "Auto"], ["vertical", "Lanes"], ["grid", "Grid"]].map(([m, lbl]) => `
                 <button class="afc-choice-btn ${sim.layoutMode === m ? "afc-choice-current" : ""}" data-set-layout="${m}">${lbl}</button>
               `).join("")}
             </div>

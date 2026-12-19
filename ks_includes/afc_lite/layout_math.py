@@ -137,17 +137,14 @@ def compute_layout(
         stack_detail_actions = False
 
     if effective_mode == "grid":
-        if w < 360 and pt >= 16:
-            columns = 1
-        else:
-            columns = min(count, 2)
+        columns = 1 if (w < 320 and pt >= 18) else min(count, 2)
         if is_portrait and h >= 680 and count > 4 and pt == 12:
             lanes_per_page = 8
-        elif h <= 340 and pt >= 14 and count > 2:
+        elif norm_mode == "auto" and h <= 340 and pt >= 16 and count > 2:
             lanes_per_page = 2
         else:
             lanes_per_page = 4
-        if count <= 4 and not (h <= 340 and pt >= 14 and count > 2):
+        if count <= 4 and not (norm_mode == "auto" and h <= 340 and pt >= 16 and count > 2):
             lanes_per_page = max(lanes_per_page, min(count, 4))
     else:
         if w < 420:
@@ -157,22 +154,14 @@ def compute_layout(
             columns = min(count, 4)
             lanes_per_page = 4
 
-        # Larger font sizes reduce column count on narrower screens to keep vertical cards legible.
-        if pt >= 14 and w <= 580:
+        # In Auto mode on ultra-compact 480x272, fall back to 2x1 at large print (16pt/18pt)
+        # so status badges don't truncate; explicit "4 Vertical" always keeps 4 columns.
+        if norm_mode == "auto" and pt >= 16 and tier == "ultra_compact" and count > 2:
             columns = min(columns, 2)
-            lanes_per_page = 2 if h <= 340 else 4
-        if pt >= 16 and tier == "standard":
-            columns = min(columns, 2)
-            lanes_per_page = 2 if h < 380 else 4
-        if pt >= 18:
-            if tier == "compact" and h < 380 and count > 2:
-                columns = min(columns, 2)
-                lanes_per_page = 2
-            elif tier == "large" and w < 900:
-                columns = min(columns, 2)
+            lanes_per_page = 2
 
         columns = max(1, min(columns, count))
-        if count <= 4 and not (h <= 340 and (w < 420 or (pt >= 14 and w <= 580) or (pt >= 18 and w <= 860))):
+        if count <= 4 and not (norm_mode == "auto" and tier == "ultra_compact" and (w < 420 or (pt >= 16 and count > 2))):
             lanes_per_page = max(lanes_per_page, min(count, 4))
 
     columns = max(1, min(columns, count))

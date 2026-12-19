@@ -160,7 +160,7 @@ All user preferences are stored under the `[afc_touch]` section:
 | `font_size` | `12`, `14`, `16`, `18` *(pt)* | `12` | Base UI font size in points (`pt`; legacy `text_scale` `%` auto-migrates) |
 | `high_contrast` | `true` / `false` *(or `1`/`0`, `yes`/`no`, `on`/`off`)* | `false` | Pure black/white high-contrast accessibility palette |
 | `animations` | `off`, `auto`, `on` | `off` | Page slide transitions (`auto` follows GTK desktop `gtk-enable-animations`) |
-| `layout_mode` | `auto`, `vertical`, `grid` | `auto` | Lane overview layout (`auto`: 4 vertical bays in landscape, `2×2` grid in portrait) |
+| `layout_mode` | `auto`, `vertical`, `grid` | `auto` | Lane overview layout (**Lanes** / **Grid**; `auto` uses 4-column **Lanes** in landscape, `2×2` **Grid** in portrait) |
 | `auto_prompt_insert` | `true` / `false` | `true` | Auto-open Spoolman / New Spool picker when filament is inserted into an empty lane |
 | `last_page` | Integer `>= 0` | `0` | Last viewed lane page index (for setups with >4 lanes) |
 | `spool_filter` | `ALL`, `RECENT`, or material name (max 16 chars) | `ALL` | Active material filter chip in the Spoolman picker |

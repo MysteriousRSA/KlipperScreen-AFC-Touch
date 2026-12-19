@@ -190,9 +190,17 @@ class TestLayoutMath(unittest.TestCase):
         self.assertTrue(spec4.vertical_cards)
         self.assertTrue(spec4.show_weight)
 
-        spec4_scaled = compute_layout(800, 480, 4, font_size=16)
-        self.assertEqual((spec4_scaled.columns, spec4_scaled.rows), (2, 2))
-        self.assertTrue(spec4_scaled.vertical_cards)
+        # Font size should not overwrite explicit or landscape 4-lane layout.
+        for pt in (12, 14, 16, 18):
+            spec4_scaled = compute_layout(800, 480, 4, font_size=pt)
+            self.assertEqual((spec4_scaled.columns, spec4_scaled.rows), (4, 1))
+            self.assertTrue(spec4_scaled.vertical_cards)
+
+            spec_lanes = compute_layout(800, 480, 4, font_size=pt, layout_mode="vertical")
+            self.assertEqual((spec_lanes.columns, spec_lanes.rows), (4, 1))
+
+            spec_grid = compute_layout(800, 480, 4, font_size=pt, layout_mode="grid")
+            self.assertEqual((spec_grid.columns, spec_grid.rows), (2, 2))
 
         spec8 = compute_layout(800, 480, 8)
         self.assertEqual((spec8.columns, spec8.rows), (4, 1))

@@ -1744,7 +1744,7 @@ class Panel(ScreenPanel):
         layout_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         layout_row.set_homogeneous(True)
         self._layout_btns: Dict[str, Gtk.Button] = {}
-        for mode, label in (("auto", "Auto"), ("vertical", "4 Vertical"), ("grid", "2×2 Grid")):
+        for mode, label in (("auto", "Auto"), ("vertical", "Lanes"), ("grid", "Grid")):
             btn = self._make_choice_button(label)
             btn.connect("clicked", lambda _w, m=mode: self._on_set_layout_mode(m))
             layout_row.pack_start(btn, True, True, 0)

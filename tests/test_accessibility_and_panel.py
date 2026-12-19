@@ -221,7 +221,7 @@ class TestAccessibilityAndData(unittest.TestCase):
         base = compute_layout(800, 480, 8, font_size=12)
         scaled = compute_layout(800, 480, 8, font_size=16)
         self.assertEqual((base.columns, base.total_pages), (4, 2))
-        self.assertEqual((scaled.columns, scaled.total_pages), (2, 2))
+        self.assertEqual((scaled.columns, scaled.total_pages), (4, 2))
         self.assertGreaterEqual(base.color_swatch_size, 34)
 
         for w, h in ((480, 272), (480, 400), (800, 480), (480, 800), (1024, 600)):
@@ -232,8 +232,13 @@ class TestAccessibilityAndData(unittest.TestCase):
             for pt in (12, 14, 16, 18):
                 for n in (1, 2, 3, 4):
                     spec = compute_layout(w, h, n, font_size=pt)
-                    expected_pages = 2 if (w == 480 and h == 272 and pt >= 14 and n > 2) else 1
+                    expected_pages = 2 if (w == 480 and h == 272 and pt >= 16 and n > 2) else 1
                     self.assertEqual(spec.total_pages, expected_pages, f"{w}x{h} font={pt}pt n={n}")
+
+                spec_lanes = compute_layout(w, h, 4, font_size=pt, layout_mode="vertical")
+                self.assertEqual((spec_lanes.columns, spec_lanes.rows), (4, 1), f"{w}x{h} lanes font={pt}pt")
+                spec_grid = compute_layout(w, h, 4, font_size=pt, layout_mode="grid")
+                self.assertEqual((spec_grid.columns, spec_grid.rows), (2, 2), f"{w}x{h} grid font={pt}pt")
 
         # Narrow screens at large text sizes drop to 1 brand/color column and stack actions.
         narrow_large = compute_layout(320, 240, 4, font_size=18)
