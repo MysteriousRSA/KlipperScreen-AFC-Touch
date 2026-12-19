@@ -1067,6 +1067,15 @@ class Panel(ScreenPanel):
                 scroll.set_min_content_height(60)
 
     @staticmethod
+    def _make_section_header(text: str) -> Gtk.Label:
+        """Create a single-line ellipsized section header so long text never expands GTK width."""
+        lbl = Gtk.Label(label=text)
+        lbl.set_xalign(0.0)
+        lbl.set_ellipsize(Pango.EllipsizeMode.END)
+        lbl.get_style_context().add_class("afc-section-title")
+        return lbl
+
+    @staticmethod
     def _configure_single_line_button(btn: Gtk.Button) -> Gtk.Button:
         """Prevent multi-line wrapping inside action/header buttons at large font sizes."""
         child = btn.get_child() if hasattr(btn, "get_child") else None
@@ -1246,6 +1255,7 @@ class Panel(ScreenPanel):
 
         self._detail_badge = Gtk.Label(label="● READY")
         self._detail_badge.set_valign(Gtk.Align.CENTER)
+        self._detail_badge.set_ellipsize(Pango.EllipsizeMode.END)
         if hasattr(self._detail_badge, "set_single_line_mode"):
             self._detail_badge.set_single_line_mode(True)
         self._detail_badge.get_style_context().add_class("afc-status-badge")
@@ -1254,11 +1264,23 @@ class Panel(ScreenPanel):
         top_bar.pack_start(identity, True, True, 0)
         page.pack_start(top_bar, False, False, 0)
 
+        detail_scroll = Gtk.ScrolledWindow()
+        detail_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        detail_scroll.set_hexpand(True)
+        detail_scroll.set_vexpand(True)
+        detail_scroll.set_kinetic_scrolling(True)
+        detail_scroll.set_capture_button_press(True)
+        self._constrain_scrolled_window(detail_scroll, horizontal=False)
+
+        detail_body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        detail_body.set_hexpand(True)
+        detail_body.set_vexpand(True)
+
         self._detail_notice = Gtk.Label()
         self._detail_notice.set_xalign(0.5)
         self._detail_notice.set_line_wrap(True)
         self._detail_notice.get_style_context().add_class("afc-notice-banner")
-        page.pack_start(self._detail_notice, False, False, 0)
+        detail_body.pack_start(self._detail_notice, False, False, 0)
 
         self._preheat_btn = Gtk.Button(label="Heat Nozzle to 200°C")
         self._preheat_btn.set_can_focus(False)
@@ -1268,7 +1290,7 @@ class Panel(ScreenPanel):
         self._preheat_btn.get_style_context().add_class("color2")
         self._configure_single_line_button(self._preheat_btn)
         self._preheat_btn.connect("clicked", self._on_preheat_clicked)
-        page.pack_start(self._preheat_btn, False, False, 0)
+        detail_body.pack_start(self._preheat_btn, False, False, 0)
 
         self._action_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         self._action_box.set_homogeneous(True)
@@ -1293,7 +1315,9 @@ class Panel(ScreenPanel):
         self._secondary_action_btn.get_style_context().add_class("afc-btn-secondary")
         self._action_box.pack_start(self._secondary_action_btn, True, True, 0)
 
-        page.pack_start(self._action_box, True, True, 0)
+        detail_body.pack_start(self._action_box, True, True, 0)
+        detail_scroll.add(detail_body)
+        page.pack_start(detail_scroll, True, True, 0)
 
         # Bottom utility row: Manual Color/Material Edit + optional Spoolman picker
         self._detail_footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
@@ -1385,9 +1409,7 @@ class Panel(ScreenPanel):
         self._edit_color_grid.set_row_spacing(6)
         body.pack_start(self._edit_color_grid, False, False, 0)
 
-        runout_hdr = Gtk.Label(label="Runout Backup (Infinite Spool)")
-        runout_hdr.set_xalign(0.0)
-        runout_hdr.get_style_context().add_class("afc-section-title")
+        runout_hdr = self._make_section_header("Runout Backup (Infinite Spool)")
         body.pack_start(runout_hdr, False, False, 0)
 
         self._edit_runout_grid = Gtk.Grid()
@@ -1762,9 +1784,7 @@ class Panel(ScreenPanel):
         body.set_hexpand(True)
 
         # Font Size Section
-        self._size_hdr = Gtk.Label(label="Font Size")
-        self._size_hdr.set_xalign(0.0)
-        self._size_hdr.get_style_context().add_class("afc-section-title")
+        self._size_hdr = self._make_section_header("Font Size")
         body.pack_start(self._size_hdr, False, False, 0)
 
         size_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
@@ -1777,9 +1797,7 @@ class Panel(ScreenPanel):
             self._scale_btns[pt] = btn
         body.pack_start(size_row, False, False, 0)
 
-        layout_hdr = Gtk.Label(label="Lane Layout")
-        layout_hdr.set_xalign(0.0)
-        layout_hdr.get_style_context().add_class("afc-section-title")
+        layout_hdr = self._make_section_header("Lane Layout")
         body.pack_start(layout_hdr, False, False, 0)
 
         layout_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
@@ -1793,9 +1811,7 @@ class Panel(ScreenPanel):
         body.pack_start(layout_row, False, False, 0)
 
         # High Contrast Section
-        hc_hdr = Gtk.Label(label="High Contrast Mode")
-        hc_hdr.set_xalign(0.0)
-        hc_hdr.get_style_context().add_class("afc-section-title")
+        hc_hdr = self._make_section_header("High Contrast Mode")
         body.pack_start(hc_hdr, False, False, 0)
 
         hc_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
@@ -1809,9 +1825,7 @@ class Panel(ScreenPanel):
         hc_row.pack_start(self._hc_on_btn, True, True, 0)
         body.pack_start(hc_row, False, False, 0)
 
-        anim_hdr = Gtk.Label(label="Slide Animations")
-        anim_hdr.set_xalign(0.0)
-        anim_hdr.get_style_context().add_class("afc-section-title")
+        anim_hdr = self._make_section_header("Slide Animations")
         body.pack_start(anim_hdr, False, False, 0)
 
         anim_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
@@ -1824,9 +1838,7 @@ class Panel(ScreenPanel):
             self._anim_btns[mode] = btn
         body.pack_start(anim_row, False, False, 0)
 
-        prompt_hdr = Gtk.Label(label="Auto-Prompt on Filament Insert")
-        prompt_hdr.set_xalign(0.0)
-        prompt_hdr.get_style_context().add_class("afc-section-title")
+        prompt_hdr = self._make_section_header("Auto-Prompt on Filament Insert")
         body.pack_start(prompt_hdr, False, False, 0)
 
         prompt_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
@@ -2134,6 +2146,19 @@ class Panel(ScreenPanel):
             root_ctx.remove_class("afc-hc")
 
         self._apply_dynamic_css(layout)
+        logging.info(
+            "AFC Touch layout: tier=%s alloc=%dx%d req=%dpt eff=%dpt max=%dpt grid=%dx%d sw=%d mode=%s",
+            layout.tier,
+            self._alloc_width,
+            self._alloc_height,
+            self._settings.font_size,
+            layout.font_size,
+            layout.max_font_pt,
+            layout.columns,
+            layout.rows,
+            layout.swatch_size,
+            layout.layout_mode,
+        )
 
         margin = layout.outer_margin
         for page in (
@@ -3001,7 +3026,7 @@ class Panel(ScreenPanel):
         effective_pt = getattr(self._layout, "font_size", self._settings.font_size)
         if hasattr(self, "_size_hdr"):
             if max_pt < 18:
-                self._size_hdr.set_text(f"Font Size (Max {max_pt}pt for this display / layout)")
+                self._size_hdr.set_text(f"Font Size (Max {max_pt}pt)")
             else:
                 self._size_hdr.set_text("Font Size")
         for pt, btn in self._scale_btns.items():

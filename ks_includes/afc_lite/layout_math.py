@@ -15,9 +15,9 @@ from dataclasses import dataclass
 from .css_builder import font_sizes_for, touch_min_for
 
 VALID_FONT_PTS = (12, 14, 16, 18)
-# Conservative allowance for KlipperScreen's top titlebar when computing layout
-# from full screen dimensions instead of allocated widget geometry.
-PANEL_CHROME_HEIGHT_PX = 40
+# Conservative allowance for KlipperScreen's top titlebar and left action bar
+# (action_bar_width = 10% in landscape) when computing from full screen size.
+PANEL_CHROME_HEIGHT_PX = 44
 _SPOOL_FEED_HEIGHT_RATIO = 1.18
 
 
@@ -136,7 +136,9 @@ def _font_fits_vertical(
         if card_h < text_h + 8:
             return False
     # Also ensure the smallest horizontal card keeps room for short labels.
-    usable_w = max(180, width - (2 * outer_margin) - (card_spacing * (columns - 1)))
+    chrome_w = 0 if is_allocated else (0 if height > width + 20 else int(width * 0.10))
+    eff_screen_w = max(200, width - chrome_w)
+    usable_w = max(180, eff_screen_w - (2 * outer_margin) - (card_spacing * (columns - 1)))
     card_w = usable_w / float(max(1, columns))
     fs = font_sizes_for(tier, font_pt)
     if vertical_cards and card_w < fs["title"] * 4.4:

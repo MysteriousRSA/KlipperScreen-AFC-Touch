@@ -995,7 +995,11 @@ function actionIconSvg(kind, size, accent) {
 
 function fontScaleRatio(fontPt) {
   const pt = fontPt || 12;
-  return pt >= 80 ? (pt / 100) : (pt / 12);
+  if (pt >= 80) return pt >= 145 ? 1.32 : (pt >= 120 ? 1.12 : 1.0);
+  if (pt <= 12) return 1.0;
+  if (pt <= 14) return 1.12;
+  if (pt <= 16) return 1.22;
+  return 1.32;
 }
 
 const MINOR_ROLES = new Set(["pill", "unit", "badge", "pager", "notice"]);
@@ -1011,7 +1015,7 @@ function buildDynamicCss(tier, fontPt) {
     const px = Math.max(14, Math.round(sizes[idx] * effRatio));
     lines.push(`${sel} { font-size: ${px}px; }`);
   }
-  const extra = ratio >= 1.45 ? 6 : (ratio >= 1.15 ? 4 : 0);
+  const extra = ratio >= 1.30 ? 4 : (ratio >= 1.12 ? 2 : 0);
   const compact = tier === "ultra_compact";
   const xlarge = tier === "xlarge";
   const btnH = (compact ? 40 : (xlarge ? 52 : 44)) + extra;
@@ -1156,9 +1160,9 @@ function computeLayout(width, height, laneCount, fontSize = 12, layoutMode = "au
       : titleH + matH + 2 + badgeH + bodySpacing + chrome;
   };
   const availCardH = (fpt) => {
-    const usableH = Math.max(160, h - 40);
+    const usableH = Math.max(160, h - 44);
     const ratio = fontScaleRatio(fpt);
-    const extra = ratio >= 1.45 ? 6 : (ratio >= 1.15 ? 4 : 0);
+    const extra = ratio >= 1.30 ? 4 : (ratio >= 1.12 ? 2 : 0);
     const btnH = (tier === "ultra_compact" ? 40 : (tier === "xlarge" ? 52 : 44)) + extra;
     const headerH = btnH + 12;
     const chromeY = (outerMargin * 2) + (cardSpacing * rows);
@@ -1173,7 +1177,8 @@ function computeLayout(width, height, laneCount, fontSize = 12, layoutMode = "au
     } else if (cardH < textH + 8) {
       return false;
     }
-    const usableW = Math.max(180, w - (2 * outerMargin) - (cardSpacing * (columns - 1)));
+    const effScreenW = Math.max(200, w - (h > w + 20 ? 0 : Math.floor(w * 0.10)));
+    const usableW = Math.max(180, effScreenW - (2 * outerMargin) - (cardSpacing * (columns - 1)));
     const cardW = usableW / Math.max(1, columns);
     if (verticalCards && cardW < scaledRolePx("title", fpt) * 4.4) return false;
     return true;
@@ -1733,7 +1738,7 @@ function render() {
         </div>
         <div class="afc-spool-scroll">
           <div style="display:flex; flex-direction:column; gap:8px;">
-            <div class="afc-section-title">${layout.maxFontPt < 18 ? `Font Size (Max ${layout.maxFontPt}pt for this display / layout)` : "Font Size"}</div>
+            <div class="afc-section-title">${layout.maxFontPt < 18 ? `Font Size (Max ${layout.maxFontPt}pt)` : "Font Size"}</div>
             <div class="afc-choice-row">
               ${[12, 14, 16, 18].map(s => `
                 <button class="afc-choice-btn ${layout.textScale === s ? "afc-choice-current" : ""}" data-set-scale="${s}" ${s > layout.maxFontPt ? "disabled" : ""}>${s}pt</button>

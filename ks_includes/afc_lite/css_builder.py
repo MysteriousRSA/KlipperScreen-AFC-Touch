@@ -75,8 +75,20 @@ def _font_scale_ratio(font_pt: int) -> float:
     pt = int(font_pt or DEFAULT_FONT_PT)
     # Accept legacy percentage values (>= 80) if passed directly in callers/tests.
     if pt >= 80:
-        return pt / 100.0
-    return pt / float(DEFAULT_FONT_PT)
+        if pt >= 145:
+            return 1.32
+        if pt >= 120:
+            return 1.12
+        return 1.0
+    # Calibrated steps so 18pt matches ~24px CSS title size instead of exploding to 30px
+    # on 800x480 panels (where KlipperScreen leaves ~720x440 usable space).
+    if pt <= 12:
+        return 1.0
+    if pt <= 14:
+        return 1.12
+    if pt <= 16:
+        return 1.22
+    return 1.32
 
 
 def scaled_font_px(base: int, font_pt: int, role: str = "") -> int:
@@ -106,7 +118,7 @@ def font_sizes_for(tier: str, font_pt: int) -> Dict[str, int]:
 def touch_min_for(tier: str, font_pt: int) -> Dict[str, int]:
     idx = 0 if tier == "ultra_compact" else (2 if tier == "xlarge" else 1)
     ratio = _font_scale_ratio(font_pt)
-    extra = 6 if ratio >= 1.45 else (4 if ratio >= 1.15 else 0)
+    extra = 4 if ratio >= 1.30 else (2 if ratio >= 1.12 else 0)
     return {
         role: vals[idx] + extra
         for role, vals in TOUCH_MIN.items()
