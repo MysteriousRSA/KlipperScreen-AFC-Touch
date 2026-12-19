@@ -6,7 +6,42 @@ from unittest.mock import patch
 from test_accessibility_and_panel import PanelFixture
 
 
+class TestLaneAlignment(PanelFixture):
+    def test_optional_weight_and_different_badges_share_row_heights(self):
+        p = self.panel
+        p._printer.data["AFC_stepper lane1"]["weight"] = 840
+        p._on_root_size_allocate(p._root, SimpleNamespace(width=716, height=444))
+        p._sync_from_printer()
+        first, second = p._cards["lane1"], p._cards["lane2"]
+        self.assertTrue(first.weight_label._visible)
+        self.assertFalse(second.weight_label._visible)
+        self.assertIs(first.meta_line._size_group, second.meta_line._size_group)
+        self.assertIs(first.status_badge._size_group, second.status_badge._size_group)
+        self.assertIsNot(first.meta_line._size_group, first.status_badge._size_group)
+
+
 class TestGuards(PanelFixture):
+    def test_prep_icon_only_appears_for_prep(self):
+        p = self.panel
+        quick = p._quick_action_btn
+        p._printer.data["AFC"].update(current_load=None)
+        p._printer.data["AFC_stepper lane2"].update(tool_loaded=False, status="Ready")
+        p._sync_from_printer()
+        self.assertEqual(quick.get_text(), "")
+        self.assertEqual(quick._image.kind, "prep")
+        self.assertEqual(quick._accessible_name, "Prep")
+        self.assertEqual(quick._tooltip, "Run AFC Prep")
+        quick.click()
+        self.assertEqual(self.sent_gcodes, ["PREP"])
+
+        p._printer.data["AFC"].update(current_load="lane2")
+        p._printer.data["AFC_stepper lane2"].update(tool_loaded=True, status="Tooled")
+        p._sync_from_printer()
+        self.assertIsNone(quick._image)
+        self.assertIsNone(quick._tooltip)
+        self.assertEqual(quick.get_text(), "Unload")
+        self.assertEqual(quick._accessible_name, "Unload")
+
     def test_host_printing_beats_standby_poll_and_reactivation(self):
         p = self.panel
         poll = {"result": {"status": {"print_stats": {"state": "standby"}}}}
@@ -178,6 +213,14 @@ class TestVirtualBypass(PanelFixture):
         p._poll_afc_status()
         _, old = self.queries.pop()
         p._bypass_btn.click()
+        self.assertEqual(self.sent_gcodes, [])
+        self.assertEqual(p._header_label.get_text(), "Enable bypass?")
+        self.assertEqual(p._bypass_btn.get_text(), "Tap Again")
+        self.assertFalse(p._quick_action_btn._visible)
+        p._quick_action_btn.click()
+        self.assertEqual(self.sent_gcodes, [])
+        p._bypass_btn.click()
+        self.assertEqual(self.sent_gcodes, [self.enable])
         p._bypass_btn.click()
         p._quick_action_btn.click()
         old({"result": {"status": dict(p._printer.data, AFC={"bypass_state": True},
@@ -222,6 +265,28 @@ class TestVirtualBypass(PanelFixture):
         self.report(True)
         self.assertTrue(p._bypass_banner._visible)
 
+    def test_enable_confirmation_expires_and_cancels_on_navigation_or_changed_status(self):
+        p = self.panel
+        self.report()
+        p._bypass_btn.click()
+        p._on_confirmation_timeout()
+        self.assertEqual(p._bypass_btn._image.kind, "bypass")
+        self.assertTrue(p._quick_action_btn._visible)
+        p._bypass_btn.click()
+        p._on_lane_selected("lane1")
+        p.back()
+        p._bypass_btn.click()
+        self.report(**{self.physical: {"enabled": True, "filament_detected": False}})
+        self.report()
+        p._bypass_btn.click()
+        self.report(print_stats={"state": "printing"})
+        self.report()
+        p._bypass_btn.click()
+        with patch("panels.afc_lite.time.monotonic", return_value=p._confirm_until + 0.1):
+            p._bypass_btn.click()
+        self.assertEqual(p._bypass_btn.get_text(), "Tap Again")
+        self.assertEqual(self.sent_gcodes, [])
+
     def test_physical_missing_and_malformed_switch_are_read_only(self):
         p = self.panel
         for value in ({}, {"filament_detected": True}, {"enabled": "false"}):
@@ -262,6 +327,7 @@ class TestVirtualBypass(PanelFixture):
     def test_missing_or_partial_status_never_reuses_cached_switch(self):
         p = self.panel
         self.report()
+        p._bypass_btn.click()
         p._bypass_btn.click()
         p.process_update("notify_status_update", {self.sensor: {"enabled": True}, "AFC": {"bypass_state": True}})
         self.assertFalse(p._bypass_banner._visible)
@@ -307,6 +373,9 @@ class TestVirtualBypass(PanelFixture):
         self.assertTrue(p._pager_box._visible)
         p._bypass_btn.click()
         self.assertFalse(p._pager_box._visible)
+        self.assertEqual(p._header_label.get_text(), "Bypass?")
+        p._bypass_btn.click()
+        self.assertEqual(self.sent_gcodes, [self.enable])
         self.report(True)
         self.assertTrue(p._pager_box._visible)
         p._bypass_btn.click()
@@ -387,10 +456,13 @@ class TestVirtualBypass(PanelFixture):
         self.report()
         for key, change in (("print_stats", {"state": "printing"}), ("AFC", {"current_state": "Loading"}),
                             ("AFC", {"current_load": "lane1"}), (self.physical, {"enabled": True})):
+            p._bypass_btn.click()
             with patch.dict(p._printer.data, {key: change}):
                 p._bypass_btn.click()
+        p._bypass_btn.click()
         with patch("panels.afc_lite.time.monotonic", return_value=10**12):
             p._bypass_btn.click()
+        p._bypass_btn.click()
         p._screen._ws.connected = False
         p._bypass_btn.click()
         self.assertEqual(self.sent_gcodes, [])
@@ -400,7 +472,9 @@ class TestVirtualBypass(PanelFixture):
         self.report()
         with patch.object(p._screen, "_send_action", return_value=False):
             p._bypass_btn.click()
+            p._bypass_btn.click()
         self.assertIn("failed", p._header_label.get_text())
+        p._bypass_btn.click()
         p._bypass_btn.click()
         self.queries.pop()[1]({"error": {"message": "offline"}})
         self.assertFalse(p._bypass_btn._sensitive)
@@ -507,6 +581,44 @@ class TestSpoolTransactions(PanelFixture):
         p._on_lane_selected("lane1")
         p._spools_loaded = True
         p._spools_fetched_at = float("inf")
+
+    def test_resize_reflows_filtered_picker_without_refetching(self):
+        from ks_includes.afc_lite.spoolman_data import SpoolInfo
+        p = self.panel
+        p._spools = (
+            SpoolInfo(7, "Current", material="PLA"),
+            SpoolInfo(8, "Other", material="PETG"),
+            SpoolInfo(9, "Available", material="PLA"),
+        )
+        p._spool_trigger_btn.click()
+        p._on_select_material_filter("PLA")
+        grid = p._spool_list_grid
+        with patch.object(p, "_fetch_spoolman_spools") as fetch:
+            for width, height, positions in (
+                (716, 444, [(0, 0), (1, 0)]),
+                (320, 395, [(0, 0), (0, 1)]),
+            ):
+                with self.subTest(width=width), patch.object(grid, "attach", wraps=grid.attach) as attach:
+                    p._on_root_size_allocate(p._root, SimpleNamespace(width=width, height=height))
+                    self.assertEqual([call.args[1:3] for call in attach.call_args_list], positions)
+                    self.assertEqual(p._stack.get_visible_child_name(), "spoolman")
+                    self.assertEqual(p._selected_lane, "lane1")
+                    self.assertEqual(p._settings.spool_filter, "PLA")
+                    self.assertEqual([b._sensitive for b in grid.get_children()], [False, True])
+            fetch.assert_not_called()
+        self.assertEqual(self.sent_gcodes, [])
+
+    def test_resize_while_spoolman_is_loading_keeps_pending_request(self):
+        p = self.panel
+        p._spools_loading = True
+        p._spool_trigger_btn.click()
+        p._on_root_size_allocate(p._root, SimpleNamespace(width=716, height=444))
+        self.assertFalse(p._spool_refresh_btn._sensitive)
+        self.assertIn("Loading", p._spool_list_grid.get_children()[0].get_text())
+        p._on_spoolman_fetch_done(p._session, (), "")
+        self.assertTrue(p._spool_refresh_btn._sensitive)
+        self.assertEqual(p._spool_list_grid.get_children()[0].get_text(), "No spools found.")
+        self.assertEqual(self.sent_gcodes, [])
 
     def test_clear_waits_for_explicit_null_and_reports_timeout(self):
         p = self.panel

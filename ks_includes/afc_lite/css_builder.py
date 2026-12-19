@@ -141,6 +141,10 @@ def build_css(tier: str, font_pt: int = DEFAULT_FONT_PT) -> str:
         f"{_PREFIX}button.afc-choice-btn "
         f"{{ min-height: {touch['button']}px; min-width: {touch['button']}px; }}"
     )
+    # Span both icons, including their padding, borders and the 5px gap.
+    rules.append(
+        f"{_PREFIX}button.afc-bypass-switch.afc-armed {{ min-width: {2 * touch['button'] + 13}px; }}"
+    )
     rules.append(
         f"{_PREFIX}button.afc-spool-trigger-btn, {_PREFIX}button.afc-edit-btn "
         f"{{ min-height: {touch['trigger']}px; }}"
@@ -175,6 +179,8 @@ def build_css(tier: str, font_pt: int = DEFAULT_FONT_PT) -> str:
         f"{{ font-size: {MIN_FONT_PX}px; }}",
         f"{_PREFIX}.afc-overview-header.afc-narrow button "
         f"{{ font-size: {MIN_FONT_PX}px; min-width: 38px; }}",
+        f"{_PREFIX}.afc-overview-header.afc-narrow button.afc-bypass-switch.afc-armed "
+        f"{{ min-width: 85px; }}",
         f".afc-lite-root.afc-short-detail .afc-detail-subtitle {{ font-size: {MIN_FONT_PX}px; }}",
     ))
 

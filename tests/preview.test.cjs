@@ -36,9 +36,19 @@ function preview(search) {
   return {sim, render, applyScenario, fire, commands, click: id => element(id).onclick(), root: element("afcRoot")};
 }
 
-test("bypass waits for status, dims lanes and requires confirmation to return", () => {
+test("bypass requires two taps each way and waits for status before dimming lanes", () => {
   const {sim, render, fire, commands, click, root} = preview("?scenario=unloaded&lanes=8");
   const before = JSON.stringify(sim.lanes);
+  click("bypassBtn");
+  assert.match(root.innerHTML, /Enable bypass\?/);
+  assert.match(root.innerHTML, />Tap Again<\/button>/);
+  assert.doesNotMatch(root.innerHTML, /id="quickActionBtn"/);
+  click("quickActionBtn");
+  assert.deepEqual(commands, []);
+  fire(sim.confirmTimer);
+  assert.match(root.innerHTML, /aria-label="Prep"/);
+  click("bypassBtn");
+  assert.deepEqual(commands, []);
   click("bypassBtn");
   click("bypassBtn");
   click("quickActionBtn");
@@ -114,11 +124,26 @@ test("loaded, busy, printing and physical configurations cannot toggle", () => {
 test("changing scenario cancels pending switch updates", () => {
   const {sim, applyScenario, click, fire} = preview("?scenario=unloaded");
   click("bypassBtn");
+  click("bypassBtn");
   const timer = sim.bypassPending;
+  assert.ok(timer);
   applyScenario("normal");
   fire(timer);
   assert.equal(sim.bypassActive, false);
   assert.equal(sim.lanes[1].active, true);
+});
+
+test("the Prep icon runs PREP and gives way to labeled actions", () => {
+  const {root, commands, click, applyScenario} = preview("?scenario=unloaded&lanes=8");
+  assert.match(root.innerHTML, /id="quickActionBtn"[^>]*aria-label="Prep"[^>]*><svg/);
+  click("quickActionBtn");
+  assert.deepEqual(commands, ["PREP"]);
+  applyScenario("normal");
+  assert.match(root.innerHTML, /id="quickActionBtn"[^>]*>Unload<\/button>/);
+  assert.doesNotMatch(root.innerHTML, /aria-label="Prep"/);
+  click("quickActionBtn");
+  assert.match(root.innerHTML, /id="quickActionBtn"[^>]*>Tap Again<\/button>/);
+  assert.deepEqual(commands, ["PREP"]);
 });
 
 test("a previous unload cannot reset a newly selected Busy scenario", () => {
@@ -147,6 +172,15 @@ test("compact headers identify the print or jam even on another lane page", () =
   }
 });
 
+test("stacked lanes line up when weight is missing without inventing a reading", () => {
+  const {sim, render, root} = preview("?w=800&h=320&lanes=4&layout=vertical&scenario=normal");
+  assert.match(root.innerHTML, /afc-lane-weight">840g/);
+  assert.match(root.innerHTML, /No Filament<\/span>\s*<span class="afc-lane-weight" aria-hidden="true">/);
+  for (const lane of sim.lanes) lane.weight = null;
+  render();
+  assert.doesNotMatch(root.innerHTML, /afc-lane-weight/);
+});
+
 test("narrow lane cards reserve space for badges and multi-unit labels", () => {
   const {root} = preview("?w=480&h=800&layout=vertical&pt=18&lanes=8&scenario=printing");
   assert.match(root.innerHTML, /afc-tight-card/);
@@ -165,6 +199,8 @@ test("compact headers use an accessible arrow and make room for confirmation", (
     assert.match(root.innerHTML, /id="nextPageBtn"/);
     click("bypassBtn");
     assert.doesNotMatch(root.innerHTML, /id="nextPageBtn"/);
+    assert.match(root.innerHTML, />Tap Again<\/button>/);
+    click("bypassBtn");
     fire(sim.bypassPending);
     assert.match(root.innerHTML, /id="bypassBtn" aria-label="Bypass On"[^>]*><svg/);
     click("bypassBtn");

@@ -424,8 +424,9 @@
   .narrow .afc-status-dot { display: none; }
   .afc-overview-header.narrow .afc-header-text { font-size: 14px; line-height: 1.15; white-space: pre-line; }
   .afc-overview-header.narrow button { min-width: 40px; padding: 2px; font-size: 14px; }
-  .afc-overview-header .afc-bypass-icon { padding: 0; display: grid; place-items: center; }
-  .afc-bypass-icon svg { display: block; }
+  .afc-overview-header.narrow #bypassBtn.afc-armed { min-width: 83px; }
+  .afc-overview-header .afc-header-icon { padding: 0; display: grid; place-items: center; }
+  .afc-header-icon svg { display: block; }
   .afc-quick-btn.bypass-on {
     background: #ffb340; color: #181818; border: 2px solid #ffb340;
   }
@@ -561,7 +562,8 @@
     white-space: nowrap;
   }
 
-  .afc-material-line { display: flex; align-items: center; gap: 5px; min-width: 0; }
+  /* Keep the same line box when a narrow card uses smaller "No Filament" text. */
+  .afc-material-line { display: flex; align-items: center; gap: 5px; min-width: 0; line-height: 1.2em; }
   .afc-lane-material { color: var(--ks-text); opacity: 0.9; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .afc-card-empty .afc-lane-material { opacity: 0.85; }
   .afc-lane-weight { color: var(--ks-text); opacity: 0.85; font-weight: 500; white-space: nowrap; }
@@ -570,6 +572,8 @@
 
   .afc-status-badge {
     display: inline-block;
+    line-height: 1.15;
+    border: 1px solid transparent;
     border-radius: 4px;
     padding: 2px 8px;
     font-weight: 700;
@@ -763,7 +767,7 @@
   .afc-lite-root.afc-hc button.afc-lane-card.afc-card-busy { border-color: #40C4FF; }
   .afc-lite-root.afc-hc .afc-badge-loaded { background: #00E676; color: #000000; }
   .afc-lite-root.afc-hc .afc-badge-next { background: #1DE9B6; color: #000000; }
-  .afc-lite-root.afc-hc .afc-badge-ready { background: #FFFFFF; color: #000000; border: none; }
+  .afc-lite-root.afc-hc .afc-badge-ready { background: #FFFFFF; color: #000000; border-color: transparent; }
   .afc-lite-root.afc-hc .afc-badge-empty { background: #000000; color: #FFFFFF; border: 1px solid #FFFFFF; }
   .afc-lite-root.afc-hc .afc-badge-error { background: #FF5252; color: #000000; }
   .afc-lite-root.afc-hc .afc-badge-busy { background: #40C4FF; color: #000000; }
@@ -919,12 +923,13 @@
     <div class="console-log" id="consoleLog"></div>
 
     <div class="hint-box">
-      <strong>Accessibility &amp; Editing:</strong><br/>
-      • Choose <strong>Unloaded</strong> and tap the branching arrow beside <strong>Prep</strong> for manual feed. Tap <strong>Edit spools</strong> to dismiss the banner. Tap the arrow again, then <strong>Use AFC</strong> to return.<br/>
-      • Tap <strong>⚙</strong> in the panel header for <strong>125% / 150% text</strong> and <strong>High Contrast</strong>.<br/>
-      • Tap any lane → <strong>Edit Color / Material</strong> to set filament, temps, or backup lane without Spoolman or a keyboard.<br/>
-      • Use <strong>+ Insert Spool</strong> / <strong>− Remove Spool</strong> in the toolbar to test live spool detection and the New Spool creator.<br/>
-      • Header <strong>Unload / Reset</strong> uses a 2-tap safeguard.
+      <strong>Using the simulator</strong><br/>
+      • Choose <strong>Unloaded</strong>. Tap the branching arrow and then <strong>Tap Again</strong> within four seconds for manual feed. The circled checkmark runs <strong>Prep</strong>.<br/>
+      • Tap <strong>Edit spools</strong> to dismiss the banner. To return, remove the manual filament, tap the arrow, then <strong>Use AFC</strong> within four seconds.<br/>
+      • Tap <strong>⚙</strong> to change font size, lane layout or contrast.<br/>
+      • Tap a lane, then <strong>Edit Details</strong> or <strong>Edit Color / Material</strong> to change filament, temperatures or the backup lane.<br/>
+      • Use <strong>+ Insert Spool</strong> and <strong>− Remove Spool</strong> to simulate spool changes. Tap <strong>+ New</strong> in the picker to create a spool.<br/>
+      • Tap <strong>Unload</strong> or <strong>Reset</strong> twice to confirm.
     </div>
   </aside>
 </div>
@@ -936,7 +941,7 @@ const FONT_ROLES = {
   header:       [".afc-header-text",                 [14, 14, 15, 15, 18, 21]],
   button:       [".afc-quick-btn, .afc-pager-btn, .afc-filter-chip, .afc-back-btn, .afc-choice-btn", [14, 14, 14, 15, 16, 18]],
   title:        [".afc-lane-title, .afc-bypass-title", [15, 16, 18, 18, 20, 24]],
-  material:     [".afc-lane-material",               [14, 14, 15, 15, 16, 19]],
+  material:     [".afc-material-line",               [14, 14, 15, 15, 16, 19]],
   weight:       [".afc-lane-weight",                 [14, 14, 14, 14, 15, 17]],
   badge:        [".afc-status-badge",                [14, 14, 14, 14, 15, 17]],
   pill:         [".afc-tool-pill, .afc-spool-tag",   [14, 14, 14, 14, 14, 16]],
@@ -1085,6 +1090,7 @@ function buildDynamicCss(tier, fontPt) {
   const trigH = (compact ? 40 : (xlarge ? 56 : 48)) + extra;
   const actH = (compact ? 48 : (xlarge ? 68 : 56)) + extra;
   lines.push(`.afc-quick-btn, .afc-pager-btn, .afc-filter-chip, .afc-back-btn, .afc-choice-btn { min-height: ${btnH}px; min-width: ${btnH}px; }`);
+  lines.push(`#bypassBtn.afc-armed { min-width: ${2 * btnH + 5}px; }`);
   lines.push(`.afc-spool-trigger-btn, .afc-edit-btn { min-height: ${trigH}px; }`);
   lines.push(`.afc-action-btn { min-height: ${actH}px; }`);
   const narrow = tier === "compact" || tier === "portrait";
@@ -1654,8 +1660,7 @@ function bypassLocked() {
 function toggleBypass() {
   if (bypassLocked() || sim.subpage !== "overview") return;
   const target = !sim.bypassActive;
-  if (!target && !confirmed("return")) return;
-  clearConfirmation();
+  if (!confirmed(target ? "enable" : "return")) return;
   clearFeedback();
   logGcode(`SET_FILAMENT_SENSOR SENSOR=virtual_bypass ENABLE=${target ? 1 : 0}`);
   sim.bypassPending = setTimeout(() => {
@@ -2541,6 +2546,7 @@ function render() {
     qCls = headerArmed ? "afc-quick-warn afc-armed" : "afc-quick-warn";
   }
 
+  const enabling = sim.confirmation?.action === "enable";
   const returning = sim.confirmation?.action === "return";
   const pending = sim.bypassPending !== null;
   const banner = sim.bypassActive && !sim.bypassDismissed;
@@ -2565,9 +2571,14 @@ function render() {
     else if (active && (headerArmed || compact) && layout.textScale >= 14) headerText = active.display;
     else if (active && (compact || (shortStatus && layout.textScale >= 14))) headerText = `Loaded: ${active.display}`;
   }
+  if (enabling) headerText = narrow ? "Bypass?" : "Enable bypass?";
   if (returning) headerText = narrow ? "Path clear?" : shortStatus && layout.textScale >= 16 ? "Remove filament" : "Remove filament first";
   if (pending) headerText = narrow ? "Waiting…" : sim.bypassActive ? "Returning to AFC…" : "Enabling bypass…";
-  const bypassLabel = pending ? "Waiting…" : returning ? "Use AFC" : sim.bypassActive ? "Bypass On" : "Bypass Off";
+  const prep = qLabel === "Prep";
+  const quickContent = prep ? actionIconSvg("prep", 26, "currentColor") : qLabel;
+  const showQuick = !sim.bypassActive && !pending && !enabling;
+  const bypassLabel = pending ? "Waiting…" : enabling ? "Tap Again" : returning ? "Use AFC" : sim.bypassActive ? "Bypass On" : "Bypass Off";
+  const bypassStyle = enabling ? "afc-armed" : returning ? "" : "afc-header-icon";
   const bypassHint = active ? "Unload the lane first" : sim.bypassActive ? "Return to AFC" : "Enable manual feed";
   const bypassIcon = `<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
     <path d="M7 3v12" opacity=".55"/>
@@ -2576,7 +2587,7 @@ function render() {
   const start = sim.currentPage * layout.lanesPerPage;
   const pageLanes = sim.lanes.slice(start, start + layout.lanesPerPage);
 
-  const pagerHtml = (returning || pending || headerArmed) && compact ? "" : compact ? `
+  const pagerHtml = (enabling || returning || pending || headerArmed) && compact ? "" : compact ? `
     <button class="afc-pager-btn afc-page-cycle" id="nextPageBtn" title="Next page (wraps to first)">${sim.currentPage + 1}/${layout.totalPages} ▶</button>` : layout.totalPages > 1 ? `
     <div class="afc-pager-box">
       <button class="afc-pager-btn" id="prevPageBtn" ${sim.currentPage === 0 ? "disabled" : ""}>◀</button>
@@ -2584,11 +2595,14 @@ function render() {
       <button class="afc-pager-btn" id="nextPageBtn" ${sim.currentPage >= layout.totalPages - 1 ? "disabled" : ""}>▶</button>
     </div>` : "";
 
+  const stackMeta = layout.verticalCards && layout.rows === 1;
+  const hasWeight = lane => layout.showWeight && lane.weight && lane.status !== "empty";
+  const reserveWeight = stackMeta && pageLanes.some(hasWeight);
   const cardsHtml = pageLanes.map(lane => {
     const dimmed = lane.status === "empty";
-    const stackMeta = layout.verticalCards && layout.rows === 1;
-    const weightHtml = (layout.showWeight && lane.weight && !dimmed)
-      ? `<span class="afc-lane-weight">${stackMeta ? "" : "· "}${lane.weight}g</span>` : "";
+    const weightHtml = hasWeight(lane)
+      ? `<span class="afc-lane-weight">${stackMeta ? "" : "· "}${lane.weight}g</span>`
+      : reserveWeight ? '<span class="afc-lane-weight" aria-hidden="true">&nbsp;</span>' : "";
     const unitHtml = (showUnit && layout.showUnitLabel)
       ? `<span class="afc-lane-unit">${lane.unit}</span>` : "";
     const svgHtml = spoolSvg(layout.swatchSize, lane.color, { dimmed, active: lane.active, fill: fillFraction(lane.weight), spinning: lane.status === "busy", showFeed: true });
@@ -2645,13 +2659,13 @@ function render() {
         <div class="afc-overview-info">
           <div class="afc-status-group">
             <div class="afc-status-dot" style="background:${dotColor};"></div>
-            <div class="afc-header-text" title="${fullStatus}">${headerText}</div>
+            <div class="afc-header-text" title="${enabling || returning || pending ? headerText : fullStatus}">${headerText}</div>
           </div>
           ${pagerHtml}
         </div>
         <div class="afc-overview-actions">
-          ${sim.scenario === "physical" ? "" : `<button class="afc-quick-btn ${returning ? "" : "afc-bypass-icon"} ${sim.bypassActive ? "bypass-on" : ""}" id="bypassBtn" aria-label="${bypassLabel}" title="${bypassLabel} — ${bypassHint}" ${bypassLocked() ? "disabled" : ""}>${returning ? bypassLabel : pending ? "…" : bypassIcon}</button>`}
-          ${sim.bypassActive || pending ? "" : `<button class="afc-quick-btn ${qCls}" id="quickActionBtn" ${qDis ? "disabled" : ""}>${qLabel}</button>`}
+          ${sim.scenario === "physical" ? "" : `<button class="afc-quick-btn ${bypassStyle} ${sim.bypassActive ? "bypass-on" : ""}" id="bypassBtn" aria-label="${bypassLabel}" title="${bypassLabel} — ${bypassHint}" ${bypassLocked() ? "disabled" : ""}>${enabling || returning ? bypassLabel : pending ? "…" : bypassIcon}</button>`}
+          ${showQuick ? `<button class="afc-quick-btn ${prep ? "afc-header-icon" : qCls}" id="quickActionBtn"${qDis ? " disabled" : ""}${prep ? ' aria-label="Prep" title="Run AFC Prep"' : ""}>${quickContent}</button>` : ""}
           <button class="afc-pager-btn" id="refreshOverviewBtn" title="Refresh Moonraker &amp; Loaded Spools">↻</button>
           <button class="afc-pager-btn" id="openSettingsBtn" title="Display Settings">⚙</button>
         </div>
@@ -2692,6 +2706,7 @@ function render() {
 
   document.getElementById("refreshOverviewBtn").onclick = () => {
     clearConfirmation();
+    render();
     logGcode("WS printer.objects.query", "Refresh Moonraker connection & AFC state");
     const loadedSpools = sim.lanes.filter(l => l.status !== "empty" && l.spoolId);
     if (!actionsLocked()) {
@@ -2719,8 +2734,8 @@ function render() {
     sim.bypassDismissed = true;
     render();
   };
-  if (!sim.bypassActive && !pending) document.getElementById("quickActionBtn").onclick = () => {
-    if (qDis || actionsLocked() || sim.bypassActive) return;
+  if (showQuick) document.getElementById("quickActionBtn").onclick = () => {
+    if (qDis || actionsLocked() || sim.bypassActive || sim.confirmation?.action === "enable") return;
     if (sim.errorState || (active && !sim.bypassActive)) {
       if (!confirmed(action, active)) return;
       if (active) simulateUnload();

@@ -388,6 +388,10 @@ def _install_gtk_stubs():
             if "clicked" in self._signals:
                 self._signals["clicked"](self)
 
+    class _SizeGroup:
+        def __init__(self, mode): self.mode = mode
+        def add_widget(self, widget): widget._size_group = self
+
     class _Stack(_Widget):
         def __init__(self):
             super().__init__()
@@ -407,6 +411,7 @@ def _install_gtk_stubs():
     gtk = types.SimpleNamespace(
         Box=_Widget, Button=_Widget, Label=_Widget, Grid=_Widget, Entry=_Widget,
         DrawingArea=_Widget, ScrolledWindow=_Widget, Stack=_Stack, Overlay=_Widget,
+        SizeGroup=_SizeGroup, SizeGroupMode=types.SimpleNamespace(VERTICAL=1),
         CssProvider=_CssProvider, StyleContext=_StyleCtx,
         Orientation=types.SimpleNamespace(HORIZONTAL=0, VERTICAL=1),
         Align=types.SimpleNamespace(CENTER=0, FILL=1, START=2),
