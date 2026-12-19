@@ -1224,13 +1224,6 @@ class Panel(ScreenPanel):
         top_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         top_bar.get_style_context().add_class("afc-detail-header")
 
-        self._back_btn = Gtk.Button(label="← Back")
-        self._back_btn.set_can_focus(False)
-        self._back_btn.get_style_context().add_class("afc-back-btn")
-        self._configure_single_line_button(self._back_btn)
-        self._back_btn.connect("clicked", self._on_back_clicked)
-        top_bar.pack_start(self._back_btn, False, False, 0)
-
         identity = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         identity.set_hexpand(True)
         identity.set_valign(Gtk.Align.CENTER)
@@ -1372,13 +1365,6 @@ class Panel(ScreenPanel):
         top_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         top_bar.get_style_context().add_class("afc-header-bar")
 
-        back_btn = Gtk.Button(label="← Back")
-        back_btn.set_can_focus(False)
-        back_btn.get_style_context().add_class("afc-quick-btn")
-        self._configure_single_line_button(back_btn)
-        back_btn.connect("clicked", self._on_subpage_back_to_detail)
-        top_bar.pack_start(back_btn, False, False, 0)
-
         self._edit_title = Gtk.Label(label="Edit Filament")
         self._edit_title.set_xalign(0.0)
         self._edit_title.set_ellipsize(Pango.EllipsizeMode.END)
@@ -1476,13 +1462,6 @@ class Panel(ScreenPanel):
         top_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         top_bar.get_style_context().add_class("afc-header-bar")
 
-        back_btn = Gtk.Button(label="← Back")
-        back_btn.set_can_focus(False)
-        back_btn.get_style_context().add_class("afc-quick-btn")
-        self._configure_single_line_button(back_btn)
-        back_btn.connect("clicked", self._on_subpage_back_to_detail)
-        top_bar.pack_start(back_btn, False, False, 0)
-
         self._spool_picker_title = Gtk.Label(label="Pick Spool")
         self._spool_picker_title.set_xalign(0.0)
         self._spool_picker_title.set_ellipsize(Pango.EllipsizeMode.END)
@@ -1550,13 +1529,6 @@ class Panel(ScreenPanel):
 
         top_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         top_bar.get_style_context().add_class("afc-header-bar")
-
-        back_btn = Gtk.Button(label="← Back")
-        back_btn.set_can_focus(False)
-        back_btn.get_style_context().add_class("afc-quick-btn")
-        self._configure_single_line_button(back_btn)
-        back_btn.connect("clicked", self._on_subpage_back_to_detail)
-        top_bar.pack_start(back_btn, False, False, 0)
 
         self._new_spool_title = Gtk.Label(label="New Spool")
         self._new_spool_title.set_xalign(0.0)
@@ -1648,13 +1620,6 @@ class Panel(ScreenPanel):
         top_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         top_bar.get_style_context().add_class("afc-header-bar")
 
-        back_btn = Gtk.Button(label="← Back")
-        back_btn.set_can_focus(False)
-        back_btn.get_style_context().add_class("afc-quick-btn")
-        self._configure_single_line_button(back_btn)
-        back_btn.connect("clicked", self._on_brands_back)
-        top_bar.pack_start(back_btn, False, False, 0)
-
         title = Gtk.Label(label="Select Brand")
         title.set_xalign(0.0)
         title.set_ellipsize(Pango.EllipsizeMode.END)
@@ -1697,12 +1662,6 @@ class Panel(ScreenPanel):
         top_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         top_bar.get_style_context().add_class("afc-header-bar")
 
-        back_btn = Gtk.Button(label="← Cancel")
-        back_btn.set_can_focus(False)
-        back_btn.get_style_context().add_class("afc-quick-btn")
-        back_btn.connect("clicked", self._on_add_brand_cancel)
-        top_bar.pack_start(back_btn, False, False, 0)
-
         title = Gtk.Label(label="Add Custom Brand")
         title.set_xalign(0.0)
         title.get_style_context().add_class("afc-header-text")
@@ -1735,13 +1694,6 @@ class Panel(ScreenPanel):
 
         top_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         top_bar.get_style_context().add_class("afc-header-bar")
-
-        back_btn = Gtk.Button(label="← Back")
-        back_btn.set_can_focus(False)
-        back_btn.get_style_context().add_class("afc-quick-btn")
-        self._configure_single_line_button(back_btn)
-        back_btn.connect("clicked", self._on_materials_back)
-        top_bar.pack_start(back_btn, False, False, 0)
 
         title = Gtk.Label(label="Select Material")
         title.set_xalign(0.0)
@@ -1776,13 +1728,6 @@ class Panel(ScreenPanel):
 
         top_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         top_bar.get_style_context().add_class("afc-header-bar")
-
-        back_btn = Gtk.Button(label="← Back")
-        back_btn.set_can_focus(False)
-        back_btn.get_style_context().add_class("afc-quick-btn")
-        self._configure_single_line_button(back_btn)
-        back_btn.connect("clicked", self._on_settings_back)
-        top_bar.pack_start(back_btn, False, False, 0)
 
         title = Gtk.Label(label="Display Settings")
         title.set_xalign(0.0)

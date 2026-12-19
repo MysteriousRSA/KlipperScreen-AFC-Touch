@@ -1728,7 +1728,6 @@ function render() {
     root.innerHTML = `
       <div class="afc-page" style="padding:${layout.outerMargin}px; gap:${layout.cardSpacing}px;">
         <div class="afc-header-bar">
-          <button class="afc-quick-btn" id="settingsBackBtn">← Back</button>
           <div class="afc-header-text" style="flex:1 1 auto;">Display Settings</div>
         </div>
         <div class="afc-spool-scroll">
@@ -1753,7 +1752,6 @@ function render() {
           </div>
         </div>
       </div>`;
-    document.getElementById("settingsBackBtn").onclick = () => { sim.subpage = "overview"; render(); };
     root.querySelectorAll("[data-set-scale]").forEach(btn => {
       btn.onclick = () => {
         const nextPt = parseInt(btn.dataset.setScale, 10);
@@ -1802,7 +1800,6 @@ function render() {
     root.innerHTML = `
       <div class="afc-page" style="padding:${layout.outerMargin}px; gap:${layout.cardSpacing}px;">
         <div class="afc-header-bar">
-          <button class="afc-quick-btn" id="editBackBtn">← Back</button>
           <div class="afc-header-text" style="flex:1 1 auto;">Edit · ${lane.display}</div>
         </div>
         ${sim.feedbackText ? `<div class="afc-notice-banner afc-notice-ok">${sim.feedbackText}</div>` : ""}
@@ -1873,7 +1870,6 @@ function render() {
       render();
     };
 
-    document.getElementById("editBackBtn").onclick = () => { clearFeedback(); sim.subpage = "detail"; render(); };
     root.querySelectorAll("[data-pick-runout]").forEach(btn => {
       btn.onclick = () => {
         const val = btn.dataset.pickRunout;
@@ -1932,7 +1928,6 @@ function render() {
     root.innerHTML = `
       <div class="afc-page" style="padding:${layout.outerMargin}px; gap:${layout.cardSpacing}px;">
         <div class="afc-header-bar">
-          <button class="afc-quick-btn" id="brandsBackBtn">← Back</button>
           <div class="afc-header-text" style="flex:1 1 auto;">Select Brand</div>
           <button class="afc-quick-btn" style="border-bottom:3px solid var(--ks-c3);" id="addBrandBtn">+ Add Brand</button>
         </div>
@@ -1944,7 +1939,6 @@ function render() {
           </div>
         </div>
       </div>`;
-    document.getElementById("brandsBackBtn").onclick = () => { sim.subpage = sim.brandsReturnPage === "edit" ? "edit" : "new_spool"; render(); };
     document.getElementById("addBrandBtn").onclick = () => {
       const name = (prompt("Enter custom brand name:") || "").trim().slice(0, 32);
       if (name) {
@@ -1980,7 +1974,6 @@ function render() {
     root.innerHTML = `
       <div class="afc-page" style="padding:${layout.outerMargin}px; gap:${layout.cardSpacing}px;">
         <div class="afc-header-bar">
-          <button class="afc-quick-btn" id="matsBackBtn">← Back</button>
           <div class="afc-header-text" style="flex:1 1 auto;">Select Material</div>
         </div>
         <div class="afc-spool-scroll">
@@ -1991,7 +1984,6 @@ function render() {
           </div>
         </div>
       </div>`;
-    document.getElementById("matsBackBtn").onclick = () => { sim.subpage = sim.materialsReturnPage; render(); };
     root.querySelectorAll("[data-pick-more-mat]").forEach(b => {
       b.onclick = () => {
         const mat = b.dataset.pickMoreMat;
@@ -2033,7 +2025,6 @@ function render() {
     root.innerHTML = `
       <div class="afc-page" style="padding:${layout.outerMargin}px; gap:${layout.cardSpacing}px;">
         <div class="afc-header-bar">
-          <button class="afc-quick-btn" id="newSpoolBackBtn">← Back</button>
           <div class="afc-header-text" style="flex:1 1 auto;">New Spool · ${lane.display}</div>
         </div>
         <div class="afc-spool-scroll">
@@ -2088,7 +2079,6 @@ function render() {
         </div>
       </div>`;
 
-    document.getElementById("newSpoolBackBtn").onclick = () => { sim.subpage = "detail"; render(); };
     document.getElementById("moreBrandsBtn").onclick = () => { sim.brandsReturnPage = "new_spool"; sim.subpage = "brands"; render(); };
     root.querySelectorAll("[data-new-brand]").forEach(b => {
       b.onclick = () => {
@@ -2188,7 +2178,6 @@ function render() {
     root.innerHTML = `
       <div class="afc-page" style="padding:${layout.outerMargin}px; gap:${layout.cardSpacing}px;">
         <div class="afc-header-bar">
-          <button class="afc-quick-btn" id="spoolBackBtn">← Back</button>
           <div class="afc-header-text" style="flex:1 1 auto;">Spools · ${lane.display}</div>
           <button class="afc-quick-btn" style="border-bottom:3px solid var(--ks-c3);" id="spoolNewBtn">+ New</button>
           <button class="afc-pager-btn" id="spoolRefreshBtn" title="Refresh Spoolman">↻</button>
@@ -2202,7 +2191,6 @@ function render() {
         </div>
       </div>`;
 
-    document.getElementById("spoolBackBtn").onclick = () => { sim.subpage = "detail"; render(); };
     document.getElementById("spoolNewBtn").onclick = () => {
       sim.newMaterial = lane.material || "PLA";
       sim.newWeight = lane.weight || 1000;
@@ -2307,7 +2295,6 @@ function render() {
     root.innerHTML = `
       <div class="afc-page" style="padding:${layout.outerMargin}px; gap:${layout.cardSpacing}px;">
         <div class="afc-detail-header">
-          <button class="afc-back-btn" id="detailBackBtn">← Back</button>
           <div class="afc-detail-identity">
             <div class="afc-spool-swatch">${spoolSvg(swatchDia, lane.color, { dimmed, active: lane.active, fill: fillFraction(lane.weight), spinning: lane.status === "busy", showFeed: true })}</div>
             <div class="afc-detail-text">
@@ -2347,9 +2334,6 @@ function render() {
         render();
       };
     }
-    document.getElementById("detailBackBtn").onclick = () => {
-      clearEjectArm(); clearFeedback(); sim.selectedLane = null; sim.subpage = "overview"; render();
-    };
     document.getElementById("primaryBtn").onclick = () => {
       if (locked) return;
       clearEjectArm();
@@ -2661,8 +2645,12 @@ document.getElementById("simRemoveSpoolBtn").onclick = () => {
 };
 
 document.getElementById("ksBackBtn").onclick = () => {
-  if (sim.subpage === "edit" || sim.subpage === "spoolman" || sim.subpage === "new_spool") {
-    sim.subpage = "detail"; render();
+  if (sim.subpage === "brands") {
+    sim.subpage = sim.brandsReturnPage === "edit" ? "edit" : "new_spool"; render();
+  } else if (sim.subpage === "materials") {
+    sim.subpage = sim.materialsReturnPage; render();
+  } else if (sim.subpage === "edit" || sim.subpage === "spoolman" || sim.subpage === "new_spool") {
+    clearFeedback(); sim.subpage = "detail"; render();
   } else if (sim.subpage === "detail" || sim.subpage === "settings") {
     sim.selectedLane = null; sim.subpage = "overview"; clearEjectArm(); clearFeedback(); render();
   }
