@@ -202,6 +202,7 @@ The uninstaller backs up your settings under `~/printer_data/config/AFC_Touch_ba
 |---|---|
 | **AFC** missing from the menu | Check that `KlipperScreen.conf` includes `[include afc_lite_menu.conf]`. If you installed to a custom folder, check the paths under [Install](#install). |
 | Dimmed or dashed buttons | Wait for a print or AFC operation to finish. Tap **↻** to refresh status. A failed status check or more than six seconds without a fresh report locks the controls. |
+| **Paused** after a manual unload or lane change, with no print running | On Kalico, check the toolhead sensor's [smart mode](#false-pause-after-an-unload-on-kalico). |
 | Branching arrow missing | The printer must report AFC's `virtual_bypass` switch. A physical bypass sensor is read-only. |
 | Branching arrow disabled | Check for a loaded lane, a fault or a busy printer. Unload the active lane separately before enabling bypass. |
 | **…** or **Bypass unconfirmed** | Check the filament path and switch state in Fluidd. Tap **↻** before retrying. AFC Touch never retries the switch command automatically. |
@@ -228,6 +229,21 @@ sudo systemctl restart moonraker.service
 The branching arrow sends [`SET_FILAMENT_SENSOR SENSOR=virtual_bypass ENABLE=1` or `ENABLE=0`](https://www.klipper3d.org/G-Codes.html#filament_switch_sensor). The panel waits until [Klipper’s switch status](https://www.klipper3d.org/Status_Reference.html#filament_switch_sensor) and [AFC’s bypass state](https://github.com/AFCProject/AFC-Klipper-Add-On/blob/main/extras/AFC.py) agree. The switch cannot detect manual filament.
 
 </details>
+
+### False pause after an unload on Kalico
+
+If `klippy.log` shows a toolhead sensor runout followed by `action:paused` during a manual unload, the sensor may have mistaken movement for a print. [Kalico smart mode](https://docs.kalico.gg/Config_Reference.html#filament_switch_sensor) checks the print job instead. Use it for prints from the virtual SD card, including files started from Fluidd or Mainsail. It can miss runouts on prints streamed over USB.
+
+1. In `printer.cfg` or an included file, find your **existing** toolhead switch section, for example `[filament_switch_sensor toolhead_sensor]`. Leave the pin and `pause_on_runout` unchanged.
+2. Set `smart: true` in that section and save the file so the setting survives restarts.
+3. With the printer idle, run these [console commands](https://docs.kalico.gg/G-Codes.html#set_filament_sensor) one at a time. Replace `toolhead_sensor` with your sensor's name in both lines. The first enables smart mode immediately. The second should report `Smart: true`.
+
+```gcode
+SET_FILAMENT_SENSOR SENSOR=toolhead_sensor SMART=1
+SET_FILAMENT_SENSOR SENSOR=toolhead_sensor
+```
+
+Smart mode does **not** clear an existing pause. Avoid pressing **Resume** just to clear the flag. It can move the toolhead or reheat the nozzle.
 
 ## Config & Backups
 
