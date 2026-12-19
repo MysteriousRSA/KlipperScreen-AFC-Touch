@@ -441,7 +441,7 @@ def _install_gtk_stubs():
     sys.modules["ks_includes.screen_panel"] = sp_mod
 
 
-class TestPanelWithGtkStub(unittest.TestCase):
+class PanelFixture(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self._prev_env = os.environ.get("AFC_LITE_SETTINGS")
@@ -455,6 +455,7 @@ class TestPanelWithGtkStub(unittest.TestCase):
         printer = types.SimpleNamespace(
             spoolman=True,
             data={
+                "print_stats": {"state": "standby"},
                 "AFC": {"current_load": "lane2", "next_lane": "lane1", "lanes": ["lane1", "lane2"]},
                 "AFC_stepper lane1": {"prep": True, "color": "FFFFFF", "material": "PLA", "map": "T0", "status": "Ready"},
                 "AFC_stepper lane2": {"prep": True, "tool_loaded": True, "color": "FB8C00", "material": "PETG", "map": "T1", "status": "Tooled"},
@@ -480,6 +481,8 @@ class TestPanelWithGtkStub(unittest.TestCase):
             os.environ["AFC_TOUCH_CONFIG_DIR"] = self._prev_csv_env
         self._tmp.cleanup()
 
+
+class TestPanelWithGtkStub(PanelFixture):
     def test_two_tap_header_unload_and_manual_edit_and_settings(self) -> None:
         # KlipperScreen calls content.show_all() after activate(); pager must stay hidden for <=4 lanes
         self.panel.content.show_all()
@@ -976,12 +979,12 @@ class TestPanelWithGtkStub(unittest.TestCase):
 
         def _fake_send(method, params, cb=None):
             ws_calls.append((method, params))
+            if method == "server.spoolman.proxy":
+                cb({"result": {"response": [], "error": None}})
             if method == "printer.objects.list" and cb is not None:
                 cb({"result": {"objects": ["AFC", "AFC_stepper lane1", "AFC_stepper lane2"]}})
             elif method == "printer.objects.query" and cb is not None:
-                cb({"result": {"status": {"AFC_stepper lane1": {
-                    "prep": True, "spool_id": 1, "material": "", "map": "T0", "status": "Ready"
-                }}}})
+                cb({"result": {"status": self.panel._printer.data}})
             return True
 
         ws = types.SimpleNamespace(
@@ -1011,7 +1014,7 @@ class TestPanelWithGtkStub(unittest.TestCase):
         # Only non-empty lane1 gets SET_SPOOL_ID resync
         self.assertIn("SET_SPOOL_ID LANE=lane1 SPOOL_ID=1", self.sent_gcodes)
         self.assertNotIn("SET_SPOOL_ID LANE=lane2 SPOOL_ID=2", self.sent_gcodes)
-        self.assertIn("Resynced 1 loaded spool", self.panel._header_label.get_text())
+        self.assertIn("Refreshing 1 loaded spool", self.panel._header_label.get_text())
 
         #notify_spoolman_status_changed auto-heals incomplete spool lanes
         self.sent_gcodes.clear()
@@ -1122,16 +1125,8 @@ class TestPanelWithGtkStub(unittest.TestCase):
         self.panel._resync_incomplete_spool_lanes(force=True)
         self.assertEqual(len(self.sent_gcodes), 2)
 
-        # 5. _on_spoolman_create_done ignores UI/G-code mutations when inactive or printing.
-        self.sent_gcodes.clear()
-        self.panel.deactivate()
-        self.panel._on_spoolman_create_done(self.panel._root, "lane1", "Lane 1", 99, "")
-        self.assertEqual(self.sent_gcodes, [])
-        self.panel.activate()
-        self.panel._printer.data["print_stats"] = {"state": "printing"}
-        self.panel._sync_from_printer()
-        self.panel._on_spoolman_create_done(self.panel._root, "lane1", "Lane 1", 99, "")
-        self.assertEqual(self.sent_gcodes, [])
+        # Inactive/printing completion is covered with a real submission in
+        # TestSpoolTransactions.test_create_during_print_or_after_deactivation_never_assigns.
 
 
 if __name__ == "__main__":

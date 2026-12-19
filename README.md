@@ -64,8 +64,8 @@ Built for **small touchscreens** (4.3"–5" and up, landscape or portrait) with 
 - **Browser-editable config (`/config/AFC_Touch/`)**: Manage `brands.csv`, `materials.csv`, `colors.csv`, and `settings.cfg` directly in **Fluidd / Mainsail**.
 
 **Safety & Reliability**
-- **Two-tap confirmation**: **Unload**, **Reset**, and **Eject Spool** require a second tap within 4 seconds (`Tap Again`).
-- **Print safety lock**: Manual filament actions are locked while a print is running.
+- **Two-tap confirmation** applies to **Unload**, **Reset**, and **Eject Spool** on the overview and lane screens. Tap the same action for the same lane again within 4 seconds. Changing lanes or leaving the page cancels confirmation.
+- **Print safety lock** blocks manual actions during printing, while AFC is busy, and while waiting for current printer status. A failed poll or a gap of more than 6 seconds without a fresh poll locks the controls until status returns.
 - **Quick refresh (`↻`)**: Re-syncs loaded spools and refreshes the Moonraker/Spoolman connection from the header bar.
 
 ---
@@ -95,7 +95,7 @@ chmod +x scripts/install.sh scripts/uninstall.sh
 
 ### What `install.sh` does
 1. Checks for the official ArmoredTurtle `AFC-Klipper-Screen-Add-On` **before** changing anything and prompts you to back it up and remove it *(answering No aborts cleanly)*.
-2. Backs up unmodified originals of every file it touches to `~/printer_data/config/AFC_Touch/unmodified_backups/`.
+2. Verifies the previous add-on backup before removing it and records the files AFC Touch manages in `~/printer_data/config/AFC_Touch/unmodified_backups/`. Installation stops if copying or verification fails.
 3. Symlinks the panel (`panels/afc_lite.py`), helper package (`ks_includes/afc_lite`), icon (`afc-lite.svg`), and menu config (`afc_lite_menu.conf`).
 4. Adds the Moonraker `update_manager` include (`moonraker_afc_touch.conf`) if `moonraker.conf` exists.
 5. Creates editable preset files in `~/printer_data/config/AFC_Touch/` (`brands.csv`, `materials.csv`, `colors.csv`, `settings.cfg`).
@@ -124,7 +124,15 @@ To automatically back up and remove the official ArmoredTurtle add-on without pr
 | **Main Menu** | Tap **AFC** (available both when idle and while printing). |
 | **Overview** | Check active lane, material, **→ UP NEXT** lane, and remaining weight. Use the header button (**Unload** / **Prep** / **Reset**), **↻ Refresh** to re-sync spools/Moonraker, **⚙ Settings** for font/layout/contrast/animations, or `◀ 1/2 ▶` if you have >4 lanes. |
 | **Lane Screen** | Tap any lane for **Load to Toolhead** (`CHANGE_TOOL`), **Unload Toolhead** (`TOOL_UNLOAD`), **Eject Spool** (`LANE_UNLOAD`, two-tap), **Edit Color / Material**, or **Change / Assign Spool**. |
-| **Insert Auto-Prompt** | Inserting filament into an empty lane opens the Spoolman picker automatically *(toggleable in `⚙` Settings)*. Tap **+ New Spool** to create a spool and optionally sync it to Spoolman, or **Clear** to unlink one. |
+| **Insert Auto-Prompt** | Inserting filament into an empty lane opens the Spoolman picker automatically *(toggleable in `⚙` Settings)*. Tap **+ New Spool** to create a spool and optionally sync it to Spoolman, or **Clear** to remove spool data. |
+
+### Lane controls and inventory
+
+- Unload the toolhead before ejecting a loaded spool. If you insert filament while AFC is busy, the picker waits for AFC to become idle and checks that the filament is still present.
+- **Clear** asks AFC to remove the spool ID, material, color, weight and temperatures. It is unavailable when the lane uses `remember_spool`. The panel waits for the lane to report the change. If a change is unconfirmed, refresh before retrying.
+- **Save & Sync** creates a spool in Spoolman. If the connection times out, check inventory before retrying. If the target lane or printer changes, the panel leaves the new spool in inventory for manual assignment.
+- New Spool preserves custom materials and weights. If the material cannot be sent to AFC or the weight is outside 1–10,000 g, select a valid value before saving. Zero remaining weight stays zero during synchronization.
+- Manual preheat is capped at 320°C for the nozzle and 160°C for the bed. The button shows the command target. Stored filament temperatures can be higher.
 
 ---
 
@@ -168,7 +176,7 @@ Bambu
 Polymaker
 ```
 
-`materials.csv` *(extruder clamped `150–450°C`, bed `0–160°C`)*:
+Material names in `materials.csv` support 1–16 ASCII letters, digits, underscores, periods, plus signs or hyphens. Use `PLA-SILK` for a name with a space. The reader skips unsupported names and logs a warning. The stored extruder range is 150–450°C and the bed range is 0–160°C.
 ```csv
 material,extruder_temp,bed_temp
 PLA,210,60
@@ -237,7 +245,7 @@ cd ~/KlipperScreen-AFC-Touch
 ./scripts/uninstall.sh
 ```
 
-Uninstalling saves a backup of your presets to `~/printer_data/config/AFC_Touch_backup_<timestamp>/` and restores KlipperScreen and Moonraker files to their unmodified state. Reinstalling later restores your settings from the newest backup automatically.
+Uninstalling saves a backup under `~/printer_data/config/AFC_Touch_backup_<timestamp>_*/`. The uninstaller restores original files and links, preserves subsequent edits to shared configs and removes only AFC Touch entries from edited files. If a user has replaced a link, the replacement stays in place. Reinstalling restores settings from the newest backup automatically.
 
 ---
 
@@ -260,12 +268,19 @@ Uninstalling saves a backup of your presets to `~/printer_data/config/AFC_Touch_
 
 Open the **[live preview](https://mysteriousrsa.github.io/KlipperScreen-AFC-Touch/)** or [`preview/index.html`](preview/index.html) locally in any browser to test screen sizes, themes, 4/8 lanes, error states, **+ Insert Spool / − Remove Spool**, and Spoolman workflows.
 
-Run the test suite and contrast audit with Python 3.8+:
+[GitHub Actions](.github/workflows/tests.yml) runs the Python suite on Linux with Python 3.8, 3.12 and 3.13, checks both shell scripts, audits contrast and tests the browser simulator with Node.js 22. It runs on pushes, pull requests and manual dispatch.
+
+Run the same checks locally with Python 3.8+, Bash and Node.js 20+.
 
 ```bash
 python3 -m unittest discover -s tests -v
 python3 scripts/check_contrast.py
+bash -n scripts/install.sh
+bash -n scripts/uninstall.sh
+node --test tests/preview.test.cjs
 ```
+
+Installation tests run only as a non-root Linux user. They use temporary homes and simulated service commands. The panel tests use GTK stubs and record commands locally. No printer or Spoolman server is required.
 
 ## License
 

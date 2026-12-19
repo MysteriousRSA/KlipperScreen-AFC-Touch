@@ -15,6 +15,7 @@ if [[ "${1:-}" == "--force-restore" ]]; then
     FORCE_RESTORE=1
 fi
 
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 KS_DIR="${KLIPPERSCREEN_DIR:-${HOME}/KlipperScreen}"
 CONFIG_DIR="${PRINTER_CONFIG_DIR:-${HOME}/printer_data/config}"
 KS_CONF="${CONFIG_DIR}/KlipperScreen.conf"
@@ -43,27 +44,26 @@ sha256_file() {
 
 strip_afc_lines() {
     local target="$1"
+    [[ -f "$target" ]] || return 0
     local tmp
-    tmp="$(mktemp)"
-    if [[ "${target}" == "${KS_CONF}" ]]; then
-        grep -Fv "${INCLUDE_LINE}" "${target}" > "${tmp}" || true
-    elif [[ "${target}" == "${MOONRAKER_CONF}" ]]; then
-        grep -Fv "${MOONRAKER_INC_LINE}" "${target}" > "${tmp}" || true
+    target="$(readlink -f "$target")"
+    tmp="$(mktemp "${target}.XXXXXX")"
+    if [[ "$1" == "$KS_CONF" ]]; then
+        awk -v line="$INCLUDE_LINE" '$0 != line' "$target" > "$tmp"
+    elif [[ "$1" == "$MOONRAKER_CONF" ]]; then
+        awk -v line="$MOONRAKER_INC_LINE" '$0 != line' "$target" > "$tmp"
     else
-        grep -Fxv \
-            -e "panels/afc_lite.py" \
-            -e "ks_includes/afc_lite" \
-            -e "styles/*/images/afc-lite.svg" \
-            "${target}" > "${tmp}" || true
+        awk '$0 != "panels/afc_lite.py" && $0 != "ks_includes/afc_lite" &&
+             $0 != "styles/*/images/afc-lite.svg"' "$target" > "$tmp"
     fi
+    chmod --reference="$target" "$tmp"
     mv "${tmp}" "${target}"
 }
 
 # 1. Back up AFC_Touch (user CSVs, settings.cfg, and unmodified snapshots) before restoring.
 BACKUP_DIR=""
 if [[ -d "${AFC_TOUCH_DIR}" ]]; then
-    BACKUP_DIR="${CONFIG_DIR}/AFC_Touch_backup_$(date +%Y%m%d_%H%M%S)"
-    mkdir -p "${BACKUP_DIR}"
+    BACKUP_DIR="$(mktemp -d "${CONFIG_DIR}/AFC_Touch_backup_$(date +%Y%m%d_%H%M%S)_XXXXXX")"
     cp -a "${AFC_TOUCH_DIR}/." "${BACKUP_DIR}/"
     echo "Backed up AFC_Touch to ${BACKUP_DIR}"
 fi
@@ -75,82 +75,77 @@ elif [[ -f "${AFC_TOUCH_DIR}/unmodified_backups/manifest.tsv" ]]; then
     UNMOD_DIR="${AFC_TOUCH_DIR}/unmodified_backups"
 fi
 
-RESTORED_LIST=()
+KS_EXCLUDE="${KS_DIR}/.git/info/exclude"
 
-# 2. Restore files from the unmodified manifest if available.
-if [[ -n "${UNMOD_DIR}" && -f "${UNMOD_DIR}/manifest.tsv" ]]; then
+# Never remove a user's replacement, even if the manifest names that path.
+owned_link() {
+    local source
+    case "$1" in
+        "$KS_DIR/panels/afc_lite.py") source=panels/afc_lite.py ;;
+        "$KS_DIR/ks_includes/afc_lite") source=ks_includes/afc_lite ;;
+        "$KS_DIR"/styles/*/images/afc-lite.svg) source=assets/icons/afc-lite.svg ;;
+        "$CONFIG_DIR/$MENU_CONF_NAME") source="config/$MENU_CONF_NAME" ;;
+        "$CONFIG_DIR/$MOONRAKER_INC_NAME") source="config/$MOONRAKER_INC_NAME" ;;
+        *) return 1 ;;
+    esac
+    [[ -L "$1" && "$(readlink "$1")" == "$REPO_DIR/$source" ]]
+}
+
+# A manifest is authoritative. Never run legacy cleanup over restored originals.
+if [[ -n "$UNMOD_DIR" ]]; then
     while IFS=$'\t' read -r action target rel pre_sha post_sha; do
-        [[ -z "${action}" || -z "${target}" ]] && continue
-        case "${action}" in
-            CREATED)
-                rm -rf "${target}"
-                RESTORED_LIST+=("${target} (removed)")
-                ;;
-            SYMLINK)
-                rm -rf "${target}"
-                if [[ -f "${UNMOD_DIR}/${rel}" ]]; then
-                    orig_dest="$(head -n 1 "${UNMOD_DIR}/${rel}")"
-                    ln -sfn "${orig_dest}" "${target}"
-                    RESTORED_LIST+=("${target} (symlink restored)")
-                fi
-                ;;
-            REPLACED)
-                rm -rf "${target}"
-                if [[ -e "${UNMOD_DIR}/${rel}" ]]; then
-                    mkdir -p "$(dirname "${target}")"
-                    cp -a "${UNMOD_DIR}/${rel}" "${target}"
-                    RESTORED_LIST+=("${target} (original restored)")
-                fi
-                ;;
-            MODIFIED)
-                if [[ ! -f "${UNMOD_DIR}/${rel}" ]]; then
-                    continue
-                fi
-                if [[ -n "${BACKUP_DIR}" && -f "${target}" ]]; then
-                    mkdir -p "${BACKUP_DIR}/pre_uninstall_files"
-                    cp -a "${target}" "${BACKUP_DIR}/pre_uninstall_files/$(basename "${target}")"
-                fi
-                cur_sha="$(sha256_file "${target}")"
-                if [[ "${FORCE_RESTORE}" -eq 1 || "${post_sha}" == "-" || "${cur_sha}" == "${post_sha}" ]]; then
-                    cp -a "${UNMOD_DIR}/${rel}" "${target}"
-                    echo "Restored unmodified ${target}."
-                    RESTORED_LIST+=("${target} (unmodified restored)")
+        case "$target" in
+            "$KS_CONF"|"$MOONRAKER_CONF"|"$KS_EXCLUDE")
+                [[ -f "$target" ]] || continue
+                mkdir -p "$BACKUP_DIR/pre_uninstall_files"
+                cp -aL "$target" "$BACKUP_DIR/pre_uninstall_files/$(basename "$target")"
+                cur_sha="$(sha256_file "$target")"
+                if [[ "$action" == CREATED && "$cur_sha" == "$post_sha" && ! -L "$target" ]]; then
+                    rm -- "$target"
+                elif [[ "$action" == MODIFIED && ( "$FORCE_RESTORE" == 1 || "$cur_sha" == "$post_sha" ) ]]; then
+                    [[ -f "$UNMOD_DIR/$rel" && "$(sha256_file "$UNMOD_DIR/$rel")" == "$pre_sha" ]] ||
+                        { echo "Missing or damaged backup for $target" >&2; exit 1; }
+                    cp -a "$UNMOD_DIR/$rel" "$(readlink -f "$target")"
+                elif [[ "$action" == SYMLINK && ! -L "$target" ]]; then
+                    # Old manifests replaced symlinked configuration files.
+                    echo "Keeping edited $target. Original link saved in $UNMOD_DIR/$rel."
+                    strip_afc_lines "$target"
                 else
-                    strip_afc_lines "${target}"
-                    echo "Removed AFC Touch edits from ${target} (preserved your later manual changes; pre-install copy kept in ${BACKUP_DIR}/unmodified_backups/${rel})."
-                    RESTORED_LIST+=("${target} (AFC lines removed)")
+                    # Includes older CREATED records without a post-install digest.
+                    strip_afc_lines "$target"
                 fi
+                ;;
+            *)
+                owned_link "$target" || continue
+                case "$action" in
+                    CREATED) rm -- "$target" ;;
+                    SYMLINK)
+                        orig_dest="$(head -n 1 "$UNMOD_DIR/$rel")"
+                        [[ -n "$orig_dest" ]] || exit 1
+                        ln -sfn "$orig_dest" "$target"
+                        ;;
+                    REPLACED)
+                        [[ -e "$UNMOD_DIR/$rel" && "$(sha256_file "$UNMOD_DIR/$rel")" == "$pre_sha" ]] ||
+                            { echo "Missing or damaged backup for $target" >&2; exit 1; }
+                        rm -- "$target"
+                        cp -a "$UNMOD_DIR/$rel" "$target"
+                        ;;
+                esac
                 ;;
         esac
-    done < "${UNMOD_DIR}/manifest.tsv"
-fi
-
-# 3. Ensure any remaining AFC Touch symlinks/includes (e.g. from pre-manifest installs) are cleaned.
-rm -f "${KS_DIR}/panels/afc_lite.py"
-rm -rf "${KS_DIR}/ks_includes/afc_lite"
-
-KS_EXCLUDE="${KS_DIR}/.git/info/exclude"
-if [[ -f "${KS_EXCLUDE}" ]] && grep -Fq "panels/afc_lite.py" "${KS_EXCLUDE}"; then
-    strip_afc_lines "${KS_EXCLUDE}"
-fi
-
-if [[ -d "${KS_DIR}/styles" ]]; then
-    for img_dir in "${KS_DIR}"/styles/*/images; do
-        rm -f "${img_dir}/afc-lite.svg"
+    done < "$UNMOD_DIR/manifest.tsv"
+else
+    for target in "$KS_DIR/panels/afc_lite.py" "$KS_DIR/ks_includes/afc_lite" \
+                  "$KS_DIR"/styles/*/images/afc-lite.svg "$CONFIG_DIR/$MENU_CONF_NAME" \
+                  "$CONFIG_DIR/$MOONRAKER_INC_NAME"; do
+        owned_link "$target" || continue
+        case "$target" in
+            "$CONFIG_DIR/$MENU_CONF_NAME") strip_afc_lines "$KS_CONF" ;;
+            "$CONFIG_DIR/$MOONRAKER_INC_NAME") strip_afc_lines "$MOONRAKER_CONF" ;;
+            "$KS_DIR/panels/afc_lite.py") strip_afc_lines "$KS_EXCLUDE" ;;
+        esac
+        rm -- "$target"
     done
-fi
-
-rm -f "${CONFIG_DIR}/${MENU_CONF_NAME}"
-rm -f "${CONFIG_DIR}/${MOONRAKER_INC_NAME}"
-
-if [[ -f "${KS_CONF}" ]] && grep -Fq "${INCLUDE_LINE}" "${KS_CONF}"; then
-    strip_afc_lines "${KS_CONF}"
-    echo "Removed include from ${KS_CONF}."
-fi
-
-if [[ -f "${MOONRAKER_CONF}" ]] && grep -Fq "${MOONRAKER_INC_LINE}" "${MOONRAKER_CONF}"; then
-    strip_afc_lines "${MOONRAKER_CONF}"
-    echo "Removed include from ${MOONRAKER_CONF}."
 fi
 
 # Move active AFC_Touch out of the way now that backup is verified in BACKUP_DIR.

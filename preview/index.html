@@ -1472,10 +1472,8 @@ const sim = {
   editTempsLane: null,
   spoolFilter: "ALL",
   recentSpools: [1, 2],
-  ejectArmed: false,
-  ejectTimer: null,
-  headerArmed: false,
-  headerTimer: null,
+  confirmation: null,
+  confirmTimer: null,
   feedbackText: "",
   feedbackTimer: null,
 };
@@ -1489,14 +1487,22 @@ function logGcode(cmd, note = "") {
   el.prepend(line);
 }
 
-function clearEjectArm() {
-  sim.ejectArmed = false;
-  if (sim.ejectTimer) { clearTimeout(sim.ejectTimer); sim.ejectTimer = null; }
+function clearConfirmation() {
+  sim.confirmation = null;
+  clearTimeout(sim.confirmTimer);
+  sim.confirmTimer = null;
 }
 
-function clearHeaderArm() {
-  sim.headerArmed = false;
-  if (sim.headerTimer) { clearTimeout(sim.headerTimer); sim.headerTimer = null; }
+function confirmed(action, lane) {
+  const key = [sim.subpage, action, lane?.name, lane?.spoolId, sim.errorState].join("/");
+  const ok = sim.confirmation?.key === key && Date.now() < sim.confirmation.deadline;
+  clearConfirmation();
+  if (!ok) {
+    sim.confirmation = { key, action, deadline: Date.now() + 4000 };
+    sim.confirmTimer = setTimeout(() => { clearConfirmation(); render(); }, 4000);
+    render();
+  }
+  return ok;
 }
 
 function clearFeedback() {
@@ -1526,8 +1532,7 @@ function applyScenario(scenario) {
   sim.message = "";
   sim.selectedLane = null;
   sim.subpage = "overview";
-  clearEjectArm();
-  clearHeaderArm();
+  clearConfirmation();
   clearFeedback();
 
   if (scenario === "unloaded") {
@@ -1640,8 +1645,8 @@ function simulateAssignSpool(lane, spool) {
 }
 
 function simulateClearSpool(lane) {
-  logGcode(`SET_SPOOL_ID LANE=${lane.name} SPOOL_ID=0`, "Unlink Spoolman spool");
-  lane.spoolId = null;
+  logGcode(`SET_SPOOL_ID LANE=${lane.name}`, "Clear spool and metadata");
+  Object.assign(lane, {spoolId: null, material: "", weight: 0, temp: null, bedTemp: null, color: "#78909C"});
   sim.subpage = "detail";
   showFeedback(`Cleared Spoolman spool from ${lane.display}`);
   render();
@@ -2020,7 +2025,9 @@ function render() {
     const colCols = layout.colorColumns;
     const wCols = Math.max(2, Math.min(layout.weightColumns, WEIGHT_PRESETS.length));
     const topBrands = orderedBrands(sim.recentBrands, sim.customBrands).slice(0, Math.max(1, cols * 2 - 1));
-    const topMats = orderedMaterials(sim.recentMaterials).slice(0, Math.max(1, matCols * 2 - 1));
+    const topMats = [...new Set([sim.newMaterial, ...orderedMaterials(sim.recentMaterials)])]
+      .slice(0, Math.max(1, matCols * 2 - 1));
+    const weights = [...new Set([sim.newWeight, ...WEIGHT_PRESETS])].filter(w => w > 0);
 
     root.innerHTML = `
       <div class="afc-page" style="padding:${layout.outerMargin}px; gap:${layout.cardSpacing}px;">
@@ -2054,7 +2061,7 @@ function render() {
             </div>
             <div class="afc-section-title">Weight</div>
             <div class="afc-choice-grid" style="grid-template-columns:repeat(${wCols}, minmax(0, 1fr));">
-              ${WEIGHT_PRESETS.map(w => `
+              ${weights.map(w => `
                 <button class="afc-choice-btn ${sim.newWeight === w ? "afc-choice-current" : ""}" data-new-weight="${w}">${w === 1000 ? "1 kg" : w + " g"}</button>
               `).join("")}
             </div>
@@ -2074,8 +2081,8 @@ function render() {
           </div>
         </div>
         <div class="afc-detail-footer ${layout.stackDetailActions ? "vertical" : ""}">
-          <button class="afc-edit-btn" id="saveLaneOnlyBtn">Save to Lane</button>
-          <button class="afc-spool-trigger-btn afc-btn-primary" id="saveSyncSpoolmanBtn">Save &amp; Sync Spoolman</button>
+          <button class="afc-edit-btn" id="saveLaneOnlyBtn" ${!sim.newWeight || sim.busyStage || sim.isPrinting ? "disabled" : ""}>Save to Lane</button>
+          <button class="afc-spool-trigger-btn afc-btn-primary" id="saveSyncSpoolmanBtn" ${!sim.newWeight || sim.busyStage || sim.isPrinting ? "disabled" : ""}>Save &amp; Sync Spoolman</button>
         </div>
       </div>`;
 
@@ -2165,7 +2172,7 @@ function render() {
         ? `<span class="afc-spool-tag ${isCurrent ? "afc-spool-tag-current" : "afc-spool-tag-other"}">${isCurrent ? "CURRENT" : assignedLane.display.toUpperCase()}</span>`
         : "";
       return `
-        <button class="afc-spool-item ${isCurrent ? "afc-spool-current" : ""}" data-spool-id="${sp.id}">
+        <button class="afc-spool-item ${isCurrent ? "afc-spool-current" : ""}" data-spool-id="${sp.id}" ${assignedLane ? "disabled" : ""}>
           <div class="afc-spool-swatch">${spoolSvg(swatchSz, sp.color, { active: isCurrent, fill: fillFraction(sp.weight) })}</div>
           <div class="afc-spool-text">
             <div class="afc-spool-name">${sp.name}</div>
@@ -2183,6 +2190,7 @@ function render() {
           <button class="afc-pager-btn" id="spoolRefreshBtn" title="Refresh Spoolman">↻</button>
           <button class="afc-quick-btn afc-quick-warn" id="spoolClearBtn" ${(!lane.spoolId || sim.isPrinting) ? "disabled" : ""}>Clear</button>
         </div>
+        ${lane.spoolId ? "<div>Clear removes the spool ID, material, color, weight and temperatures.</div>" : ""}
         <div class="afc-filter-bar">${filterHtml}</div>
         <div class="afc-spool-scroll">
           <div class="afc-spool-grid" style="grid-template-columns:repeat(${layout.spoolColumns}, minmax(0, 1fr));">
@@ -2193,7 +2201,12 @@ function render() {
 
     document.getElementById("spoolNewBtn").onclick = () => {
       sim.newMaterial = lane.material || "PLA";
-      sim.newWeight = lane.weight || 1000;
+      sim.newWeight = lane.weight ?? 1000;
+      const [ext, bed] = defaultTempsForMaterial(sim.newMaterial);
+      sim.newExtruderTemp = lane.temp || ext;
+      sim.newBedTemp = lane.bedTemp ?? bed;
+      sim.newColorHex = lane.color;
+      sim.newColorName = colorNameFor(lane.color);
       sim.subpage = "new_spool";
       render();
     };
@@ -2230,7 +2243,7 @@ function render() {
       const bedT = lane.bedTemp ?? dBed;
       subParts.push(`${extT}/${bedT}°`);
     }
-    if (lane.weight && !dimmed) subParts.push(`${lane.weight}g`);
+    if (lane.weight != null && !dimmed) subParts.push(`${lane.weight}g`);
     if (!dimmed) subParts.push(colorNameFor(lane.color));
     if (lane.runout) {
       const b = sim.lanes.find(l => l.name === lane.runout);
@@ -2238,10 +2251,12 @@ function render() {
     }
     if (showUnit) subParts.push(lane.unit);
 
-    const showPreheat = !sim.isPrinting && sim.nozzleCold && (lane.active || lane.status === "ready");
-    const preheatTemp = lane.temp || 200;
-    const preheatBedTemp = lane.bedTemp || 0;
-    const showPreheatBed = !sim.isPrinting && sim.bedCold !== false && preheatBedTemp > 0 && (lane.active || lane.status === "ready");
+    const locked = sim.isPrinting || !!sim.busyStage || sim.lanes.some(l => l.status === "busy");
+    const armed = sim.confirmation?.action;
+    const showPreheat = !locked && sim.nozzleCold && (lane.active || lane.status === "ready");
+    const preheatTemp = lane.temp >= 170 ? Math.min(lane.temp, 320) : 200;
+    const preheatBedTemp = Math.min(160, lane.bedTemp || 0);
+    const showPreheatBed = !locked && sim.bedCold !== false && preheatBedTemp > 0 && (lane.active || lane.status === "ready");
 
     let noticeHtml = "";
     if (sim.feedbackText) {
@@ -2257,36 +2272,34 @@ function render() {
       noticeHtml = `<div class="afc-notice-banner afc-notice-warn">Nozzle is cold (24°C) — heat before swapping.</div>`;
     } else if (lane.status === "empty") {
       noticeHtml = `<div class="afc-notice-banner afc-notice-info">Insert filament into ${lane.display} to auto-prep.</div>`;
-    } else if (sim.ejectArmed) {
+    } else if (armed === "eject") {
       noticeHtml = `<div class="afc-notice-banner afc-notice-warn">Tap Eject again to pull filament out of ${lane.display}.</div>`;
     }
 
     let pLabel, pCls, pDis, pIcon, pHex, sLabel, sCls, sDis, sIcon, sHex;
-    const locked = sim.isPrinting;
     if (lane.active) {
-      pLabel = "Unload Toolhead"; pCls = "afc-btn-warn"; pDis = locked; pIcon = "unload"; pHex = "#FB8C00";
+      pLabel = armed === "unload" ? "Tap Again to Unload" : "Unload Toolhead"; pCls = "afc-btn-warn"; pDis = locked; pIcon = "unload"; pHex = "#FB8C00";
       if (lane.status === "error" || sim.errorState) {
-        sLabel = "Reset AFC"; sCls = "afc-btn-danger"; sDis = locked; sIcon = "reset"; sHex = "#FFFFFF";
+        sLabel = armed === "reset" ? "Tap Again to Reset" : "Reset AFC"; sCls = "afc-btn-danger"; sDis = locked; sIcon = "reset"; sHex = "#FFFFFF";
       } else {
-        sLabel = sim.ejectArmed ? "Tap Again to Eject" : "Eject Spool";
-        sCls = sim.ejectArmed ? "afc-btn-danger" : "afc-btn-secondary"; sDis = locked;
-        sIcon = "eject"; sHex = sim.ejectArmed ? "#FFFFFF" : "#2196F3";
+        sLabel = "Unload First"; sCls = "afc-btn-secondary"; sDis = true;
+        sIcon = "eject"; sHex = "#2196F3";
       }
     } else if (lane.status === "error" || sim.errorState) {
-      pLabel = "Reset AFC"; pCls = "afc-btn-danger"; pDis = locked; pIcon = "reset"; pHex = "#FFFFFF";
-      sLabel = sim.ejectArmed ? "Tap Again to Eject" : "Eject Spool";
-      sCls = sim.ejectArmed ? "afc-btn-danger" : "afc-btn-secondary"; sDis = locked;
-      sIcon = "eject"; sHex = sim.ejectArmed ? "#FFFFFF" : "#2196F3";
+      pLabel = armed === "reset" ? "Tap Again to Reset" : "Reset AFC"; pCls = "afc-btn-danger"; pDis = locked; pIcon = "reset"; pHex = "#FFFFFF";
+      sLabel = armed === "eject" ? "Tap Again to Eject" : "Eject Spool";
+      sCls = armed === "eject" ? "afc-btn-danger" : "afc-btn-secondary"; sDis = locked;
+      sIcon = "eject"; sHex = armed === "eject" ? "#FFFFFF" : "#2196F3";
     } else if (lane.status === "empty") {
       pLabel = "Run Prep"; pCls = "afc-btn-primary"; pDis = locked; pIcon = "prep"; pHex = "#4CAF50";
       sLabel = "Force Load"; sCls = "afc-btn-secondary"; sDis = locked; sIcon = "load"; sHex = "#2196F3";
     } else {
       pLabel = lane.status === "busy" ? "Loading..." : "Load to Toolhead";
       pCls = "afc-btn-primary"; pDis = locked || lane.status === "busy"; pIcon = "load"; pHex = "#4CAF50";
-      sLabel = sim.ejectArmed ? "Tap Again to Eject" : "Eject Spool";
-      sCls = sim.ejectArmed ? "afc-btn-danger" : "afc-btn-secondary";
+      sLabel = armed === "eject" ? "Tap Again to Eject" : "Eject Spool";
+      sCls = armed === "eject" ? "afc-btn-danger" : "afc-btn-secondary";
       sDis = locked || lane.status === "busy";
-      sIcon = "eject"; sHex = sim.ejectArmed ? "#FFFFFF" : "#2196F3";
+      sIcon = "eject"; sHex = armed === "eject" ? "#FFFFFF" : "#2196F3";
     }
     const compactInline = layout.stackDetailActions && (layout.tier === "ultra_compact" || layout.tier === "compact") && sim.height < 420;
     const iconPx = compactInline ? 26 : ((layout.tier === "ultra_compact" || layout.tier === "compact") ? 36 : ((layout.tier === "large" || layout.tier === "xlarge") ? 52 : 44));
@@ -2336,40 +2349,34 @@ function render() {
     }
     document.getElementById("primaryBtn").onclick = () => {
       if (locked) return;
-      clearEjectArm();
-      if (lane.active) simulateUnload();
-      else if (lane.status === "error" || sim.errorState) simulateReset();
-      else if (lane.status === "empty") simulatePrep(lane);
-      else simulateLoad(lane);
+      if (lane.active) {
+        if (confirmed("unload", lane)) simulateUnload();
+      } else if (lane.status === "error" || sim.errorState) {
+        if (confirmed("reset", lane)) simulateReset();
+      } else {
+        clearConfirmation();
+        if (lane.status === "empty") simulatePrep(lane);
+        else simulateLoad(lane);
+      }
     };
     document.getElementById("secondaryBtn").onclick = () => {
-      if (locked) return;
-      if (lane.active && (lane.status === "error" || sim.errorState)) {
-        simulateReset();
-        return;
-      }
-      if (lane.status === "empty" && !sim.errorState) {
+      if (locked || sDis) return;
+      if (lane.active) {
+        if (confirmed("reset", lane)) simulateReset();
+      } else if (lane.status === "empty" && !sim.errorState) {
+        clearConfirmation();
         simulateLoad(lane);
-        return;
-      }
-      if (!sim.ejectArmed) {
-        sim.ejectArmed = true;
-        sim.ejectTimer = setTimeout(() => { sim.ejectArmed = false; render(); }, 4000);
-        render();
-      } else {
-        clearEjectArm();
-        simulateEject(lane);
-      }
+      } else if (confirmed("eject", lane)) simulateEject(lane);
     };
     document.getElementById("openEditBtn").onclick = () => {
       if (locked) return;
-      clearEjectArm();
+      clearConfirmation();
       sim.subpage = "edit";
       render();
     };
     document.getElementById("openSpoolmanBtn").onclick = () => {
       if (locked) return;
-      clearEjectArm();
+      clearConfirmation();
       sim.subpage = "spoolman";
       logGcode("POST /server/spoolman/proxy", "GET /v1/spool?archived=false");
       render();
@@ -2382,12 +2389,14 @@ function render() {
   const nextObj = sim.nextLane ? sim.lanes.find(l => l.name === sim.nextLane) : null;
   const nextSuffix = (nextObj && !nextObj.active) ? ` · Next: ${nextObj.display}` : "";
 
-  let dotColor = "#78909C", headerText = `No Filament Loaded${nextSuffix}`, qLabel = "Prep", qCls = "", qDis = sim.isPrinting;
+  let dotColor = "#78909C", headerText = `No Filament Loaded${nextSuffix}`, qLabel = "Prep", qCls = "", qDis = sim.isPrinting || !!sim.busyStage || sim.lanes.some(l => l.status === "busy");
+  const action = active ? "unload" : "reset";
+  const headerArmed = sim.confirmation?.action === action;
   if (sim.errorState) {
     dotColor = "#E53935";
     headerText = sim.message || "AFC Error — Tap Reset";
-    qLabel = sim.headerArmed ? "Tap Again" : "Reset";
-    qCls = sim.headerArmed ? "afc-quick-danger afc-armed" : "afc-quick-danger";
+    qLabel = headerArmed ? "Tap Again" : (active ? "Unload" : "Reset");
+    qCls = headerArmed ? "afc-quick-danger afc-armed" : "afc-quick-danger";
   } else if (sim.busyStage) {
     dotColor = "#29B6F6";
     headerText = `${sim.busyStage}${nextSuffix}`;
@@ -2400,8 +2409,8 @@ function render() {
   } else if (active) {
     dotColor = active.color;
     headerText = `${sim.isPrinting ? "Printing" : "Loaded"}: ${active.display}${active.material ? " · " + active.material : ""}${nextSuffix}`;
-    qLabel = sim.headerArmed ? "Tap Again" : "Unload";
-    qCls = sim.headerArmed ? "afc-quick-warn afc-armed" : "afc-quick-warn";
+    qLabel = headerArmed ? "Tap Again" : "Unload";
+    qCls = headerArmed ? "afc-quick-warn afc-armed" : "afc-quick-warn";
   }
 
   const start = sim.currentPage * layout.lanesPerPage;
@@ -2486,12 +2495,12 @@ function render() {
     </div>`;
 
   if (layout.totalPages > 1) {
-    document.getElementById("prevPageBtn").onclick = () => { if (sim.currentPage > 0) { sim.currentPage--; render(); } };
-    document.getElementById("nextPageBtn").onclick = () => { if (sim.currentPage < layout.totalPages - 1) { sim.currentPage++; render(); } };
+    document.getElementById("prevPageBtn").onclick = () => { if (sim.currentPage > 0) { clearConfirmation(); sim.currentPage--; render(); } };
+    document.getElementById("nextPageBtn").onclick = () => { if (sim.currentPage < layout.totalPages - 1) { clearConfirmation(); sim.currentPage++; render(); } };
   }
 
   document.getElementById("refreshOverviewBtn").onclick = () => {
-    clearHeaderArm();
+    clearConfirmation();
     logGcode("WS printer.objects.query", "Refresh Moonraker connection & AFC state");
     const loadedSpools = sim.lanes.filter(l => l.status !== "empty" && l.spoolId);
     if (!sim.isPrinting) {
@@ -2507,24 +2516,17 @@ function render() {
   };
 
   document.getElementById("openSettingsBtn").onclick = () => {
-    clearHeaderArm();
+    clearConfirmation();
     sim.subpage = "settings";
     render();
   };
 
   document.getElementById("quickActionBtn").onclick = () => {
     if (qDis) return;
-    if (sim.errorState || active) {
-      if (!sim.headerArmed) {
-        clearHeaderArm();
-        sim.headerArmed = true;
-        sim.headerTimer = setTimeout(() => { sim.headerArmed = false; render(); }, 4000);
-        render();
-        return;
-      }
-      clearHeaderArm();
-      if (sim.errorState) simulateReset();
-      else simulateUnload();
+    if (sim.errorState || (active && !sim.bypassActive)) {
+      if (!confirmed(action, active)) return;
+      if (active) simulateUnload();
+      else simulateReset();
     } else {
       simulatePrep(null);
     }
@@ -2532,8 +2534,7 @@ function render() {
 
   root.querySelectorAll(".afc-lane-card").forEach(btn => {
     btn.onclick = () => {
-      clearHeaderArm();
-      clearEjectArm();
+      clearConfirmation();
       clearFeedback();
       sim.selectedLane = btn.dataset.lane;
       sim.subpage = "detail";
@@ -2652,11 +2653,11 @@ document.getElementById("ksBackBtn").onclick = () => {
   } else if (sim.subpage === "edit" || sim.subpage === "spoolman" || sim.subpage === "new_spool") {
     clearFeedback(); sim.subpage = "detail"; render();
   } else if (sim.subpage === "detail" || sim.subpage === "settings") {
-    sim.selectedLane = null; sim.subpage = "overview"; clearEjectArm(); clearFeedback(); render();
+    sim.selectedLane = null; sim.subpage = "overview"; clearConfirmation(); clearFeedback(); render();
   }
 };
 document.getElementById("ksHomeBtn").onclick = () => {
-  sim.selectedLane = null; sim.subpage = "overview"; clearEjectArm(); clearHeaderArm(); clearFeedback(); render();
+  sim.selectedLane = null; sim.subpage = "overview"; clearConfirmation(); clearFeedback(); render();
 };
 document.getElementById("ksEstopBtn").onclick = () => {
   logGcode("M112", "Simulated KlipperScreen Emergency Stop");

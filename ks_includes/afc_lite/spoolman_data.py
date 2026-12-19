@@ -12,6 +12,7 @@ from ks_includes.afc_lite.afc_data import (
     DEFAULT_SPOOL_COLOR,
     LaneInfo,
     _clean_optional_int,
+    _nonnegative_int,
     _clean_optional_str,
     _to_bool,
     _validate_lane_name,
@@ -123,10 +124,10 @@ def parse_spoolman_spools(
         name = _clean_optional_str(filament.get("name"))
         color_hex = _extract_spool_color(filament)
 
-        remaining = _clean_optional_int(entry.get("remaining_weight"))
-        initial = _clean_optional_int(
-            entry.get("initial_weight") or filament.get("weight")
-        )
+        remaining = _nonnegative_int(entry.get("remaining_weight"))
+        initial = _nonnegative_int(entry.get("initial_weight"))
+        if initial is None:
+            initial = _nonnegative_int(filament.get("weight"))
         location = _clean_optional_str(entry.get("location"))
 
         spools.append(
@@ -206,9 +207,9 @@ def gcode_set_spool_id(lane_name: str, spool_id: int) -> str:
 
 
 def gcode_clear_spool_id(lane_name: str) -> str:
-    """Build AFC G-code to unlink/clear the Spoolman spool from a lane."""
+    """AFC treats any non-empty ID (including 0) as a lookup. Omit it to clear."""
     safe_lane = _validate_lane_name(lane_name)
-    return f"SET_SPOOL_ID LANE={safe_lane} SPOOL_ID=0"
+    return f"SET_SPOOL_ID LANE={safe_lane}"
 
 
 def _unwrap_proxy_list(payload: Any) -> List[Dict[str, Any]]:

@@ -61,7 +61,7 @@ if [[ ! -d "${KS_DIR}/panels" || ! -d "${KS_DIR}/ks_includes" ]]; then
 fi
 
 handle_official_afc_addon() {
-    local -a found=()
+    local -a found=() icons=()
     [[ -e "${KS_DIR}/panels/AFC.py" || -L "${KS_DIR}/panels/AFC.py" ]] && found+=("${KS_DIR}/panels/AFC.py")
     [[ -e "${KS_DIR}/afc_icons" || -L "${KS_DIR}/afc_icons" ]] && found+=("${KS_DIR}/afc_icons")
     [[ -e "${CONFIG_DIR}/AFC_menu.conf" || -L "${CONFIG_DIR}/AFC_menu.conf" ]] && found+=("${CONFIG_DIR}/AFC_menu.conf")
@@ -78,6 +78,7 @@ handle_official_afc_addon() {
                 dest="$(readlink "${icon}" || true)"
                 if [[ "${dest}" == *"AFC-Klipper-Screen-Add-On"* || "${dest}" == *"/afc_icons/"* ]]; then
                     found+=("${icon}")
+                    icons+=("${icon}")
                 fi
             done
         done
@@ -118,13 +119,32 @@ handle_official_afc_addon() {
     fi
 
     local off_bkp
-    off_bkp="${AFC_TOUCH_DIR}/official_addon_backup_$(date +%Y%m%d_%H%M%S)"
-    mkdir -p "${off_bkp}"
+    mkdir -p "${AFC_TOUCH_DIR}"
+    off_bkp="$(mktemp -d "${AFC_TOUCH_DIR}/official_addon_backup_$(date +%Y%m%d_%H%M%S)_XXXXXX")"
     local log_file="${off_bkp}/official_backup.log"
     : > "${log_file}"
 
+    # Stage every original before changing even the first file. Dereference
+    # addon links while their targets still exist and record the link paths.
+    local p rel
+    for p in "${KS_CONF}" "${KS_DIR}/.git/info/exclude" "${found[@]}"; do
+        [[ -e "$p" || -L "$p" ]] || continue
+        case "$p" in
+            "${KS_DIR}/.git/info/exclude") rel=git_info_exclude ;;
+            "${KS_DIR}"/styles/*) rel="${p#"${KS_DIR}/"}" ;;
+            *) rel="$(basename "$p")" ;;
+        esac
+        mkdir -p "${off_bkp}/$(dirname "$rel")"
+        if [[ -L "$p" ]]; then
+            printf "%s -> %s\n" "$p" "$(readlink "$p")" >> "$log_file"
+        fi
+        if ! cp -aL -- "$p" "${off_bkp}/$rel" || ! diff -qr -- "$p" "${off_bkp}/$rel"; then
+            echo "Backup verification failed for $p. Original installation left intact." >&2
+            exit 1
+        fi
+    done
+
     if [[ -f "${KS_CONF}" ]]; then
-        cp -a "${KS_CONF}" "${off_bkp}/KlipperScreen.conf"
         local tmp_ks
         tmp_ks="$(mktemp)"
         local preserve=false
@@ -141,46 +161,30 @@ handle_official_afc_addon() {
             fi
             printf "%s\n" "${line}" >> "${tmp_ks}"
         done < "${KS_CONF}"
-        mv "${tmp_ks}" "${KS_CONF}"
+        mv "${tmp_ks}" "$(readlink -f "${KS_CONF}")"
         echo "Removed [include AFC_menu.conf] from ${KS_CONF}" >> "${log_file}"
     fi
 
     if [[ -f "${KS_DIR}/.git/info/exclude" ]]; then
-        cp -a "${KS_DIR}/.git/info/exclude" "${off_bkp}/git_info_exclude"
         local tmp_ex
         tmp_ex="$(mktemp)"
-        grep -Fxv -e "panels/AFC.py" -e "**/afc_icons" "${KS_DIR}/.git/info/exclude" > "${tmp_ex}" || true
-        mv "${tmp_ex}" "${KS_DIR}/.git/info/exclude"
+        awk '$0 != "panels/AFC.py" && $0 != "**/afc_icons"' "${KS_DIR}/.git/info/exclude" > "${tmp_ex}"
+        mv "${tmp_ex}" "$(readlink -f "${KS_DIR}/.git/info/exclude")"
         echo "Cleaned official exclude rules in ${KS_DIR}/.git/info/exclude" >> "${log_file}"
     fi
 
     for p in "${KS_DIR}/panels/AFC.py" "${CONFIG_DIR}/AFC_menu.conf" "${KS_DIR}/afc_icons"; do
         if [[ -e "${p}" || -L "${p}" ]]; then
-            local bname
-            bname="$(basename "${p}")"
-            if [[ -L "${p}" ]]; then
-                printf "%s -> %s\n" "${p}" "$(readlink "${p}" || true)" >> "${log_file}"
-            fi
-            cp -aL "${p}" "${off_bkp}/${bname}" 2>/dev/null || cp -a "${p}" "${off_bkp}/${bname}" 2>/dev/null || true
             rm -rf "${p}"
             echo "Removed ${p}" >> "${log_file}"
         fi
     done
 
-    if [[ -d "${KS_DIR}/styles" ]]; then
-        for img_dir in "${KS_DIR}"/styles/*/images; do
-            [[ -d "${img_dir}" ]] || continue
-            for icon in "${img_dir}"/*; do
-                [[ -L "${icon}" ]] || continue
-                local dest
-                dest="$(readlink "${icon}" || true)"
-                if [[ "${dest}" == *"AFC-Klipper-Screen-Add-On"* || "${dest}" == *"/afc_icons/"* ]]; then
-                    printf "Removed theme icon symlink: %s -> %s\n" "${icon}" "${dest}" >> "${log_file}"
-                    rm -f "${icon}"
-                fi
-            done
-        done
-    fi
+    # Remove only the exact theme links that were included in the backup.
+    for icon in "${icons[@]}"; do
+        [[ -L "$icon" ]] || continue
+        rm -f -- "$icon"
+    done
 
     echo "Backed up official addon files to: ${off_bkp}"
     echo "Uninstalled official AFC-Klipper-Screen-Add-On."
@@ -233,12 +237,20 @@ next_backup_rel() {
     printf "files/%s_%s" "$((idx + 1))" "$(basename "$1")"
 }
 
+# Older CREATED records have no digest. Do not bless later edits on reinstall.
+prior_manifest_lines="$(wc -l < "$MANIFEST")"
+
 # Record unmodified baseline once before touching any file or symlink.
 backup_unmodified_target() {
     local target="$1"
     local mode="$2" # SYMLINK | MODIFY
 
     if manifest_has_target "${target}"; then
+        if [[ "$mode" == SYMLINK && ( -e "$target" || -L "$target" ) ]] &&
+           [[ ! -L "$target" || "$(readlink "$target")" != "$REPO_DIR/"* ]]; then
+            echo "Refusing to overwrite a replacement at $target. Back it up first." >&2
+            exit 1
+        fi
         return 0
     fi
 
@@ -247,10 +259,10 @@ backup_unmodified_target() {
         return 0
     fi
 
-    if [[ -L "${target}" ]]; then
+    if [[ "${mode}" == "SYMLINK" && -L "${target}" ]]; then
         local link_dest
         link_dest="$(readlink "${target}" || true)"
-        if [[ "${mode}" == "SYMLINK" && "${link_dest}" == "${REPO_DIR}/"* ]]; then
+        if [[ "${link_dest}" == "${REPO_DIR}/"* ]]; then
             printf "CREATED\t%s\t-\t-\t-\n" "${target}" >> "${MANIFEST}"
         else
             local rel
@@ -274,7 +286,7 @@ backup_unmodified_target() {
     # MODIFY mode (regular file)
     local rel pre_sha
     rel="$(next_backup_rel "${target}")"
-    cp -a "${target}" "${UNMOD_DIR}/${rel}"
+    cp -aL "${target}" "${UNMOD_DIR}/${rel}"
     # If upgrading from a pre-backup install where AFC Touch already edited this file,
     # strip AFC Touch's lines from the saved baseline so uninstall restores cleanly.
     if [[ "${target}" == "${KS_CONF}" ]] && grep -Fq "${INCLUDE_LINE}" "${UNMOD_DIR}/${rel}"; then
@@ -309,12 +321,13 @@ backup_unmodified_target() {
 
 update_manifest_post_sha() {
     local target="$1"
+    # Keep the first installed digest. Reinstalling must not adopt manual edits.
     local post_sha
     post_sha="$(sha256_file "${target}")"
     local tmp
     tmp="$(mktemp)"
-    awk -F'\t' -v OFS='\t' -v t="${target}" -v s="${post_sha}" '{
-        if ($2 == t && $1 == "MODIFIED") $5 = s;
+    awk -F'\t' -v OFS='\t' -v t="${target}" -v s="${post_sha}" -v prior="$prior_manifest_lines" '{
+        if (NR > prior && $2 == t && ($1 == "MODIFIED" || $1 == "CREATED") && $5 == "-") $5 = s;
         print;
     }' "${MANIFEST}" > "${tmp}"
     mv "${tmp}" "${MANIFEST}"
@@ -367,7 +380,7 @@ elif ! grep -Fq "${INCLUDE_LINE}" "${KS_CONF}"; then
     TMP_FILE="$(mktemp)"
     printf "%s\n\n" "${INCLUDE_LINE}" > "${TMP_FILE}"
     cat "${KS_CONF}" >> "${TMP_FILE}"
-    mv "${TMP_FILE}" "${KS_CONF}"
+    mv "${TMP_FILE}" "$(readlink -f "${KS_CONF}")"
     echo "Added '${INCLUDE_LINE}' to ${KS_CONF}."
 else
     echo "KlipperScreen.conf already includes ${MENU_CONF_NAME}."

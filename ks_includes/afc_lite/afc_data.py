@@ -46,6 +46,10 @@ _SAFE_TOKEN_RE = re.compile(r"^[A-Za-z0-9_.\-]+$")
 _NAT_SORT_RE = re.compile(r"(\d+)")
 
 
+def is_busy(current_state: Any) -> bool:
+    return str(current_state or "").strip().lower() not in _IDLE_STATES
+
+
 def natural_sort_key(text: str) -> List[Any]:
     """Sort 'lane2' before 'lane10'."""
     parts = _NAT_SORT_RE.split(str(text).lower())
@@ -120,16 +124,21 @@ def _clean_optional_str(value: Any) -> str:
     return text
 
 
-def _clean_optional_int(value: Any) -> Optional[int]:
+def _nonnegative_int(value: Any) -> Optional[int]:
     if value is None:
         return None
     if isinstance(value, bool):
         return None
     try:
-        num = int(round(float(value)))
-        return num if num > 0 else None
-    except (ValueError, TypeError):
+        number = float(value)
+        return int(round(number)) if number >= 0 else None
+    except (ValueError, TypeError, OverflowError):
         return None
+
+
+def _clean_optional_int(value: Any) -> Optional[int]:
+    """Positive identifiers and temperatures where zero means unset."""
+    return _nonnegative_int(value) or None
 
 
 def _to_bool(value: Any) -> bool:
@@ -155,6 +164,8 @@ class LaneInfo:
     material: str = ""
     weight_g: Optional[int] = None
     spool_id: Optional[int] = None
+    spool_id_known: bool = False
+    remember_spool: bool = False
     status: str = STATUS_EMPTY
     prep_sensor: bool = False
     load_sensor: bool = False
@@ -259,7 +270,7 @@ class AFCState:
     def busy_stage(self) -> str:
         """Current AFC activity (e.g. 'Loading'), or '' when idle/errored."""
         state = self.current_state.strip()
-        return "" if state.lower() in _IDLE_STATES else state
+        return state if is_busy(state) else ""
 
     @property
     def active_lane(self) -> Optional[LaneInfo]:
@@ -494,7 +505,7 @@ def parse_afc_state(printer_data: Optional[Dict[str, Any]]) -> AFCState:
         runout_lane = None if runout_raw.upper() in ("", "NONE") else runout_raw
         loaded_to_hub = _to_bool(data["loaded_to_hub"]) if "loaded_to_hub" in data and data["loaded_to_hub"] is not None else None
         extruder_temp = _clean_optional_int(data.get("extruder_temp"))
-        bed_temp = _clean_optional_int(data.get("bed_temp"))
+        bed_temp = _nonnegative_int(data.get("bed_temp"))
 
         lanes.append(
             LaneInfo(
@@ -505,8 +516,12 @@ def parse_afc_state(printer_data: Optional[Dict[str, Any]]) -> AFCState:
                 color_hex=color_hex,
                 has_custom_color=has_custom_color,
                 material=material,
-                weight_g=_clean_optional_int(data.get("weight")),
+                weight_g=_nonnegative_int(data.get("weight")),
                 spool_id=_clean_optional_int(data.get("spool_id")),
+                spool_id_known="spool_id" in data and (
+                    data["spool_id"] in (None, "") or _clean_optional_int(data["spool_id"]) is not None
+                ),
+                remember_spool=_to_bool(data.get("remember_spool")),
                 status=status,
                 prep_sensor=_to_bool(data.get("prep")),
                 load_sensor=_to_bool(data.get("load")),
@@ -635,25 +650,33 @@ def gcode_set_color(lane_name: str, color_hex: str) -> str:
     return f"SET_COLOR LANE={safe_lane} COLOR={normalized[1:]}"
 
 
+def valid_material(material: str) -> bool:
+    return bool(_SAFE_MATERIAL_RE.fullmatch(material.strip()))
+
+
 def gcode_set_material(lane_name: str, material: str) -> str:
     """Build AFC G-code to set a lane's filament material (no Spoolman needed)."""
     safe_lane = _validate_lane_name(lane_name)
     cleaned = str(material).strip()
-    if not _SAFE_MATERIAL_RE.match(cleaned):
+    if not valid_material(cleaned):
         raise ValueError(f"Invalid material: {material!r}")
     return f"SET_MATERIAL LANE={safe_lane} MATERIAL={cleaned.upper()}"
 
 
+def nozzle_target(temp_c: Optional[int]) -> int:
+    return min(320, int(temp_c)) if temp_c is not None and temp_c >= 170 else 200
+
+
+def bed_target(temp_c: int) -> int:
+    return max(0, min(160, int(temp_c)))
+
+
 def gcode_preheat(temp_c: int) -> str:
-    """Build safe G-code to preheat the hotend for filament swap."""
-    safe_temp = max(170, min(320, int(temp_c)))
-    return f"M104 S{safe_temp}"
+    return f"M104 S{nozzle_target(temp_c)}"
 
 
 def gcode_preheat_bed(temp_c: int) -> str:
-    """Build safe G-code to preheat the heated bed."""
-    safe_temp = max(0, min(160, int(temp_c)))
-    return f"M140 S{safe_temp}"
+    return f"M140 S{bed_target(temp_c)}"
 
 
 def gcode_set_runout(lane_name: str, backup_lane: Optional[str]) -> str:

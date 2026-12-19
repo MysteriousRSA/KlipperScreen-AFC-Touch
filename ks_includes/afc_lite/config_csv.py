@@ -18,6 +18,7 @@ import re
 import tempfile
 from typing import Dict, Iterable, Optional, Tuple
 
+from ks_includes.afc_lite.afc_data import valid_material
 from ks_includes.afc_lite.presets import (
     BRAND_PRESETS,
     COLOR_PRESETS,
@@ -255,7 +256,10 @@ def load_materials_csv(
                     continue
                 if idx == 0 and first.lower() in ("material", "materials", "name"):
                     continue
-                mat = first.upper()[:16]
+                if not valid_material(first):
+                    logging.warning("AFC Touch: skipped unsupported material %r in %s line %d", first, path, idx + 1)
+                    continue
+                mat = first.upper()
                 if not mat or mat in seen:
                     continue
                 seen.add(mat)

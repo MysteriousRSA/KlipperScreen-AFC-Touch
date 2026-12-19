@@ -115,7 +115,7 @@ class TestAfcData(unittest.TestCase):
         self.assertEqual(l2.color_hex, "#F97316")
 
         self.assertEqual(l10.status, STATUS_EMPTY)
-        self.assertIsNone(l10.weight_g)
+        self.assertEqual(l10.weight_g, 0)
         self.assertEqual(l10.material_display, "No Filament")
 
     def test_parse_nested_unit_schema_and_error_state(self) -> None:
@@ -318,7 +318,7 @@ class TestSpoolmanData(unittest.TestCase):
         self.assertEqual(mapping[12].name, "lane1")
 
         self.assertEqual(gcode_set_spool_id("lane2", 12), "SET_SPOOL_ID LANE=lane2 SPOOL_ID=12")
-        self.assertEqual(gcode_clear_spool_id("lane2"), "SET_SPOOL_ID LANE=lane2 SPOOL_ID=0")
+        self.assertEqual(gcode_clear_spool_id("lane2"), "SET_SPOOL_ID LANE=lane2")
         with self.assertRaises(ValueError):
             gcode_set_spool_id("lane2", 0)
 
