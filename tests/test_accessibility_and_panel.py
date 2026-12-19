@@ -200,6 +200,11 @@ class TestAccessibilityAndData(unittest.TestCase):
         filaments = {"result": [{"id": 9, "vendor": {"id": 4}, "material": "ASA", "color_hex": "1A1A1A"}]}
         self.assertEqual(find_matching_filament_id(filaments, 4, "ASA", "#1A1A1A"), 9)
         self.assertIsNone(find_matching_filament_id(filaments, 4, "PLA", "#1A1A1A"))
+        profiles = filaments["result"]
+        for i, (nozzle, bed) in enumerate(((270, 100), (260, 0), ("270", "0")), start=10):
+            profiles.append(dict(profiles[0], id=i, settings_extruder_temp=nozzle, settings_bed_temp=bed))
+        self.assertEqual(find_matching_filament_id(profiles, 4, "ASA", "#1A1A1A", 270, 0), 12)
+        self.assertIsNone(find_matching_filament_id(profiles, 4, "ASA", "#1A1A1A", 270, 90))
 
         fp = build_filament_payload("Polymaker", 4, "PETG", "Orange", "#FB8C00", 1000, 1.27)
         self.assertEqual(fp["name"], "Polymaker PETG Orange")

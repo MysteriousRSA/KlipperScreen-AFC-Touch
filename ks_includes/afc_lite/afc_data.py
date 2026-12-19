@@ -9,7 +9,7 @@ from __future__ import annotations
 import colorsys
 import re
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 
 DEFAULT_SPOOL_COLOR = "#64748B"
@@ -405,6 +405,25 @@ def _determine_lane_status(
     return STATUS_EMPTY, False
 
 
+def complete_afc_snapshot(status: Dict[str, Any], objects: Iterable[str]) -> bool:
+    """Missing Klipper objects return {}. Never fill missing lane data from an older poll."""
+    afc, stats = status.get("AFC"), status.get("print_stats")
+    if not isinstance(afc, dict) or not afc or not isinstance(stats, dict) or "state" not in stats:
+        return False
+    for name in objects:
+        if name.startswith(("AFC_stepper ", "AFC_lane ")):
+            if not isinstance(status.get(name), dict) or not status[name]:
+                return False
+    # A name in AFC.lanes alone is insufficient. Some AFC versions embed the
+    # lane readings directly in the AFC object instead of separate steppers.
+    return all(_extract_raw_lanes(status, afc).values())
+
+
+def sd_print_active(printer_data: Dict[str, Any]) -> bool:
+    sd = printer_data.get("virtual_sdcard")
+    return isinstance(sd, dict) and _to_bool(sd.get("is_active"))
+
+
 def parse_afc_state(printer_data: Optional[Dict[str, Any]]) -> AFCState:
     """Parse Moonraker/KlipperScreen printer status dict into a clean AFCState."""
     if not isinstance(printer_data, dict):
@@ -421,7 +440,7 @@ def parse_afc_state(printer_data: Optional[Dict[str, Any]]) -> AFCState:
     print_state = ""
     if isinstance(print_stats, dict):
         print_state = _clean_optional_str(print_stats.get("state")).lower()
-    is_printing = print_state == "printing"
+    is_printing = print_state == "printing" or sd_print_active(printer_data)
     is_paused = print_state == "paused"
 
     if not available:

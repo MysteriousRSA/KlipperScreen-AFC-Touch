@@ -3,6 +3,7 @@
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from test_accessibility_and_panel import PanelFixture
 from ks_includes.afc_lite.afc_data import TOOLHEAD_SWITCH
@@ -51,6 +52,167 @@ class SettingsFixture(PanelFixture):
     def open_tab(self, name):
         self.panel._settings_btn.click()
         self.panel._settings_tabs[name].click()
+
+
+class TestStatusGuards(SettingsFixture):
+    def test_sd_print_overrides_idle_stats_in_poll_and_at_dispatch(self):
+        p = self.panel
+        self.report(virtual_sdcard={"is_active": True})
+        self.assertTrue(p._state.is_printing)
+        self.assertFalse(p._quick_action_btn._sensitive)
+        p._on_quick_action(None)
+        p._on_quick_action(None)
+        self.report()
+        p._quick_action_btn.click()
+        p._printer.data["virtual_sdcard"] = {"is_active": True}
+        p._quick_action_btn.click()
+        self.assertEqual(self.sent_gcodes, [])
+        p._printer.data["virtual_sdcard"]["is_active"] = False
+        p._quick_action_btn.click()
+        self.assertEqual(self.sent_gcodes, [])
+        p._quick_action_btn.click()
+        self.assertEqual(self.sent_gcodes, ["TOOL_UNLOAD"])
+
+    def test_replacement_socket_requires_its_own_report_and_new_confirmation(self):
+        p = self.panel
+        self.report()
+        p._poll_afc_status()
+        old = self.polls.pop()[1]
+        p._quick_action_btn.click()
+        p._screen._ws = SimpleNamespace(connected=True, send_method=self.send)
+        old(self.snapshot())
+        p._quick_action_btn.click()
+        self.assertFalse(p._status_current())
+        self.report()
+        p._quick_action_btn.click()
+        self.assertEqual(self.sent_gcodes, [])
+        p._quick_action_btn.click()
+        self.assertEqual(self.sent_gcodes, ["TOOL_UNLOAD"])
+
+    def test_empty_required_objects_invalidate_the_entire_poll(self):
+        p = self.panel
+        for name in ("AFC", "AFC_stepper lane1", "AFC_stepper lane2", "AFC_lane lane1"):
+            with self.subTest(name=name):
+                self.report()
+                p._quick_action_btn.click()
+                if name.startswith("AFC_lane "):
+                    p._afc_objects.append(name)
+                self.report(False, **{name: {}})
+                self.assertFalse(p._status_current())
+                self.assertFalse(p._quick_action_btn._sensitive)
+                p._on_quick_action(None)
+                self.assertEqual(self.sent_gcodes, [])
+
+    def test_discovery_cannot_restore_old_lanes_after_socket_change(self):
+        p = self.panel
+        self.report()
+        replies = []
+        p._screen._ws.send_method = lambda method, params, callback: replies.append(callback)
+        p._refresh_moonraker_connection()
+        p._screen._ws = SimpleNamespace(connected=True, send_method=self.send)
+        replies.pop()({"result": {"objects": ["AFC", "AFC_stepper lane2"]}})
+        self.assertEqual(self.polls, [])
+        p._on_objects_list_response({"result": {"objects": ["AFC", "AFC_stepper lane1"]}})
+        snapshot = self.snapshot(False)
+        status = snapshot["result"]["status"]
+        del status["AFC_stepper lane2"]
+        status["AFC"]["lanes"] = ["lane1"]
+        self.polls.pop()[1](snapshot)
+        self.assertTrue(p._status_current())
+        self.assertIsNone(p._state.get_lane("lane2"))
+
+    def test_named_lane_needs_data_but_nested_lanes_are_supported(self):
+        p = self.panel
+        self.report()
+        p._on_objects_list_response({"result": {"objects": ["AFC"]}})
+        snapshot = self.snapshot(False)
+        status = snapshot["result"]["status"]
+        del status["AFC_stepper lane1"]
+        del status["AFC_stepper lane2"]
+        self.polls.pop()[1](snapshot)
+        self.assertFalse(p._status_current())
+        status["AFC"]["lanes"] = {"lane3": {"prep": True, "status": "Ready"}}
+        p._poll_afc_status()
+        self.polls.pop()[1](snapshot)
+        self.assertTrue(p._status_current())
+        self.assertEqual([lane.name for lane in p._state.lanes], ["lane3"])
+
+
+class TestEditFeedback(SettingsFixture):
+    def setUp(self):
+        super().setUp()
+        self.report()
+        self.panel._on_lane_selected("lane1")
+        self.panel._on_open_edit(None)
+
+    def test_failed_dispatch_never_confirms_or_records_an_edit(self):
+        p = self.panel
+        p._screen._ws.send_method = p._screen._send_action = lambda *_: False
+        initial = p._settings, p._edit_extruder_temp, p._edit_bed_temp
+        for handler, args in (
+            (p._on_pick_material, ("TPU",)),
+            (p._on_pick_runout, (None, "None")),
+            (p._on_pick_color, ("#123456", "Blue")),
+            (p._on_apply_edit_temps, ()),
+            (p._on_pick_material_from_more, ("ASA-CF",)),
+        ):
+            with self.subTest(handler=handler.__name__):
+                if handler == p._on_pick_material_from_more:
+                    p._on_open_more_materials("edit")
+                p._edit_notice.set_text("")
+                handler(p._settings_btn, *args)
+                self.assertEqual(p._stack.get_visible_child_name(), "edit")
+                self.assertIn("Could not", p._edit_notice.get_text())
+                self.assertIn("afc-notice-error", p._edit_notice.get_style_context().classes)
+                self.assertEqual((p._settings, p._edit_extruder_temp, p._edit_bed_temp), initial)
+
+    def test_material_waits_for_acceptance_and_ignores_superseded_replies(self):
+        p = self.panel
+        original = p._settings
+        p._on_pick_material(p._settings_btn, "TPU")
+        self.assertEqual(p._settings, original)
+        self.completions.pop()({"error": {"message": "denied"}})
+        self.assertIn("Could not", p._edit_notice.get_text())
+        self.assertEqual(p._settings, original)
+        p._on_pick_material(p._settings_btn, "ABS")
+        old = self.completions.pop()
+        p._on_open_more_materials("edit")
+        p._on_pick_material_from_more(p._settings_btn, "TPU")
+        self.completions.pop()({"result": "ok"})
+        old({"result": "ok"})
+        self.assertIn("TPU", p._edit_notice.get_text())
+        self.assertEqual(load_settings().recent_materials[0], "TPU")
+        self.assertEqual((p._edit_extruder_temp, p._edit_bed_temp), (225, 50))
+        active = [b.get_children()[0].get_text() for b in p._edit_material_grid.get_children()
+                  if "afc-choice-current" in b.get_style_context().classes]
+        self.assertEqual(active, ["TPU"])
+
+    def test_edit_reply_cannot_update_a_reopened_page(self):
+        p = self.panel
+        p._on_pick_color(p._settings_btn, "#123456", "Blue")
+        p.back()
+        p._on_open_edit(None)
+        self.completions.pop()({"result": "ok"})
+        self.assertEqual(p._edit_notice.get_text(), "")
+
+    def test_missing_edit_reply_expires_without_retry_or_false_success(self):
+        p = self.panel
+        p._on_pick_material(p._settings_btn, "TPU")
+        with patch("panels.afc_lite.time.monotonic", return_value=10**12):
+            p._on_poll_timer()
+        self.completions.pop()({"result": "ok"})
+        self.assertIn("unconfirmed", p._edit_notice.get_text())
+        self.assertFalse(p._settings.recent_materials)
+        self.assertEqual(self.sent_gcodes, ["SET_MATERIAL LANE=lane1 MATERIAL=TPU"])
+
+    def test_reply_from_previous_socket_cannot_confirm_edit(self):
+        p = self.panel
+        p._on_pick_material(p._settings_btn, "TPU")
+        p._screen._ws = SimpleNamespace(connected=True, send_method=self.send)
+        self.completions.pop()({"result": "ok"})
+        p._on_poll_timer()
+        self.assertIn("unconfirmed", p._edit_notice.get_text())
+        self.assertFalse(p._settings.recent_materials)
 
 
 class TestSettings(SettingsFixture):
@@ -178,6 +340,9 @@ class TestSmartMode(SettingsFixture):
             btn.click()
             btn.click()
         self.smart(False)
+        # Active SD printing returns the panel to the overview.
+        self.assertEqual(p._stack.get_visible_child_name(), "overview")
+        self.open_tab("filament")
         btn.click()
         p._printer.data["print_stats"]["state"] = "printing"
         btn.click()
@@ -307,6 +472,60 @@ class TestManualUnload(SettingsFixture):
         self.completions.pop()({"result": "ok"})
         self.panel.process_update("notify_status_update", {"extruder": {"target": 0}})
         self.report(False)
+        self.assertEqual(self.sent_gcodes, ["TOOL_UNLOAD"])
+
+    def test_spool_edit_does_not_cancel_cooling(self):
+        p = self.panel
+        self.report()
+        self.unload("off")
+        done = self.completions.pop()
+        self.report(False)
+        p._on_lane_selected("lane1")
+        p._on_open_edit(None)
+        p._on_pick_material(p._settings_btn, "PLA")
+        done({"result": "ok"})
+        self.report(False)
+        self.assertEqual(self.sent_gcodes, [
+            "TOOL_UNLOAD", "SET_MATERIAL LANE=lane1 MATERIAL=PLA",
+            "SET_HEATER_TEMPERATURE HEATER=extruder TARGET=0",
+        ])
+
+    def test_new_preheat_supersedes_pending_cooling(self):
+        p = self.panel
+        self.report()
+        self.unload("off")
+        self.report(False)
+        p._on_lane_selected("lane1")
+        p._on_preheat_clicked(p._settings_btn)
+        self.completions.pop()({"result": "ok"})
+        self.report(False)
+        self.assertEqual(len(self.sent_gcodes), 2)
+        self.assertNotIn("TARGET=0", self.sent_gcodes[-1])
+
+    def test_spoolman_background_sync_does_not_discard_pending_cooling(self):
+        p = self.panel
+        self.report()
+        self.unload("off")
+        self.report(False, **{"AFC_stepper lane1": {"prep": True, "spool_id": 7, "material": ""}})
+        with patch.object(p, "_fetch_spoolman_spools"):
+            p._resync_incomplete_spool_lanes(force=True)
+        self.completions.pop()({"result": "ok"})
+        self.report(False)
+        self.assertEqual(self.sent_gcodes, [
+            "TOOL_UNLOAD", "SET_SPOOL_ID LANE=lane1 SPOOL_ID=7",
+            "SET_HEATER_TEMPERATURE HEATER=extruder TARGET=0",
+        ])
+
+    def test_refresh_honors_changed_cooling_preference(self):
+        p = self.panel
+        self.report()
+        self.unload("off")
+        self.completions.pop()({"result": "ok"})
+        save_settings(replace(p._settings, after_unload="keep"))
+        with patch.object(p, "_refresh_moonraker_connection", side_effect=p._poll_afc_status):
+            p._refresh_btn.click()
+        with patch.object(p, "_fetch_spoolman_spools"):
+            self.report(False)
         self.assertEqual(self.sent_gcodes, ["TOOL_UNLOAD"])
 
     def test_a_new_socket_cannot_finish_a_previous_unload(self):

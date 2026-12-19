@@ -46,6 +46,22 @@ def default_afc_touch_config_dir() -> str:
     override = os.environ.get("AFC_TOUCH_CONFIG_DIR")
     if override:
         return override
+    config = os.environ.get("PRINTER_CONFIG_DIR")
+    if config:
+        return os.path.join(config, "AFC_Touch")
+
+    # Keep the KlipperScreen package's symlink path so each installation can
+    # select its own presets even when several screens share one checkout.
+    includes = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    try:
+        with open(os.path.join(includes, ".afc-touch-config"), encoding="utf-8") as stream:
+            installed = stream.read().rstrip("\n")
+        if os.path.isabs(installed):
+            return installed
+    except FileNotFoundError:
+        pass
+    except (OSError, UnicodeError) as exc:
+        logging.warning("AFC Touch could not read the installed config path: %s", exc)
 
     home = os.path.expanduser("~")
     for candidate in (

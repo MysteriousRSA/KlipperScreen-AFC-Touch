@@ -1,5 +1,6 @@
 """Exercise the real installer scripts with an isolated Linux home and no services."""
 
+import hashlib
 import os
 from pathlib import Path
 import subprocess
@@ -39,6 +40,10 @@ class TestInstallation(unittest.TestCase):
         script.write_text("#!/bin/bash\n" + body + "\n")
         script.chmod(0o755)
 
+    def test_shared_installer_script_syntax(self):
+        # bash -n on the entry points does not parse sourced files.
+        subprocess.run(["bash", "-n", str(SCRIPTS / "common.sh")], env=self.env, check=True)
+
     def run_script(self, name="install", *args, failure=False):
         result = subprocess.run(["bash", str(SCRIPTS / (name + ".sh")), *args],
                                 stdin=subprocess.DEVNULL, cwd=self.home, env=self.env,
@@ -46,6 +51,130 @@ class TestInstallation(unittest.TestCase):
                                 timeout=20)
         self.assertEqual(result.returncode != 0, failure, result.stdout)
         self.assertFalse((self.home / "unexpected-sudo").exists())
+        return result.stdout
+
+    def test_restrictive_config_modes_survive_backup_reinstall_and_restore(self):
+        originals = {self.conf: ("[main]\n", 0o600), self.moon: ("[server]\n", 0o640)}
+        for path, (content, mode) in originals.items():
+            path.write_text(content)
+            path.chmod(mode)
+        self.run_script()
+        self.run_script()
+        snapshots = self.cfg / "AFC_Touch/unmodified_backups"
+        self.assertEqual(snapshots.stat().st_mode & 0o077, 0)
+        for path, (_, mode) in originals.items():
+            self.assertEqual(path.stat().st_mode & 0o777, mode)
+            backup = next((snapshots / "files").glob("*_" + path.name))
+            self.assertEqual(backup.stat().st_mode & 0o777, mode)
+        self.run_script("uninstall")
+        saved = next(self.cfg.glob("AFC_Touch_backup_*"))
+        self.assertEqual(saved.stat().st_mode & 0o077, 0)
+        for path, (content, mode) in originals.items():
+            self.assertEqual(path.read_text(), content)
+            self.assertEqual(path.stat().st_mode & 0o777, mode)
+
+    def test_legacy_backup_cannot_widen_private_config_on_restore(self):
+        self.conf.write_text("[include afc_lite_menu.conf]\n\n[main]\n")
+        self.conf.chmod(0o600)
+        self.run_script()
+        files = self.cfg / "AFC_Touch/unmodified_backups/files"
+        backup = next(files.glob("*_KlipperScreen.conf"))
+        self.assertEqual(backup.stat().st_mode & 0o777, 0o600)
+        backup.chmod(0o644)
+        self.run_script("uninstall")
+        self.assertEqual(self.conf.read_text(), "[main]\n")
+        self.assertEqual(self.conf.stat().st_mode & 0o777, 0o600)
+
+    def test_failed_service_restart_is_reported_without_killing_screen(self):
+        self.fake("systemctl", '[[ "${!#}" == KlipperScreen.service ]] && echo KlipperScreen.service')
+        self.fake("sudo", 'echo "$*" >> "$HOME/calls"; exit 1')
+        for script in ("install", "uninstall"):
+            with self.subTest(script=script):
+                log = self.run_script(script, failure=True)
+                self.assertIn("Failed to restart KlipperScreen.service", log)
+                self.assertNotIn("Done!", log)
+                self.assertNotIn("uninstalled cleanly", log)
+                self.assertNotIn("restarted KlipperScreen.service", log)
+        self.assertEqual((self.home / "calls").read_text().splitlines(),
+                         ["systemctl restart KlipperScreen.service"] * 2)
+
+    def test_service_detection_and_successful_restart(self):
+        self.assertIn("restart KlipperScreen manually", self.run_script())
+        self.fake("systemctl", '[[ "${!#}" == klipperscreen.service ]] && echo klipperscreen.service')
+        self.fake("sudo", 'echo "$*" >> "$HOME/calls"')
+        self.assertIn("Restarted klipperscreen.service", self.run_script())
+        self.assertEqual((self.home / "calls").read_text().splitlines(), ["systemctl restart klipperscreen.service"])
+
+    def test_failed_moonraker_restart_leaves_a_restorable_backup(self):
+        self.moon.write_text("[server]\n")
+        self.fake("systemctl", '[[ "${!#}" == moonraker.service ]] && echo moonraker.service')
+        self.fake("sudo", "exit 1")
+        self.assertIn("Failed to restart moonraker.service", self.run_script(failure=True))
+        self.assertIn("Failed to restart moonraker.service", self.run_script("uninstall", failure=True))
+        self.assertEqual(self.moon.read_text(), "[server]\n")
+
+    def runtime_paths(self, **env):
+        # A fresh KlipperScreen process does not inherit inline installer variables.
+        clean = {k: v for k, v in self.env.items() if not k.endswith("_DIR")}
+        code = ("from ks_includes.afc_lite.config_csv import brands_csv_path; "
+                "from ks_includes.afc_lite.settings import default_settings_path; "
+                "print(brands_csv_path()); print(default_settings_path())")
+        paths = subprocess.check_output([sys.executable, "-c", code], cwd=self.ks,
+                                        env={**clean, **env}, text=True)
+        return [Path(path) for path in paths.splitlines()]
+
+    def test_installed_runtime_finds_custom_config_without_installer_environment(self):
+        custom = self.home / "second printer/config"
+        self.env["PRINTER_CONFIG_DIR"] = str(custom)
+        self.run_script()
+        self.run_script()
+        folder = custom / "AFC_Touch"
+        self.assertEqual(self.runtime_paths(), [folder / "brands.csv", folder / "settings.cfg"])
+        self.assertTrue(all(p.is_file() for p in self.runtime_paths()))
+        other = self.home / "alternate"
+        self.assertEqual(self.runtime_paths(AFC_TOUCH_CONFIG_DIR=str(other)),
+                         [other / "brands.csv", other / "settings.cfg"])
+        self.run_script("uninstall")
+        self.assertEqual(list(self.helpers.parent.iterdir()), [])
+        self.assertFalse(self.exclude.exists())
+
+    def test_independent_preset_directory_and_runtime_environment(self):
+        folder = self.home / "custom presets"
+        self.env["AFC_TOUCH_CONFIG_DIR"] = str(folder)
+        self.run_script()
+        self.assertEqual(self.runtime_paths(), [folder / "brands.csv", folder / "settings.cfg"])
+        self.run_script("uninstall")
+        self.env.pop("AFC_TOUCH_CONFIG_DIR")
+        self.run_script()
+        self.assertEqual(self.runtime_paths()[1], self.cfg / "AFC_Touch/settings.cfg")
+        self.assertEqual(self.runtime_paths(PRINTER_CONFIG_DIR=str(folder))[1], folder / "AFC_Touch/settings.cfg")
+
+    def test_upgrading_old_exclude_rules_preserves_user_edits(self):
+        self.env["PRINTER_CONFIG_DIR"] = str(self.home / "custom")
+        for extra in ("", "custom.rule\n"):
+            with self.subTest(extra=extra):
+                self.run_script()
+                # v0.1.0 only excluded panel, helpers and icon.
+                old = "panels/afc_lite.py\nks_includes/afc_lite\nstyles/*/images/afc-lite.svg\n"
+                manifest = self.home / "custom/AFC_Touch/unmodified_backups/manifest.tsv"
+                digest = hashlib.sha256(self.exclude.read_bytes()).hexdigest()
+                manifest.write_text(manifest.read_text().replace(digest, hashlib.sha256(old.encode()).hexdigest()))
+                self.exclude.write_text(old + extra)
+                self.run_script()
+                self.run_script("uninstall")
+                if extra:
+                    self.assertEqual(self.exclude.read_text(), extra)
+                else:
+                    self.assertFalse(self.exclude.exists())
+
+    def test_uninstall_with_wrong_config_dir_preserves_custom_installation(self):
+        folder = self.home / "first printer"
+        self.env["PRINTER_CONFIG_DIR"] = str(folder)
+        self.run_script()
+        self.env.pop("PRINTER_CONFIG_DIR")
+        self.run_script("uninstall", failure=True)
+        self.assertTrue(self.panel.is_symlink())
+        self.assertEqual(self.runtime_paths()[1], folder / "AFC_Touch/settings.cfg")
 
     def test_new_config_with_later_edits_survives_reinstall_and_uninstall(self):
         self.run_script()

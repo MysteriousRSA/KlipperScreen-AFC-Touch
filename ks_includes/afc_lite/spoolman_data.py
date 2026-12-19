@@ -245,8 +245,10 @@ def find_matching_filament_id(
     vendor_id: Optional[int],
     material: str,
     color_hex: str,
+    extruder_temp: Optional[int] = None,
+    bed_temp: Optional[int] = None,
 ) -> Optional[int]:
-    """Find an existing Spoolman filament matching vendor, material, and color."""
+    """Reuse a filament only if it also matches any requested temperature settings."""
     target_mat = material.strip().upper()
     target_hex, ok = normalize_hex_color(color_hex)
     if not ok or not target_mat:
@@ -255,6 +257,10 @@ def find_matching_filament_id(
         v_obj = entry.get("vendor")
         v_id = _clean_optional_int(v_obj.get("id")) if isinstance(v_obj, dict) else _clean_optional_int(entry.get("vendor_id"))
         if vendor_id is not None and v_id != vendor_id:
+            continue
+        if extruder_temp is not None and _nonnegative_int(entry.get("settings_extruder_temp")) != extruder_temp:
+            continue
+        if bed_temp is not None and _nonnegative_int(entry.get("settings_bed_temp")) != bed_temp:
             continue
         mat = _clean_optional_str(entry.get("material")).upper()
         hex_val, hex_ok = normalize_hex_color(entry.get("color_hex"))

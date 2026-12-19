@@ -43,6 +43,8 @@ If you use custom paths, replace the last command in step 2 with the following, 
 KLIPPERSCREEN_DIR=/path/to/KlipperScreen PRINTER_CONFIG_DIR=/path/to/config ./scripts/install.sh
 ```
 
+KlipperScreen will use the `AFC_Touch` folder inside that config directory after a restart. Use the same paths for future installs and uninstalls.
+
 For unattended installation, `./scripts/install.sh --remove-official` backs up and removes the previous ArmoredTurtle screen add-on without asking.
 
 </details>
@@ -99,7 +101,7 @@ Tap a lane to open its details. Use KlipperScreen's **Back** button to return.
 <summary>Clearing a spool, synchronization and temperature limits</summary>
 
 - **Clear** asks AFC to remove the spool ID, material, color, weight and temperatures. It is unavailable when the lane uses `remember_spool`. The panel waits for the lane to report the change. If a change is unconfirmed, refresh before retrying.
-- **Save & Sync** creates a spool in Spoolman. If the target lane or printer changes, the panel leaves the new spool in inventory for manual assignment.
+- **Save & Sync** reuses a Spoolman filament only when the brand, material, color and both temperatures match. Otherwise it creates a separate filament so existing spools keep their settings. If the target lane or printer changes, the new spool stays in inventory for manual assignment.
 - New Spool preserves custom materials and weights. If the material cannot be sent to AFC or the weight is outside 1–10,000 g, select a valid value before saving. Zero remaining weight stays zero during synchronization.
 - Manual preheat is capped at 320°C for the nozzle and 160°C for the bed. The button shows the command target. Stored filament temperatures can be higher.
 
@@ -126,7 +128,7 @@ Open **⚙ Settings → Nozzle** and choose one option.
 
 Keep AFC Touch open until the unload finishes. Cooling applies only to **Unload** from the overview or lane details, outside a print. It skips paused jobs, lane changes, ejects and unloads started elsewhere. The panel checks that AFC is idle, the toolhead is clear and the nozzle is still hotter than the requested target. It leaves a lower target or a switched-off heater alone.
 
-If the unload fails or status is missing, cooling is skipped. Check the nozzle target before leaving the printer.
+Editing spool details keeps cooling scheduled. Starting a new lane action, switching bypass or preheating the nozzle cancels it. If the unload fails or status is missing, cooling is skipped. Check the nozzle target before leaving the printer.
 
 [Screen examples](#screenshots) · [Edit presets and back up settings](#config--backups) · [Uninstall](#uninstall) · [Development](#live-preview--development)
 
@@ -188,6 +190,8 @@ cd ~/KlipperScreen-AFC-Touch
 git pull --ff-only
 sudo systemctl restart KlipperScreen.service
 ```
+
+**Upgrading from v0.1.0 or earlier?** After updating the code, rerun the [installer](#install) once to restrict access to the existing `unmodified_backups` folder. If you use custom paths, supply them again so KlipperScreen can find your presets after a restart.
 
 <details>
 <summary><strong>Manual Moonraker <code>update_manager</code> snippet</strong></summary>
@@ -368,13 +372,14 @@ recent_materials = ASA-CF, PETG, PLA
 <details>
 <summary>Run the automated checks</summary>
 
-[GitHub Actions](.github/workflows/tests.yml) runs the Python suite on Linux with Python 3.8, 3.12 and 3.13, checks both shell scripts, audits contrast and tests the browser simulator with Node.js 22. It runs on pushes, pull requests and manual dispatch.
+[GitHub Actions](.github/workflows/tests.yml) runs the Python suite on Linux with Python 3.8, 3.12 and 3.13, checks the shell scripts, audits contrast and tests the browser simulator with Node.js 22. It runs on pushes, pull requests and manual dispatch.
 
 Run the same checks locally with Python 3.8+, Bash and Node.js 20+.
 
 ```bash
 python3 -m unittest discover -s tests -v
 python3 scripts/check_contrast.py
+bash -n scripts/common.sh
 bash -n scripts/install.sh
 bash -n scripts/uninstall.sh
 node --test tests/preview.test.cjs

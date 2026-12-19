@@ -16,31 +16,9 @@ if [[ "${1:-}" == "--force-restore" ]]; then
 fi
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-KS_DIR="${KLIPPERSCREEN_DIR:-${HOME}/KlipperScreen}"
-CONFIG_DIR="${PRINTER_CONFIG_DIR:-${HOME}/printer_data/config}"
-KS_CONF="${CONFIG_DIR}/KlipperScreen.conf"
-MOONRAKER_CONF="${CONFIG_DIR}/moonraker.conf"
-AFC_TOUCH_DIR="${AFC_TOUCH_CONFIG_DIR:-${CONFIG_DIR}/AFC_Touch}"
-
-MENU_CONF_NAME="afc_lite_menu.conf"
-INCLUDE_LINE="[include ${MENU_CONF_NAME}]"
-MOONRAKER_INC_NAME="moonraker_afc_touch.conf"
-MOONRAKER_INC_LINE="[include ${MOONRAKER_INC_NAME}]"
+source "${REPO_DIR}/scripts/common.sh"
 
 echo "=== AFC Touch for KlipperScreen — Uninstaller ==="
-
-sha256_file() {
-    local f="$1"
-    if [[ ! -f "${f}" ]]; then
-        printf "-"
-    elif command -v sha256sum >/dev/null 2>&1; then
-        sha256sum "${f}" | awk '{print $1}'
-    elif command -v shasum >/dev/null 2>&1; then
-        shasum -a 256 "${f}" | awk '{print $1}'
-    else
-        python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$f"
-    fi
-}
 
 strip_afc_lines() {
     local target="$1"
@@ -53,7 +31,7 @@ strip_afc_lines() {
     elif [[ "$1" == "$MOONRAKER_CONF" ]]; then
         awk -v line="$MOONRAKER_INC_LINE" '$0 != line' "$target" > "$tmp"
     else
-        awk '$0 != "panels/afc_lite.py" && $0 != "ks_includes/afc_lite" &&
+        awk '$0 != "panels/afc_lite.py" && $0 != "ks_includes/afc_lite" && $0 != "ks_includes/.afc-touch-config" &&
              $0 != "styles/*/images/afc-lite.svg"' "$target" > "$tmp"
     fi
     chmod --reference="$target" "$tmp"
@@ -65,6 +43,7 @@ BACKUP_DIR=""
 if [[ -d "${AFC_TOUCH_DIR}" ]]; then
     BACKUP_DIR="$(mktemp -d "${CONFIG_DIR}/AFC_Touch_backup_$(date +%Y%m%d_%H%M%S)_XXXXXX")"
     cp -a "${AFC_TOUCH_DIR}/." "${BACKUP_DIR}/"
+    chmod 700 "$BACKUP_DIR"
     echo "Backed up AFC_Touch to ${BACKUP_DIR}"
 fi
 
@@ -95,6 +74,11 @@ owned_link() {
 if [[ -n "$UNMOD_DIR" ]]; then
     while IFS=$'\t' read -r action target rel pre_sha post_sha; do
         case "$target" in
+            "$CONFIG_POINTER")
+                if [[ "$action" == CREATED && -f "$target" && ! -L "$target" && "$(sha256_file "$target")" == "$post_sha" ]]; then
+                    rm -- "$target"
+                fi
+                ;;
             "$KS_CONF"|"$MOONRAKER_CONF"|"$KS_EXCLUDE")
                 [[ -f "$target" ]] || continue
                 mkdir -p "$BACKUP_DIR/pre_uninstall_files"
@@ -105,7 +89,8 @@ if [[ -n "$UNMOD_DIR" ]]; then
                 elif [[ "$action" == MODIFIED && ( "$FORCE_RESTORE" == 1 || "$cur_sha" == "$post_sha" ) ]]; then
                     [[ -f "$UNMOD_DIR/$rel" && "$(sha256_file "$UNMOD_DIR/$rel")" == "$pre_sha" ]] ||
                         { echo "Missing or damaged backup for $target" >&2; exit 1; }
-                    cp -a "$UNMOD_DIR/$rel" "$(readlink -f "$target")"
+                    # Keep the live permissions even for older backups saved as 0644.
+                    cp "$UNMOD_DIR/$rel" "$(readlink -f "$target")"
                 elif [[ "$action" == SYMLINK && ! -L "$target" ]]; then
                     # Old manifests replaced symlinked configuration files.
                     echo "Keeping edited $target. Original link saved in $UNMOD_DIR/$rel."
@@ -153,21 +138,10 @@ if [[ -n "${BACKUP_DIR}" && -d "${AFC_TOUCH_DIR}" ]]; then
     rm -rf "${AFC_TOUCH_DIR}"
 fi
 
-if command -v systemctl >/dev/null 2>&1 && [[ -n "$(systemctl list-unit-files --no-legend --no-pager moonraker.service 2>/dev/null || true)" ]]; then
-    sudo systemctl restart moonraker.service || true
+if service_installed moonraker.service; then
+    restart_service moonraker.service
 fi
-
-if command -v systemctl >/dev/null 2>&1; then
-    for candidate in KlipperScreen.service klipperscreen.service; do
-        if [[ -n "$(systemctl list-unit-files --no-legend --no-pager "${candidate}" 2>/dev/null || true)" ]]; then
-            sudo systemctl reset-failed "${candidate}" >/dev/null 2>&1 || true
-            sudo systemctl kill -s SIGKILL "${candidate}" >/dev/null 2>&1 || true
-            sudo systemctl restart "${candidate}"
-            echo "Forcefully restarted ${candidate}."
-            break
-        fi
-    done
-fi
+restart_klipperscreen
 
 echo ""
 echo "AFC Touch uninstalled cleanly."

@@ -21,6 +21,15 @@ class TestLaneAlignment(PanelFixture):
 
 
 class TestGuards(PanelFixture):
+    def test_legacy_edit_dispatch_failure_is_visible(self):
+        p = self.panel
+        p._on_lane_selected("lane1")
+        p._on_open_edit(None)
+        p._screen._send_action = lambda *_: False
+        p._on_pick_material(p._settings_btn, "PETG")
+        self.assertIn("Could not", p._edit_notice.get_text())
+        self.assertFalse(p._settings.recent_materials)
+
     def test_quick_icon_follows_the_active_action(self):
         p = self.panel
         quick = p._quick_action_btn
@@ -202,6 +211,10 @@ class TestVirtualBypass(PanelFixture):
         p.activate()
 
     def send(self, method, params, callback):
+        if method == "printer.gcode.script":
+            self.sent_gcodes.append(params["script"])
+            callback({"result": "ok"})
+            return True
         self.assertEqual(method, "printer.objects.query")
         self.queries.append((params["objects"], callback))
         return True
@@ -216,6 +229,19 @@ class TestVirtualBypass(PanelFixture):
         data[self.physical] = {}
         data.update(extra)
         receive({"result": {"status": data}})
+
+    def test_sd_activity_between_taps_cancels_bypass_confirmation(self):
+        p = self.panel
+        self.report()
+        p._bypass_btn.click()
+        p.process_update("notify_status_update", {"virtual_sdcard": {"is_active": True}})
+        self.assertFalse(p._bypass_btn._sensitive)
+        p._bypass_btn.click()
+        self.report(virtual_sdcard={"is_active": False})
+        p._bypass_btn.click()
+        self.assertEqual(self.sent_gcodes, [])
+        p._bypass_btn.click()
+        self.assertEqual(self.sent_gcodes, ["SET_FILAMENT_SENSOR SENSOR=virtual_bypass ENABLE=1"])
 
     def test_round_trip_waits_for_new_poll_and_only_sends_switch(self):
         p = self.panel
@@ -775,6 +801,29 @@ class TestSpoolTransactions(PanelFixture):
         replies.pop()({"result": {"status": status}})
         self.assertEqual(self.sent_gcodes, [])
 
+
+    def test_creation_preserves_temperatures_without_mutating_other_spools(self):
+        p = self.panel
+        p._printer.data["AFC_stepper lane1"].update(material="PLA", weight=850, extruder_temp=225, bed_temp=65)
+        p._sync_from_printer()
+        request = self.start_create()
+        writes = []
+
+        def proxy(method, path, body=None):
+            if method == "GET":
+                if path == "/v1/vendor":
+                    return [{"id": 5, "name": request.brand}]
+                return [{"vendor_id": 5, "id": 77, "material": request.material, "color_hex": request.color_hex,
+                         "settings_extruder_temp": 195, "settings_bed_temp": 40}]
+            writes.append((method, path, body))
+            return {"id": 77 + len(writes)}
+
+        with patch.object(p, "_spoolman_proxy_call", side_effect=proxy):
+            p._spoolman_create_worker(request)
+        self.assertEqual([(m, path) for m, path, _ in writes], [("POST", "/v1/filament"), ("POST", "/v1/spool")])
+        self.assertEqual(writes[0][2]["settings_extruder_temp"], 225)
+        self.assertEqual(writes[0][2]["settings_bed_temp"], 65)
+        self.assertEqual(writes[1][2]["filament_id"], 78)
 
     def test_real_creation_worker_uses_snapshot_and_sends_one_spool_post(self):
         p = self.panel

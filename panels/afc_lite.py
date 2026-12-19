@@ -1109,6 +1109,8 @@ class Panel(ScreenPanel):
         self._new_bed_temp: int = 60
         self._edit_extruder_temp: int = 210
         self._edit_bed_temp: int = 60
+        self._edit_pending: Dict[str, Tuple[object, float]] = {}
+        self._latest_edit = None
         self._spool_changes: Dict[str, Tuple[Optional[int], int]] = {}
         self._submission: Optional[_SpoolSubmission] = None
         self._form_token = object()
@@ -2089,6 +2091,7 @@ class Panel(ScreenPanel):
 
     def deactivate(self) -> None:
         self._panel_active = False
+        self._edit_pending.clear()
         self._unload_request = None
         self._finish_creation(allow_assignment=False)
         for _, timer in self._spool_changes.values():
@@ -2202,6 +2205,10 @@ class Panel(ScreenPanel):
     def _merged_printer_data(self) -> Dict[str, Any]:
         printer_data = getattr(self._printer, "data", None)
         merged = dict(printer_data or {})
+        if self._poll_ws is not None:
+            # The latest complete query owns the list of lanes, even if the
+            # KlipperScreen subscription still contains removed objects.
+            merged = {k: v for k, v in merged.items() if not k.startswith(("AFC_stepper ", "AFC_lane "))}
         merged.update(self._afc_live_data)
         # A print reported by either source always wins over an idle snapshot.
         if self._notified_printing or self._host_printing():
@@ -2209,15 +2216,17 @@ class Panel(ScreenPanel):
         return merged
 
     def _host_printing(self) -> bool:
-        stats = (getattr(self._printer, "data", None) or {}).get("print_stats") or {}
-        return (str(stats.get("state")).lower() == "printing"
+        data = getattr(self._printer, "data", None) or {}
+        stats = data.get("print_stats") or {}
+        return (str(stats.get("state")).lower() == "printing" or afc_data.sd_print_active(data)
                 or getattr(self._printer, "state", None) == "printing")
 
     def _status_current(self) -> bool:
         if not self._panel_active:
             return False
         ws = getattr(self._screen, "_ws", None)
-        if getattr(ws, "connected", True) is False or getattr(ws, "closing", False):
+        if (ws is not self._poll_ws or (ws is None and hasattr(self._screen, "_ws"))
+                or getattr(ws, "connected", True) is False or getattr(ws, "closing", False)):
             return False
         if hasattr(ws, "send_method"):
             if self._last_poll is None or time.monotonic() - self._last_poll > 6:
@@ -2269,6 +2278,11 @@ class Panel(ScreenPanel):
             return False
         if self._unload_request and (not self._job_idle() or time.monotonic() >= self._unload_request.deadline):
             self._unload_request = None
+        for field, (token, deadline) in list(self._edit_pending.items()):
+            if time.monotonic() >= deadline or self._poll_ws is not getattr(self._screen, "_ws", None):
+                del self._edit_pending[field]
+                if token is self._latest_edit and self._stack.get_visible_child_name() == "edit":
+                    self._show_edit_feedback("Edit unconfirmed.", "error")
         if self._smart_target is not None and time.monotonic() >= self._smart_deadline:
             self._smart_target = None
             self._smart_notice = "Change unconfirmed. Check the sensor."
@@ -2297,11 +2311,18 @@ class Panel(ScreenPanel):
         ws = getattr(self._screen, "_ws", None)
         if ws is not None and hasattr(ws, "send_method"):
             try:
-                session = self._session
-                ws.send_method("printer.objects.list", {}, lambda response, *_:
-                               self._on_objects_list_response(response) if session is self._session else None)
+                self._request_object_list(ws)
             except Exception as exc:
                 logging.debug("AFC Touch objects.list failed: %s", exc)
+
+    def _request_object_list(self, ws) -> None:
+        session = self._session
+
+        def receive(response, *_):
+            if session is self._session and ws is getattr(self._screen, "_ws", None):
+                self._on_objects_list_response(response)
+
+        ws.send_method("printer.objects.list", {}, receive)
 
     def _on_objects_list_response(self, response: Any, *_args) -> None:
         if not self._panel_active or not isinstance(response, dict):
@@ -2351,7 +2372,7 @@ class Panel(ScreenPanel):
                     or serial <= self._accepted_serial):
                 return
             self._accepted_serial = serial
-            self._on_afc_query_response(response, started=started)
+            self._on_afc_query_response(response, started=started, requested=query_objs)
 
         try:
             if ws.send_method("printer.objects.query", {"objects": query_objs}, receive) is False:
@@ -2360,16 +2381,15 @@ class Panel(ScreenPanel):
             logging.debug("AFC Touch poll failed: %s", exc)
             receive(None)
 
-    def _on_afc_query_response(self, response: Any, *_args, started=None) -> None:
+    def _on_afc_query_response(self, response: Any, *_args, started=None, requested=None) -> None:
         if not self._panel_active:
             return
         result = response.get("result") if isinstance(response, dict) else None
         status = result.get("status") if isinstance(result, dict) else None
         if not isinstance(status, dict) or not status or (
             started is not None and (
-                time.monotonic() - started > 6 or "state" not in (status.get("print_stats") or {})
-                or any(not isinstance(status.get(name), dict) for name in self._afc_objects
-                       if name == "AFC" or name.startswith(("AFC_stepper ", "AFC_lane ")))
+                time.monotonic() - started > 6
+                or not afc_data.complete_afc_snapshot(status, requested or self._afc_objects)
             )
         ):
             self._fallback_spools.clear()
@@ -2385,6 +2405,11 @@ class Panel(ScreenPanel):
         self._last_poll = time.monotonic() if started is None else started
         changed = self._force_sync_once or not was_current or cooling_down
         self._force_sync_once = False
+        if started is not None:
+            for name in list(self._afc_live_data):
+                if name.startswith("AFC_") and name not in status:
+                    del self._afc_live_data[name]
+                    changed = True
         # Replace optional objects on every snapshot, even when dropped. Never
         # carry a cached switch into a fresh AFC poll.
         if started is not None or "AFC" in status:
@@ -3342,9 +3367,7 @@ class Panel(ScreenPanel):
         ws = getattr(self._screen, "_ws", None)
         if ws is not None and hasattr(ws, "send_method"):
             try:
-                session = self._session
-                ws.send_method("printer.objects.list", {}, lambda response, *_:
-                               self._on_objects_list_response(response) if session is self._session else None)
+                self._request_object_list(ws)
                 return
             except Exception as exc:
                 logging.debug("AFC Touch refresh objects.list failed: %s", exc)
@@ -3402,7 +3425,11 @@ class Panel(ScreenPanel):
     def _on_refresh_all(self, widget: Gtk.Widget) -> None:
         """Resync loaded Spoolman spools, reload config presets, and refresh Moonraker."""
         self._reset_confirmation()
-        self._settings = load_settings()
+        settings = load_settings()
+        if (settings.after_unload != self._settings.after_unload
+                or settings.standby_temp != self._settings.standby_temp):
+            self._unload_request = None
+        self._settings = settings
         self._reload_csv_presets()
         self._clear_refresh_timers()
         self._fallback_spools.clear()
@@ -3449,8 +3476,6 @@ class Panel(ScreenPanel):
     def _send_gcode(self, widget: Gtk.Widget, script: str, on_complete=None) -> bool:
         if self._actions_locked():
             return False
-        if on_complete is None:
-            self._unload_request = None
         logging.info("AFC Lite sending G-code: %s", script)
         try:
             if on_complete is not None:
@@ -3499,6 +3524,7 @@ class Panel(ScreenPanel):
             self._bypass_feedback("Bypass failed")
             self._render_header()
             return
+        self._unload_request = None
         self._accepted_serial = self._poll_serial
         self._bypass_target = target
         self._bypass_deadline = time.monotonic() + 6
@@ -3614,6 +3640,7 @@ class Panel(ScreenPanel):
                 and status.get("virtual_sdcard", {}).get("is_active") is False)
 
     def _start_unload(self, widget, lane: LaneInfo) -> bool:
+        self._unload_request = None
         mode = self._settings.after_unload
         target = {"last": self._load_target, "standby": self._settings.standby_temp, "off": 0}.get(mode)
         if (target is None or not self._cooling_available(self._afc_live_data)
@@ -3657,7 +3684,7 @@ class Panel(ScreenPanel):
         unloaded = any((status.get(f"{kind} {request.lane}") or {}).get("tool_loaded") is False
                        for kind in ("AFC_lane", "AFC_stepper"))
         if (request.socket is not self._poll_ws or time.monotonic() >= request.deadline
-                or not self._cooling_available(status) or self._actions_locked() or self._manual_refresh
+                or not self._cooling_available(status) or self._actions_locked()
                 or "current_load" not in afc or self._state.current_load
                 or self._state.current_state.lower() not in ("idle", "ready")
                 or afc.get("error_state") is not False
@@ -3690,6 +3717,8 @@ class Panel(ScreenPanel):
             sent = self._start_unload(widget, lane)
         else:
             sent = self._send_gcode(widget, script)
+            if sent:
+                self._unload_request = None
         if sent:
             self._last_motion_gcode_ts = now
             if feedback:
@@ -3968,7 +3997,9 @@ class Panel(ScreenPanel):
         if lane is None:
             return
         self._reset_confirmation()
+        self._edit_pending.clear()
         self._edit_notice.set_text("")
+        self._edit_notice.set_no_show_all(True)
         self._edit_notice.hide()
         self._render_edit_view(lane)
         self._stack.set_visible_child_name("edit")
@@ -4007,6 +4038,23 @@ class Panel(ScreenPanel):
             btn.connect("clicked", lambda w, c=chex, n=cname, cb=on_pick: cb(w, c, n))
             grid.attach(btn, idx % col_cols, idx // col_cols, 1, 1)
 
+    def _render_edit_materials(self, current: str) -> None:
+        for child in self._edit_material_grid.get_children():
+            self._edit_material_grid.remove(child)
+            child.destroy()
+        cols = self._layout.material_columns
+        choices = top_material_choices(
+            self._settings.recent_materials, slots=cols * 2, csv_materials=self._csv_materials
+        )
+        for idx, mat in enumerate(choices):
+            btn = self._make_choice_button(mat, active=(current == mat))
+            btn.connect("clicked", lambda w, m=mat: self._on_pick_material(w, m))
+            self._edit_material_grid.attach(btn, idx % cols, idx // cols, 1, 1)
+        more = self._make_choice_button("More...")
+        more.connect("clicked", lambda _w: self._on_open_more_materials("edit"))
+        self._edit_material_grid.attach(more, len(choices) % cols, len(choices) // cols, 1, 1)
+        self._edit_material_grid.show_all()
+
     def _render_edit_view(self, lane: LaneInfo) -> None:
         self._reload_csv_presets()
         self._edit_title.set_text(f"Edit · {lane.display_name}")
@@ -4023,7 +4071,6 @@ class Panel(ScreenPanel):
         self._refresh_edit_temp_labels()
 
         for grid in (
-            self._edit_material_grid,
             self._edit_color_grid,
             self._edit_runout_grid,
             self._edit_brand_grid,
@@ -4032,20 +4079,7 @@ class Panel(ScreenPanel):
                 grid.remove(child)
                 child.destroy()
 
-        mat_cols = self._layout.material_columns
-        mat_choices = top_material_choices(
-            self._settings.recent_materials,
-            slots=mat_cols * 2,
-            csv_materials=self._csv_materials,
-        )
-        for idx, mat in enumerate(mat_choices):
-            btn = self._make_choice_button(mat, active=(lane.material == mat))
-            btn.connect("clicked", lambda w, m=mat: self._on_pick_material(w, m))
-            self._edit_material_grid.attach(btn, idx % mat_cols, idx // mat_cols, 1, 1)
-
-        more_mat_btn = self._make_choice_button("More...", active=False)
-        more_mat_btn.connect("clicked", lambda _w: self._on_open_more_materials("edit"))
-        self._edit_material_grid.attach(more_mat_btn, len(mat_choices) % mat_cols, len(mat_choices) // mat_cols, 1, 1)
+        self._render_edit_materials(lane.material)
 
         self._attach_color_swatch_grid(
             self._edit_color_grid,
@@ -4102,6 +4136,7 @@ class Panel(ScreenPanel):
             return
         temp = afc_data.nozzle_target(lane.extruder_temp)
         if self._send_gcode(widget, gcode_preheat(temp)):
+            self._unload_request = None
             self._show_temporary_feedback(f"Heating nozzle to {temp}°C...")
 
     def _on_preheat_bed_clicked(self, widget: Gtk.Widget) -> None:
@@ -4124,10 +4159,51 @@ class Panel(ScreenPanel):
                 ctx.remove_class("afc-choice-current")
                 ctx.remove_class("active")
 
-    def _show_edit_feedback(self, text: str) -> None:
+    def _show_edit_feedback(self, text: str, level="ok") -> None:
+        ctx = self._edit_notice.get_style_context()
+        for kind in ("ok", "info", "error"):
+            ctx.remove_class(f"afc-notice-{kind}")
+        ctx.add_class(f"afc-notice-{level}")
         self._edit_notice.set_text(text)
         self._edit_notice.set_no_show_all(False)
         self._edit_notice.show()
+
+    def _send_edit(self, widget, script, field, message, grid=None, on_accept=None) -> None:
+        """Only apply an edit to the form that submitted it, after dispatch succeeds."""
+        session, lane = self._session, self._selected_lane
+        ws = getattr(self._screen, "_ws", None)
+        token = self._latest_edit = object()
+        pending = self._edit_pending[field] = (token, time.monotonic() + 6)
+        can_confirm = hasattr(ws, "send_method")
+
+        def finish(success):
+            if self._edit_pending.get(field) is not pending:
+                return
+            if (not self._panel_active or session is not self._session or lane != self._selected_lane
+                    or ws is not getattr(self._screen, "_ws", None) or self._stack.get_visible_child_name() != "edit"):
+                return
+            self._edit_pending.pop(field)
+            if not success:
+                if token is self._latest_edit:
+                    self._show_edit_feedback(f"Could not set {field}.", "error")
+                return
+            if grid is not None and widget in grid.get_children():
+                self._highlight_edit_choice(grid, widget)
+            if on_accept:
+                on_accept()
+            if token is self._latest_edit:
+                if can_confirm:
+                    self._show_edit_feedback(message)
+                else:
+                    self._show_edit_feedback(f"Sent {field} request.", "info")
+
+        def completed(response, *_):
+            finish(isinstance(response, dict) and "error" not in response and response.get("result") == "ok")
+
+        self._show_edit_feedback("Request pending…", "info")
+        sent = self._send_gcode(widget, script, completed if can_confirm else None)
+        if not sent or not can_confirm:
+            finish(sent)
 
     def _on_pick_runout(self, widget: Gtk.Widget, target: Optional[str], label: str) -> None:
         if self._actions_locked() or self._selected_lane is None:
@@ -4135,10 +4211,8 @@ class Panel(ScreenPanel):
         lane = self._state.get_lane(self._selected_lane)
         if lane is None:
             return
-        self._send_gcode(widget, gcode_set_runout(lane.name, target))
-        self._highlight_edit_choice(self._edit_runout_grid, widget)
-        msg = f"Cleared backup for {lane.display_name}" if target is None else f"Set {lane.display_name} backup to {label}"
-        self._show_edit_feedback(msg)
+        msg = "Backup cleared" if target is None else f"Set backup to {label}"
+        self._send_edit(widget, gcode_set_runout(lane.name, target), "backup", msg, self._edit_runout_grid)
 
     def _on_pick_material(self, widget: Gtk.Widget, material: str) -> None:
         if self._actions_locked() or self._selected_lane is None:
@@ -4147,17 +4221,23 @@ class Panel(ScreenPanel):
         if lane is None:
             return
         if not afc_data.valid_material(material):
-            self._show_edit_feedback("Unsupported material name. Check materials.csv.")
+            self._show_edit_feedback("Unsupported material name. Check materials.csv.", "error")
             return
-        self._settings = push_recent_material(self._settings, material)
-        save_settings(self._settings)
-        self._send_gcode(widget, gcode_set_material(lane.name, material))
-        self._highlight_edit_choice(self._edit_material_grid, widget)
-        self._edit_extruder_temp, self._edit_bed_temp = default_temps_for_material(
-            material, csv_temps=self._csv_temps
-        )
-        self._refresh_edit_temp_labels()
-        self._show_edit_feedback(f"Set {lane.display_name} material to {material}")
+        temps = self._edit_extruder_temp, self._edit_bed_temp
+
+        def accepted():
+            self._settings = push_recent_material(self._settings, material)
+            save_settings(self._settings)
+            if widget not in self._edit_material_grid.get_children():
+                self._render_edit_materials(material)
+            if temps == (self._edit_extruder_temp, self._edit_bed_temp):
+                self._edit_extruder_temp, self._edit_bed_temp = default_temps_for_material(
+                    material, csv_temps=self._csv_temps
+                )
+                self._refresh_edit_temp_labels()
+
+        self._send_edit(widget, gcode_set_material(lane.name, material), "material",
+                        f"Set material to {material}", self._edit_material_grid, accepted)
 
     def _on_pick_color(self, widget: Gtk.Widget, color_hex: str, color_label: str) -> None:
         if self._actions_locked() or self._selected_lane is None:
@@ -4165,9 +4245,8 @@ class Panel(ScreenPanel):
         lane = self._state.get_lane(self._selected_lane)
         if lane is None:
             return
-        self._send_gcode(widget, gcode_set_color(lane.name, color_hex))
-        self._highlight_edit_choice(self._edit_color_grid, widget)
-        self._show_edit_feedback(f"Set {lane.display_name} color to {color_label}")
+        self._send_edit(widget, gcode_set_color(lane.name, color_hex), "color",
+                        f"Set color to {color_label}", self._edit_color_grid)
 
     def _on_pick_edit_brand(self, widget: Gtk.Widget, brand: str) -> None:
         if self._selected_lane is None:
@@ -4496,12 +4575,9 @@ class Panel(ScreenPanel):
         lane = self._state.get_lane(self._selected_lane)
         if lane is None:
             return
-        self._send_gcode(
-            widget,
-            gcode_set_spool_temp(lane.name, self._edit_extruder_temp, self._edit_bed_temp),
-        )
-        self._show_edit_feedback(
-            f"Set {lane.display_name} temps to {self._edit_extruder_temp}°C / {self._edit_bed_temp}°C"
+        self._send_edit(
+            widget, gcode_set_spool_temp(lane.name, self._edit_extruder_temp, self._edit_bed_temp), "temperatures",
+            f"Set {self._edit_extruder_temp}°C / {self._edit_bed_temp}°C"
         )
 
     def _on_new_select_material(self, widget: Gtk.Widget, material: str) -> None:
@@ -4543,30 +4619,16 @@ class Panel(ScreenPanel):
             self._all_materials_grid.attach(btn, idx % cols, idx // cols, 1, 1)
 
     def _on_pick_material_from_more(self, widget: Gtk.Widget, material: str) -> None:
+        if self._materials_return_page == "edit":
+            self._stack.set_visible_child_name("edit")
+            self._edit_page.show_all()
+            if self._actions_locked():
+                self._show_edit_feedback("Cannot change material while printing or busy", "error")
+            else:
+                self._on_pick_material(widget, material)
+            return
         self._settings = push_recent_material(self._settings, material)
         save_settings(self._settings)
-        if self._materials_return_page == "edit" and self._selected_lane is not None:
-            if not afc_data.valid_material(material):
-                self._show_edit_feedback("Unsupported material name. Check materials.csv.")
-                self._stack.set_visible_child_name("edit")
-                return
-            if self._actions_locked():
-                self._show_edit_feedback("Cannot change material while printing or busy")
-                self._stack.set_visible_child_name("edit")
-                self._edit_page.show_all()
-                return
-            lane = self._state.get_lane(self._selected_lane)
-            if lane is not None:
-                self._send_gcode(widget, gcode_set_material(lane.name, material))
-                self._render_edit_view(lane)
-                self._edit_extruder_temp, self._edit_bed_temp = default_temps_for_material(
-                    material, csv_temps=self._csv_temps
-                )
-                self._refresh_edit_temp_labels()
-                self._show_edit_feedback(f"Set {lane.display_name} material to {material}")
-                self._stack.set_visible_child_name("edit")
-                self._edit_page.show_all()
-                return
         self._new_material = material
         self._new_extruder_temp, self._new_bed_temp = default_temps_for_material(
             material, csv_temps=self._csv_temps
@@ -4749,7 +4811,7 @@ class Panel(ScreenPanel):
                 vendor_id = extract_created_id(created_v)
 
             filaments = self._spoolman_proxy_call("GET", "/v1/filament")
-            filament_id = find_matching_filament_id(filaments, vendor_id, material, chex)
+            filament_id = find_matching_filament_id(filaments, vendor_id, material, chex, ext_temp, bed_temp)
             if filament_id is None:
                 density = MATERIAL_DENSITIES.get(material, 1.24)
                 f_payload = build_filament_payload(

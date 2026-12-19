@@ -33,19 +33,10 @@ done
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-KS_DIR="${KLIPPERSCREEN_DIR:-${HOME}/KlipperScreen}"
-CONFIG_DIR="${PRINTER_CONFIG_DIR:-${HOME}/printer_data/config}"
-KS_CONF="${CONFIG_DIR}/KlipperScreen.conf"
-MOONRAKER_CONF="${CONFIG_DIR}/moonraker.conf"
-AFC_TOUCH_DIR="${AFC_TOUCH_CONFIG_DIR:-${CONFIG_DIR}/AFC_Touch}"
+source "${SCRIPT_DIR}/common.sh"
 UNMOD_DIR="${AFC_TOUCH_DIR}/unmodified_backups"
 UNMOD_FILES_DIR="${UNMOD_DIR}/files"
 MANIFEST="${UNMOD_DIR}/manifest.tsv"
-
-MENU_CONF_NAME="afc_lite_menu.conf"
-INCLUDE_LINE="[include ${MENU_CONF_NAME}]"
-MOONRAKER_INC_NAME="moonraker_afc_touch.conf"
-MOONRAKER_INC_LINE="[include ${MOONRAKER_INC_NAME}]"
 
 echo "=== AFC Touch for KlipperScreen — Installer ==="
 echo "Repository:    ${REPO_DIR}"
@@ -146,7 +137,7 @@ handle_official_afc_addon() {
 
     if [[ -f "${KS_CONF}" ]]; then
         local tmp_ks
-        tmp_ks="$(mktemp)"
+        tmp_ks="$(mktemp "${KS_CONF}.XXXXXX")"
         local preserve=false
         while IFS= read -r line || [[ -n "${line}" ]]; do
             if [[ "${line}" == "#~# --- Do not edit below this line. This section is auto generated --- #~#" ]]; then
@@ -161,14 +152,16 @@ handle_official_afc_addon() {
             fi
             printf "%s\n" "${line}" >> "${tmp_ks}"
         done < "${KS_CONF}"
+        chmod --reference="$KS_CONF" "$tmp_ks"
         mv "${tmp_ks}" "$(readlink -f "${KS_CONF}")"
         echo "Removed [include AFC_menu.conf] from ${KS_CONF}" >> "${log_file}"
     fi
 
     if [[ -f "${KS_DIR}/.git/info/exclude" ]]; then
         local tmp_ex
-        tmp_ex="$(mktemp)"
+        tmp_ex="$(mktemp "${KS_DIR}/.git/info/exclude.XXXXXX")"
         awk '$0 != "panels/AFC.py" && $0 != "**/afc_icons"' "${KS_DIR}/.git/info/exclude" > "${tmp_ex}"
+        chmod --reference="${KS_DIR}/.git/info/exclude" "$tmp_ex"
         mv "${tmp_ex}" "$(readlink -f "${KS_DIR}/.git/info/exclude")"
         echo "Cleaned official exclude rules in ${KS_DIR}/.git/info/exclude" >> "${log_file}"
     fi
@@ -211,20 +204,8 @@ if [[ ! -d "${AFC_TOUCH_DIR}" ]]; then
 fi
 
 mkdir -p "${UNMOD_FILES_DIR}"
+chmod 700 "$UNMOD_DIR"
 touch "${MANIFEST}"
-
-sha256_file() {
-    local f="$1"
-    if [[ ! -f "${f}" ]]; then
-        printf "-"
-    elif command -v sha256sum >/dev/null 2>&1; then
-        sha256sum "${f}" | awk '{print $1}'
-    elif command -v shasum >/dev/null 2>&1; then
-        shasum -a 256 "${f}" | awk '{print $1}'
-    else
-        python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$f"
-    fi
-}
 
 manifest_has_target() {
     local target="$1"
@@ -310,24 +291,28 @@ backup_unmodified_target() {
         grep -Fxv \
             -e "panels/afc_lite.py" \
             -e "ks_includes/afc_lite" \
+            -e "ks_includes/.afc-touch-config" \
             -e "styles/*/images/afc-lite.svg" \
             "${UNMOD_DIR}/${rel}" > "${UNMOD_DIR}/${rel}.clean" || true
         mv "${UNMOD_DIR}/${rel}.clean" "${UNMOD_DIR}/${rel}"
     fi
-    chmod 644 "${UNMOD_DIR}/${rel}" 2>/dev/null || true
+    chmod --reference="$target" "${UNMOD_DIR}/${rel}"
     pre_sha="$(sha256_file "${UNMOD_DIR}/${rel}")"
     printf "MODIFIED\t%s\t%s\t%s\t-\n" "${target}" "${rel}" "${pre_sha}" >> "${MANIFEST}"
 }
 
 update_manifest_post_sha() {
-    local target="$1"
-    # Keep the first installed digest. Reinstalling must not adopt manual edits.
+    local target="$1" previous="${2:-}"
+    # An upgrade can extend our own unchanged exclude rules. Never adopt a
+    # user's changes or assume an old entry with no digest is unchanged.
     local post_sha
     post_sha="$(sha256_file "${target}")"
     local tmp
     tmp="$(mktemp)"
-    awk -F'\t' -v OFS='\t' -v t="${target}" -v s="${post_sha}" -v prior="$prior_manifest_lines" '{
-        if (NR > prior && $2 == t && ($1 == "MODIFIED" || $1 == "CREATED") && $5 == "-") $5 = s;
+    awk -F'\t' -v OFS='\t' -v t="${target}" -v s="${post_sha}" -v prior="$prior_manifest_lines" -v prev="$previous" '{
+        fresh = NR > prior && $5 == "-"
+        unchanged = prev != "" && prev != "-" && $5 == prev
+        if ((fresh || unchanged) && $2 == t && ($1 == "MODIFIED" || $1 == "CREATED")) $5 = s
         print;
     }' "${MANIFEST}" > "${tmp}"
     mv "${tmp}" "${MANIFEST}"
@@ -341,18 +326,29 @@ ln -sfn "${REPO_DIR}/panels/afc_lite.py" "${KS_DIR}/panels/afc_lite.py"
 backup_unmodified_target "${KS_DIR}/ks_includes/afc_lite" "SYMLINK"
 ln -sfn "${REPO_DIR}/ks_includes/afc_lite" "${KS_DIR}/ks_includes/afc_lite"
 
+patterns=("panels/afc_lite.py" "ks_includes/afc_lite" "styles/*/images/afc-lite.svg")
+if [[ "$PRESET_PATH" != "$HOME/printer_data/config/AFC_Touch" ]]; then
+    if [[ ! -e "$CONFIG_POINTER" ]]; then
+        backup_unmodified_target "$CONFIG_POINTER" "MODIFY"
+        (umask 077; printf '%s\n' "$PRESET_PATH" > "$CONFIG_POINTER")
+        update_manifest_post_sha "$CONFIG_POINTER"
+    fi
+    patterns+=("ks_includes/.afc-touch-config")
+fi
+
 # Exclude our symlinks from KlipperScreen's local git status so Moonraker
 # update_manager does not report untracked source files.
 KS_EXCLUDE="${KS_DIR}/.git/info/exclude"
 if [[ -d "${KS_DIR}/.git/info" ]]; then
     backup_unmodified_target "${KS_EXCLUDE}" "MODIFY"
     touch "${KS_EXCLUDE}"
-    for pattern in "panels/afc_lite.py" "ks_includes/afc_lite" "styles/*/images/afc-lite.svg"; do
+    previous_exclude="$(sha256_file "$KS_EXCLUDE")"
+    for pattern in "${patterns[@]}"; do
         if ! grep -Fqx "${pattern}" "${KS_EXCLUDE}"; then
             printf "%s\n" "${pattern}" >> "${KS_EXCLUDE}"
         fi
     done
-    update_manifest_post_sha "${KS_EXCLUDE}"
+    update_manifest_post_sha "${KS_EXCLUDE}" "$previous_exclude"
 fi
 
 # 2. Link menu icon into available KlipperScreen theme icon folders
@@ -377,9 +373,10 @@ if [[ ! -f "${KS_CONF}" ]]; then
     printf "%s\n" "${INCLUDE_LINE}" > "${KS_CONF}"
     echo "Created ${KS_CONF} with AFC Touch include."
 elif ! grep -Fq "${INCLUDE_LINE}" "${KS_CONF}"; then
-    TMP_FILE="$(mktemp)"
+    TMP_FILE="$(mktemp "${KS_CONF}.XXXXXX")"
     printf "%s\n\n" "${INCLUDE_LINE}" > "${TMP_FILE}"
     cat "${KS_CONF}" >> "${TMP_FILE}"
+    chmod --reference="$KS_CONF" "$TMP_FILE"
     mv "${TMP_FILE}" "$(readlink -f "${KS_CONF}")"
     echo "Added '${INCLUDE_LINE}' to ${KS_CONF}."
 else
@@ -394,17 +391,18 @@ ln -sfn "${REPO_DIR}/config/${MOONRAKER_INC_NAME}" "${CONFIG_DIR}/${MOONRAKER_IN
 
 if [[ -f "${MOONRAKER_CONF}" ]]; then
     backup_unmodified_target "${MOONRAKER_CONF}" "MODIFY"
+    added_include=false
     if ! grep -Fq "${MOONRAKER_INC_LINE}" "${MOONRAKER_CONF}" && ! grep -Fq "[update_manager afc_touch]" "${MOONRAKER_CONF}"; then
         printf "\n%s\n" "${MOONRAKER_INC_LINE}" >> "${MOONRAKER_CONF}"
         echo "Added '${MOONRAKER_INC_LINE}' to ${MOONRAKER_CONF}."
-        if command -v systemctl >/dev/null 2>&1 && [[ -n "$(systemctl list-unit-files --no-legend --no-pager moonraker.service 2>/dev/null || true)" ]]; then
-            sudo systemctl restart moonraker.service
-            echo "Moonraker restarted."
-        fi
+        added_include=true
     else
         echo "Moonraker update_manager already configured."
     fi
     update_manifest_post_sha "${MOONRAKER_CONF}"
+    if [[ "$added_include" == true ]] && service_installed moonraker.service; then
+        restart_service moonraker.service
+    fi
 else
     echo "Note: ${MOONRAKER_CONF} not found; skipping Moonraker update_manager setup."
 fi
@@ -417,30 +415,9 @@ if command -v python3 >/dev/null 2>&1; then
         || echo "Note: Could not pre-seed ${AFC_TOUCH_DIR}; it will be created on first open."
 fi
 
-# 6. Forcefully restart KlipperScreen service if systemd is available
-echo "[6/6] Forcefully restarting KlipperScreen..."
-force_restart_klipperscreen() {
-    command -v systemctl >/dev/null 2>&1 || return 1
-    local svc=""
-    for candidate in KlipperScreen.service klipperscreen.service; do
-        if [[ -n "$(systemctl list-unit-files --no-legend --no-pager "${candidate}" 2>/dev/null || true)" ]]; then
-            svc="${candidate}"
-            break
-        fi
-    done
-    if [[ -z "${svc}" ]]; then
-        return 1
-    fi
-    sudo systemctl reset-failed "${svc}" >/dev/null 2>&1 || true
-    sudo systemctl kill -s SIGKILL "${svc}" >/dev/null 2>&1 || true
-    sudo systemctl restart "${svc}"
-    echo "Forcefully restarted ${svc}."
-    return 0
-}
-
-if ! force_restart_klipperscreen; then
-    echo "Note: KlipperScreen.service not detected via systemd. Please restart KlipperScreen manually."
-fi
+# 6. Restart KlipperScreen after the configuration and backups are complete.
+echo "[6/6] Restarting KlipperScreen..."
+restart_klipperscreen
 
 echo ""
 echo "Done! Unmodified file backups stored in ${UNMOD_DIR}."
