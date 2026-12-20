@@ -22,6 +22,9 @@ MENU_CONF_NAME="afc_lite_menu.conf"
 INCLUDE_LINE="[include ${MENU_CONF_NAME}]"
 MOONRAKER_INC_NAME="moonraker_afc_touch.conf"
 MOONRAKER_INC_LINE="[include ${MOONRAKER_INC_NAME}]"
+OFFICIAL_INCLUDE_LINE="[include AFC_menu.conf]"
+OFFICIAL_DISABLED_LINE="# [include AFC_menu.conf] # disabled by AFC Touch"
+OFFICIAL_STATE_NAME="official_addon_state.tsv"
 
 sha256_file() {
     local f="$1"

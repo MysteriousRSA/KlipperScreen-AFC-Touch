@@ -280,10 +280,64 @@ class TestInstallation(unittest.TestCase):
     def test_verified_migration_and_clean_removal(self):
         original = self.ks / "panels/AFC.py"
         original.write_text("panel")
+        icons = self.ks / "afc_icons"
+        icons.mkdir()
+        (icons / "logo.svg").write_text("icon")
+        menu = self.cfg / "AFC_menu.conf"
+        menu.write_text("menu")
+        icon_src = self.home / "AFC-Klipper-Screen-Add-On/icons/afc.svg"
+        icon_src.parent.mkdir(parents=True)
+        icon_src.write_text("official-svg")
+        icon_link = self.ks / "styles/test/images/afc.svg"
+        icon_link.symlink_to(icon_src)
+        self.exclude.write_text("panels/AFC.py\n**/afc_icons\n")
         self.conf.write_text("[include AFC_menu.conf]\n[main]\n")
-        self.run_script("install", "--remove-official")
+        self.run_script("install", "--disable-official")
         backup = next((self.cfg / "AFC_Touch").glob("official_addon_backup_*/AFC.py"))
         self.assertEqual(backup.read_text(), "panel")
-        self.assertFalse(original.exists())
+        # Originals (including symlinks) remain intact in place; only [include AFC_menu.conf] is disabled.
+        self.assertEqual(original.read_text(), "panel")
+        self.assertEqual((icons / "logo.svg").read_text(), "icon")
+        self.assertEqual(menu.read_text(), "menu")
+        self.assertTrue(icon_link.is_symlink())
+        self.assertEqual(os.readlink(icon_link), str(icon_src))
+        self.assertIn("panels/AFC.py", self.exclude.read_text())
+        self.assertIn("# [include AFC_menu.conf] # disabled by AFC Touch", self.conf.read_text())
+        self.assertIn("[include afc_lite_menu.conf]", self.conf.read_text())
+        self.assertNotIn("\n[include AFC_menu.conf]\n", "\n" + self.conf.read_text())
+        # Reinstall is idempotent (no active include, no re-prompt, preserves backup & originals).
+        self.assertIn("already backed up and disabled", self.run_script("install"))
+        # User edits KlipperScreen.conf while AFC Touch is active; official file and symlink get removed.
+        self.conf.write_text(self.conf.read_text() + "theme: custom\n")
+        original.unlink()
+        icon_link.unlink()
         self.run_script("uninstall")
-        self.assertEqual(self.conf.read_text(), "[main]\n")
+        # Uninstall restores missing official files/symlinks, re-enables [include AFC_menu.conf],
+        # preserves later user edits, and removes AFC Touch.
+        self.assertEqual(original.read_text(), "panel")
+        self.assertEqual((icons / "logo.svg").read_text(), "icon")
+        self.assertEqual(menu.read_text(), "menu")
+        self.assertTrue(icon_link.is_symlink())
+        self.assertEqual(os.readlink(icon_link), str(icon_src))
+        self.assertFalse(self.panel.is_symlink())
+        self.assertEqual(self.conf.read_text(), "[include AFC_menu.conf]\n[main]\ntheme: custom\n")
+        # Second uninstall leaves the restored official addon untouched.
+        self.run_script("uninstall")
+        self.assertEqual(self.conf.read_text(), "[include AFC_menu.conf]\n[main]\ntheme: custom\n")
+        self.assertEqual(original.read_text(), "panel")
+
+    def test_legacy_official_backup_restores_files_and_reenables_include(self):
+        self.conf.write_text("[main]\n")
+        self.run_script("install")
+        # Simulate backup created by the previous installer (removed files + official_backup.log).
+        off = self.cfg / "AFC_Touch/official_addon_backup_20260101_000000_abc123"
+        off.mkdir()
+        (off / "AFC.py").write_text("legacy panel")
+        (off / "AFC_menu.conf").write_text("legacy menu")
+        (off / "git_info_exclude").write_text("panels/AFC.py\n**/afc_icons\n")
+        (off / "official_backup.log").write_text("Removed [include AFC_menu.conf] from " + str(self.conf) + "\n")
+        self.run_script("uninstall")
+        self.assertEqual((self.ks / "panels/AFC.py").read_text(), "legacy panel")
+        self.assertEqual((self.cfg / "AFC_menu.conf").read_text(), "legacy menu")
+        self.assertIn("[include AFC_menu.conf]", self.conf.read_text())
+        self.assertIn("panels/AFC.py", self.exclude.read_text())
