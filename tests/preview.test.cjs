@@ -633,3 +633,34 @@ test("pipe builder applyTopology adapts screen for multiple MMUs per tool and un
   assert.match(root.innerHTML, /● ViViD \(4\)/);
   assert.match(root.innerHTML, /→ BT-554 \(4\)/);
 });
+
+test("loading and unloading in multi-MMU/custom_topology preserves scenario and targets lane heater", () => {
+  const {sim, fire, click, render, commands} = preview("?w=800&h=480&scenario=multi_mmu");
+  sim.afterUnload = "standby";
+  sim.standbyTemp = 150;
+  // Load lane2 (extruder) while lane5 (extruder1) is on shuttle -> preserves multi_mmu, docks lane5, sets lane2 on_shuttle.
+  sim.selectedLane = "lane2";
+  sim.subpage = "detail";
+  render();
+  click("primaryBtn");
+  fire(sim.motionTimer);
+  assert.equal(sim.scenario, "multi_mmu");
+  assert.equal(sim.lanes.find(l => l.name === "lane2").status, "on_shuttle");
+  assert.equal(sim.lanes.find(l => l.name === "lane5").status, "docked");
+
+  // Unload lane2 -> preserves multi_mmu and cools extruder. Switch to lane5 on extruder1 -> cools extruder1.
+  click("primaryBtn");
+  click("primaryBtn");
+  fire(sim.motionTimer);
+  assert.equal(sim.scenario, "multi_mmu");
+  assert.equal(commands.at(-1), "SET_HEATER_TEMPERATURE HEATER=extruder TARGET=150");
+  sim.selectedLane = "lane5";
+  render();
+  click("primaryBtn");
+  fire(sim.motionTimer);
+  click("primaryBtn");
+  click("primaryBtn");
+  fire(sim.motionTimer);
+  assert.equal(sim.scenario, "multi_mmu");
+  assert.equal(commands.at(-1), "SET_HEATER_TEMPERATURE HEATER=extruder1 TARGET=150");
+});

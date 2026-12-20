@@ -2177,21 +2177,31 @@ function finishMotion(delay, update) {
   }, delay);
 }
 
+function isMultiHeadScenario() {
+  return ["toolchanger", "hybrid", "multi_mmu", "mega", "custom_topology"].includes(sim.scenario);
+}
+
 function simulateLoad(lane) {
   logGcode(`CHANGE_TOOL LANE=${lane.name}`, "Load to toolhead");
   showFeedback(`Loading ${lane.display}...`);
-  sim.lanes.forEach(l => { if (l.active) { l.active = false; l.status = "ready"; } });
+  const multiHead = isMultiHeadScenario();
+  sim.lanes.forEach(l => {
+    if (l.active) {
+      l.active = false;
+      l.status = (multiHead && (l.isStandalone || (l.extruder && l.extruder !== lane.extruder))) ? "docked" : "ready";
+    }
+  });
   lane.status = "busy";
   sim.busyStage = `Loading ${lane.display}`;
   if (!lane.material) lane.material = "PLA";
   render();
   finishMotion(750, () => {
-    lane.status = "loaded";
+    lane.status = multiHead ? "on_shuttle" : "loaded";
     lane.active = true;
     sim.loadTarget = sim.nozzleTarget = sim.nozzleTemp = lane.temp || defaultTempsForMaterial(lane.material)[0];
     sim.nozzleCold = false;
     sim.busyStage = "";
-    sim.scenario = "normal";
+    if (!multiHead) sim.scenario = "normal";
   });
 }
 
@@ -2199,6 +2209,8 @@ function simulateUnload() {
   const active = sim.lanes.find(l => l.active);
   const target = {last: sim.loadTarget, standby: sim.standbyTemp, off: 0}[sim.afterUnload];
   const mode = sim.afterUnload;
+  const multiHead = isMultiHeadScenario();
+  const heater = (multiHead && active?.extruder) ? active.extruder : "extruder";
   logGcode("TOOL_UNLOAD", active ? `Unload ${active.display}` : "Unload toolhead");
   if (active) {
     showFeedback(`Unloading ${active.display}...`);
@@ -2209,12 +2221,12 @@ function simulateUnload() {
       active.active = false;
       active.status = "ready";
       sim.busyStage = "";
-      if (!sim.errorState) sim.scenario = "unloaded";
+      if (!sim.errorState && !multiHead) sim.scenario = "unloaded";
       if (mode === sim.afterUnload && (mode !== "standby" || target === sim.standbyTemp)
           && !actionsLocked() && !sim.errorState && !sim.bypassActive && !sim.lanes.some(l => l.active)
           && Number.isFinite(target) && target < sim.nozzleTarget && target < sim.nozzleTemp) {
         sim.nozzleTarget = target;
-        logGcode(`SET_HEATER_TEMPERATURE HEATER=extruder TARGET=${target}`, "After manual unload");
+        logGcode(`SET_HEATER_TEMPERATURE HEATER=${heater} TARGET=${target}`, "After manual unload");
       }
       sim.loadTarget = null;
     });
@@ -4015,7 +4027,7 @@ function renderPipeBuilder() {
   mmuCol.querySelectorAll("[data-mmu-name]").forEach(inp => {
     inp.onchange = () => {
       const m = topology.mmus.find(x => x.id === inp.dataset.mmuName);
-      if (m) { m.name = inp.value.trim().slice(0, 16) || "MMU"; applyTopology(topology); }
+      if (m) { m.name = inp.value.replace(/\|/g, " ").trim().slice(0, 16) || "MMU"; applyTopology(topology); }
     };
   });
   mmuCol.querySelectorAll("[data-mmu-dec]").forEach(b => b.onclick = () => {
@@ -4109,6 +4121,12 @@ function renderPipeBuilder() {
   };
   window.onpointermove = onMove;
   window.onpointerup = onUp;
+  window.onpointercancel = () => {
+    if (!pbDrag) return;
+    pbDrag = null;
+    toolCol.querySelectorAll("[data-port-tool]").forEach(tp => tp.classList.remove("drop-hover"));
+    drawPipes();
+  };
 
   function bezierPath(x1, y1, x2, y2) {
     const dx = Math.max(40, Math.abs(x2 - x1) * 0.55);
@@ -4200,8 +4218,11 @@ if (toggleBuilderBtn && pipeBuilderEl && pipeBuilderEl.classList && typeof pipeB
   const addToolBtn = document.getElementById("pbAddToolBtn");
   if (addToolBtn) addToolBtn.onclick = () => {
     const id = `t${++pbSeq}`;
-    const idx = topology.tools.length;
-    topology.tools.push({ id, extruder: idx === 0 ? "extruder" : `extruder${idx}` });
+    const used = new Set(topology.tools.map(t => t.extruder));
+    let n = 0;
+    let extruder = "extruder";
+    while (used.has(extruder)) { n++; extruder = `extruder${n}`; }
+    topology.tools.push({ id, extruder });
     applyTopology(topology);
   };
   const clearPipesBtn = document.getElementById("pbClearPipesBtn");
