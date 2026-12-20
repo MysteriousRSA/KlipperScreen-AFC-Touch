@@ -168,6 +168,7 @@ class ExtruderInfo:
     lanes: Tuple[str, ...] = field(default_factory=tuple)
     tool_start_status: Optional[bool] = None
     tool_end_status: Optional[bool] = None
+    tool_start_type: str = ""
     temp_c: Optional[float] = None
     target_c: Optional[float] = None
 
@@ -581,6 +582,7 @@ def parse_afc_state(printer_data: Optional[Dict[str, Any]]) -> AFCState:
                 lanes=ext_lanes,
                 tool_start_status=t_start,
                 tool_end_status=t_end,
+                tool_start_type=_clean_optional_str(obj_val.get("tool_start")).lower(),
                 temp_c=h_temp,
                 target_c=h_target,
             )
@@ -910,6 +912,14 @@ def gcode_set_toolhead_led(tool_map: str, turn_on: bool) -> str:
     if not clean or not re.fullmatch(r"T\d+", clean):
         raise ValueError(f"Invalid tool map: {tool_map!r}")
     return f"AFC_SET_TOOLHEAD_LED MAP={clean} TURN_ON={1 if turn_on else 0}"
+
+
+def gcode_virtual_tool_start(afc_extruder_name: str, enabled: bool) -> str:
+    """Build command to toggle a standalone toolhead's virtual tool_start sensor."""
+    clean = (afc_extruder_name or "").strip()
+    if not clean or not re.fullmatch(r"[a-zA-Z0-9_]+", clean):
+        raise ValueError(f"Invalid AFC extruder name: {afc_extruder_name!r}")
+    return f"SET_FILAMENT_SENSOR SENSOR={clean}_tool_start ENABLE={1 if enabled else 0}"
 
 
 def gcode_preheat_bed(temp_c: int) -> str:

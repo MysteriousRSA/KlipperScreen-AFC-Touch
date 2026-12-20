@@ -1216,6 +1216,7 @@ class Panel(ScreenPanel):
         )
         self._current_page: int = self._settings.last_page
         self._selected_lane: Optional[str] = None
+        self._hybrid_filter: str = "all"
 
         self._confirmation: Optional[tuple] = None
         self._confirm_until = 0.0
@@ -1494,6 +1495,18 @@ class Panel(ScreenPanel):
         actions.pack_end(self._quick_action_btn, True, True, 0)
 
         page.pack_start(header, False, False, 0)
+
+        self._hybrid_filter_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self._hybrid_filter_row.set_homogeneous(True)
+        self._hybrid_filter_row.get_style_context().add_class("afc-filter-bar")
+        self._hybrid_filter_btns: Dict[str, Gtk.Button] = {}
+        for key, label in (("all", "All"), ("units", "Units"), ("toolheads", "Toolheads")):
+            btn = self._make_choice_button(label, active=(key == self._hybrid_filter))
+            btn.connect("clicked", lambda _w, m=key: self._on_set_hybrid_filter(m))
+            self._hybrid_filter_btns[key] = btn
+            self._hybrid_filter_row.pack_start(btn, True, True, 0)
+        self._hybrid_filter_row.set_no_show_all(True)
+        page.pack_start(self._hybrid_filter_row, False, False, 0)
 
         self._grid_scroll = Gtk.ScrolledWindow()
         self._grid_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
@@ -3059,14 +3072,40 @@ class Panel(ScreenPanel):
             self._spoolman_page.show_all()
         return False
 
+    def _is_hybrid_setup(self) -> bool:
+        has_standalone = any(lane.is_standalone for lane in self._state.lanes)
+        has_mmu = any(not lane.is_standalone for lane in self._state.lanes)
+        return has_standalone and has_mmu
+
+    def _visible_lanes(self) -> List[LaneInfo]:
+        if not self._is_hybrid_setup():
+            return list(self._state.lanes)
+        if self._hybrid_filter == "units":
+            return [lane for lane in self._state.lanes if not lane.is_standalone]
+        if self._hybrid_filter == "toolheads":
+            return [lane for lane in self._state.lanes if lane.is_standalone]
+        return list(self._state.lanes)
+
+    def _on_set_hybrid_filter(self, mode: str) -> None:
+        if mode not in ("all", "units", "toolheads") or mode == self._hybrid_filter:
+            return
+        self._reset_confirmation()
+        self._hybrid_filter = mode
+        self._current_page = 0
+        self._grid_signature = None
+        self._render()
+
     def _render(self) -> None:
         width, height = self._effective_viewport_size()
         lane_count = len(self._state.lanes)
+        if self._hybrid_filter != "all" and not self._is_hybrid_setup():
+            self._hybrid_filter = "all"
+        visible_count = len(self._visible_lanes())
         is_alloc = self._alloc_width > 0 and self._alloc_height > 0
         self._layout = compute_layout(
             width,
             height,
-            lane_count,
+            visible_count or lane_count,
             self._settings.font_size,
             self._settings.layout_mode,
             is_allocated=is_alloc,
@@ -3347,9 +3386,22 @@ class Panel(ScreenPanel):
             widget.hide()
 
     def _render_lane_grid(self) -> None:
+        show_hybrid = self._is_hybrid_setup()
+        self._set_visible(self._hybrid_filter_row, show_hybrid)
+        if show_hybrid:
+            for key, btn in self._hybrid_filter_btns.items():
+                ctx = btn.get_style_context()
+                if key == self._hybrid_filter:
+                    ctx.add_class("afc-choice-current")
+                    ctx.add_class("active")
+                else:
+                    ctx.remove_class("afc-choice-current")
+                    ctx.remove_class("active")
+            self._hybrid_filter_row.show_all()
+
         per_page = self._layout.lanes_per_page
         start = self._current_page * per_page
-        page_lanes = self._state.lanes[start : start + per_page]
+        page_lanes = self._visible_lanes()[start : start + per_page]
         lane_names = tuple(lane.name for lane in page_lanes)
         signature = (
             lane_names,

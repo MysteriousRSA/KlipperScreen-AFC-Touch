@@ -290,6 +290,10 @@ class Maintenance:
                 self._choices([(m, m) for m in maps], min(len(maps), 4))
         elif self.section == "recovery":
             self._choices([("set", "Mark lane loaded"), ("unset", "Clear loaded lane"), ("reset", "Reset AFC")], 1)
+            lane = self.panel._state.get_lane(self.lane_name)
+            ext = self.panel._state.extruder_for_lane(self.lane_name) if lane else None
+            if lane and lane.is_standalone and ext and ext.tool_start_type == "virtual":
+                self._choices([("vstart_on", "Filament present"), ("vstart_off", "Filament absent")])
         else:
             self._choices([("led", "AFC LEDs"), ("calibrate", "Calibration")])
             cmds = getattr(self.panel._printer, "available_commands", None) or {}
@@ -365,6 +369,15 @@ class Maintenance:
                 script = f"SET_LANE_LOADED LANE={name}"
             elif key == "unset" and current == name:
                 script = "UNSET_LANE_LOADED"
+            elif key in ("vstart_on", "vstart_off") and lane.is_standalone:
+                ext = p._state.extruder_for_lane(name)
+                if ext and ext.tool_start_type == "virtual":
+                    want = key == "vstart_on"
+                    if ext.tool_start_status is not want:
+                        try:
+                            script = afc_data.gcode_virtual_tool_start(ext.name, want)
+                        except ValueError:
+                            script = ""
             elif key == "reset" and p._state.error_state and not current:
                 script = afc_data.gcode_reset()
         elif self.section == "utilities":
@@ -549,6 +562,11 @@ class Maintenance:
                             for name, tool in checks)
         elif command == "AFC_SET_TOOLHEAD_LED":
             confirmed = True
+        elif command == "SET_FILAMENT_SENSOR" and values.get("SENSOR", "").endswith("_tool_start"):
+            ext_name = values["SENSOR"][: -len("_tool_start")]
+            ext_obj = status.get(f"AFC_extruder {ext_name}", {})
+            expected_on = values.get("ENABLE") == "1"
+            confirmed = isinstance(ext_obj, dict) and ext_obj.get("tool_start_status") is expected_on
         elif command in ("TURN_ON_AFC_LED", "TURN_OFF_AFC_LED"):
             confirmed = afc.get("led_state") is (command == "TURN_ON_AFC_LED")
         elif command in ("SET_LANE_LOADED", "UNSET_LANE_LOADED"):

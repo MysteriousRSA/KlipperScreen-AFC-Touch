@@ -16,6 +16,7 @@ from ks_includes.afc_lite.afc_data import (
     gcode_select_tool,
     gcode_set_toolhead_led,
     gcode_unselect_tool,
+    gcode_virtual_tool_start,
     parse_afc_state,
 )
 
@@ -274,6 +275,92 @@ class TestToolchangerPanel(PanelFixture):
         live = _toolchanger_payload("extruder1")
         self.assertTrue(p._cooling_available(live, heater="extruder1"))
         self.assertFalse(p._cooling_available(live, heater="extruder2"))
+
+    def test_virtual_tool_start_command_and_parsing(self) -> None:
+        self.assertEqual(
+            gcode_virtual_tool_start("e1", True),
+            "SET_FILAMENT_SENSOR SENSOR=e1_tool_start ENABLE=1",
+        )
+        self.assertEqual(
+            gcode_virtual_tool_start("e1", False),
+            "SET_FILAMENT_SENSOR SENSOR=e1_tool_start ENABLE=0",
+        )
+        with self.assertRaises(ValueError):
+            gcode_virtual_tool_start("bad name!", True)
+
+        payload = _toolchanger_payload("extruder1")
+        payload["AFC_extruder e1"]["tool_start"] = "virtual"
+        payload["AFC_extruder e1"]["tool_start_status"] = False
+        state = parse_afc_state(payload)
+        self.assertEqual(state.extruder_for_lane("lane2").tool_start_type, "virtual")
+        self.assertEqual(state.extruder_for_lane("lane1").tool_start_type, "")
+
+    def test_virtual_tool_start_recovery_button_and_observe(self) -> None:
+        p = self.panel
+        payload = _toolchanger_payload("extruder1")
+        payload["AFC_extruder e1"]["tool_start"] = "virtual"
+        payload["AFC_extruder e1"]["tool_start_status"] = False
+        p._printer.available_commands["SET_FILAMENT_SENSOR"] = ""
+        p._printer.data.update(payload)
+        p._poll_afc_status()
+        while self.queries:
+            _objs, cb = self.queries.pop(0)
+            cb({"result": {"status": payload}})
+
+        tools = p._tools
+        tools.section = "recovery"
+        tools.lane_name = "lane2"
+        # Present is actionable when tool_start_status is False; Absent is already current.
+        self.assertEqual(
+            tools._script("vstart_on"),
+            "SET_FILAMENT_SENSOR SENSOR=e1_tool_start ENABLE=1",
+        )
+        self.assertEqual(tools._script("vstart_off"), "")
+
+        # Verify observe() checks AFC_extruder <name>.tool_start_status.
+        import time
+        from ks_includes.afc_lite.maintenance import Request
+
+        tools.pending = Request(
+            socket=p._poll_ws,
+            script="SET_FILAMENT_SENSOR SENSOR=e1_tool_start ENABLE=1",
+            deadline=time.monotonic() + 30.0,
+            acknowledged=True,
+        )
+        updated = _toolchanger_payload("extruder1")
+        updated["AFC_extruder e1"]["tool_start"] = "virtual"
+        updated["AFC_extruder e1"]["tool_start_status"] = True
+        tools.observe(updated)
+        self.assertIsNone(tools.pending)
+
+    def test_hybrid_filter_visibility_and_filtering(self) -> None:
+        p = self.panel
+        # Pure standalone toolchanger hides the hybrid filter row.
+        self.assertFalse(p._is_hybrid_setup())
+        self.assertFalse(p._hybrid_filter_row._visible)
+
+        # Flip lane1 to MMU-fed -> hybrid setup shows All / Units / Toolheads.
+        payload = _toolchanger_payload("extruder1")
+        payload["AFC_extruder e0"]["is_standalone"] = False
+        payload["AFC_extruder e0"]["on_shuttle"] = False
+        p._printer.data.update(payload)
+        p._poll_afc_status()
+        while self.queries:
+            _objs, cb = self.queries.pop(0)
+            cb({"result": {"status": payload}})
+
+        self.assertTrue(p._is_hybrid_setup())
+        self.assertTrue(p._hybrid_filter_row._visible)
+        self.assertEqual(set(p._cards.keys()), {"lane1", "lane2", "lane3"})
+
+        p._on_set_hybrid_filter("units")
+        self.assertEqual(set(p._cards.keys()), {"lane1"})
+
+        p._on_set_hybrid_filter("toolheads")
+        self.assertEqual(set(p._cards.keys()), {"lane2", "lane3"})
+
+        p._on_set_hybrid_filter("all")
+        self.assertEqual(set(p._cards.keys()), {"lane1", "lane2", "lane3"})
 
 
 if __name__ == "__main__":

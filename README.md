@@ -148,6 +148,17 @@ If a command is dimmed, check that the printer is idle, status is current and by
 
 [Try lane control in the simulator](https://mysteriousrsa.github.io/KlipperScreen-AFC-Touch/preview/?w=480&h=272&lanes=8&scenario=unloaded&settings=tools&tool=lane) · [Choose utility shortcuts](#config--backups)
 
+### Toolchangers & hybrid setups
+
+AFC Touch detects multi-extruder `AFC_extruder` toolchangers and mixed MMU + standalone toolhead setups automatically.
+
+![Toolchanger overview on 800×480](docs/screenshots/toolchanger-800x480.png)
+
+- **Smart lane packing & icons**: Odd and multi-head counts arrange cleanly (`5×1`, `3×2`, `4+3` centered on wide displays). Set `icon_style` in **Settings → Display** to `spool`, `toolhead`, or `auto` (`auto` draws toolheads for standalone heads and spools for MMU-fed lanes).
+- **Shuttle & hybrid actions**: Active heads show **✓ ACTIVE** and **On Shuttle:** in the header, with **Pick Up Tool** / **Dock Tool** (`AFC_SELECT_TOOL` / `AFC_UNSELECT_TOOL`) for standalone heads and a quick **Dock** button in the header. MMU-fed docked lanes keep standard **Load to Toolhead** / **Eject Spool** controls.
+- **Per-extruder heaters & filters**: Preheat and post-unload cooling target each lane's assigned extruder heater. When a printer has both standalone toolheads and MMU-fed lanes, an **All / Units / Toolheads** filter row appears above the grid.
+- **Toolhead LEDs & virtual `tool_start`**: **Tools → Utilities** shows **Tool LED on / off** when `AFC_SET_TOOLHEAD_LED` is reported, and **Tools → Recovery** shows **Filament present / absent** (`SET_FILAMENT_SENSOR SENSOR=<extruder>_tool_start ENABLE=<0|1>`) for standalone heads configured with `tool_start: virtual`. Multiple tool mappings per lane stay read-only (`SET_MAP` disabled).
+
 ### After a manual unload
 
 Open **⚙ Settings → Nozzle** and choose one option. **These cooling settings can only lower the nozzle target.** If AFC has already set a lower target or switched the heater off, AFC Touch leaves it there.
@@ -365,6 +376,7 @@ Use the `[afc_touch]` section in `settings.cfg`.
 |---|---|---|---|
 | `font_size` | `12`, `14`, `16`, `18` *(pt)* | `12` | The panel caps the size to fit your screen and converts older `text_scale` percentages automatically. |
 | `layout_mode` | `auto`, `vertical`, `grid` | `auto` | Choose **Auto**, **Lanes** or **Grid**. Both `lanes` and `vertical` select **Lanes**. |
+| `icon_style` | `auto`, `spool`, `toolhead` | `spool` | Card artwork style (`auto` uses toolhead icons for standalone heads and spools for MMU-fed lanes) |
 | `high_contrast` | `true` / `false` | `false` | Pure black/white high-contrast accessibility palette |
 | `animations` | `off`, `auto`, `on` | `off` | Slide transitions & spool feed motion (`auto` follows GTK `gtk-enable-animations`) |
 | `auto_prompt_insert` | `true` / `false` | `true` | Auto-open picker when filament is inserted into an empty lane |
@@ -417,6 +429,7 @@ font_size = 14
 high_contrast = false
 animations = off
 layout_mode = auto
+icon_style = spool
 auto_prompt_insert = true
 after_unload = keep
 standby_temp = 150
