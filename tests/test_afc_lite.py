@@ -275,6 +275,54 @@ class TestLayoutMath(unittest.TestCase):
         self.assertTrue(spec.vertical_cards)
         self.assertFalse(spec.show_weight)
 
+    def test_diy_printer_display_matrix(self) -> None:
+        # Raw full-screen dimensions and matching post-KlipperScreen-chrome allocations
+        # should stay in the same tier and avoid jarring font jumps on first draw.
+        paired = (
+            ("k1_480x272", (480, 272), (432, 236), "ultra_compact"),
+            ("tft35_480x320", (480, 320), (432, 284), "ultra_compact"),
+            ("square_480x480", (480, 480), (432, 444), "compact"),
+            ("hdmi5_800x480", (800, 480), (716, 444), "standard"),
+            ("hdmi7_1024x600", (1024, 600), (922, 564), "large"),
+        )
+        for name, (rw, rh), (aw, ah), expected_tier in paired:
+            for mode in ("auto", "vertical", "grid"):
+                for pt in (12, 14, 16, 18):
+                    raw = compute_layout(rw, rh, 4, pt, mode, is_allocated=False)
+                    alloc = compute_layout(aw, ah, 4, pt, mode, is_allocated=True)
+                    self.assertEqual(raw.tier, expected_tier, f"{name} raw {mode} {pt}")
+                    self.assertEqual(alloc.tier, expected_tier, f"{name} alloc {mode} {pt}")
+                    self.assertEqual(raw.font_size, alloc.font_size, f"{name} font jump {mode} {pt}")
+                    self.assertEqual((raw.columns, raw.rows), (alloc.columns, alloc.rows), f"{name} grid {mode} {pt}")
+                    self.assertEqual(raw.material_columns, alloc.material_columns, f"{name} mat cols {mode} {pt}")
+
+        # Square 480x480 defaults to 2x2 in auto mode (keeping explicit Lanes/Grid intact).
+        sq_auto = compute_layout(480, 480, 4, 12, "auto")
+        self.assertEqual((sq_auto.columns, sq_auto.rows), (2, 2))
+        self.assertTrue(sq_auto.show_weight)
+        sq_lanes = compute_layout(480, 480, 4, 12, "vertical")
+        self.assertEqual((sq_lanes.columns, sq_lanes.rows), (4, 1))
+
+        # Wide bar 1280x400 stays in compact 1-row bar layout with full 18pt support (not xlarge).
+        bar = compute_layout(1280, 400, 4, 18, "auto")
+        self.assertEqual(bar.tier, "compact")
+        self.assertEqual((bar.columns, bar.rows), (4, 1))
+        self.assertEqual(bar.font_size, 18)
+        self.assertTrue(bar.show_weight)
+        self.assertGreaterEqual(bar.swatch_size, 60)
+
+        # 480x272 and 480x320 show weight when auto falls back to wide 2x1 cards at 16-18pt.
+        for w, h in ((480, 272), (480, 320)):
+            auto_18 = compute_layout(w, h, 4, 18, "auto")
+            self.assertEqual((auto_18.columns, auto_18.rows), (2, 1))
+            self.assertTrue(auto_18.show_weight)
+            self.assertGreaterEqual(auto_18.swatch_size, 30)
+
+        # 1024x600 Grid uses larger swatches than 800x480 even when allocated.
+        g_800 = compute_layout(716, 444, 4, 18, "grid", is_allocated=True)
+        g_1024 = compute_layout(922, 564, 4, 18, "grid", is_allocated=True)
+        self.assertGreater(g_1024.swatch_size, g_800.swatch_size + 20)
+
     def test_standard_800x480(self) -> None:
         spec4 = compute_layout(800, 480, 4)
         self.assertEqual(spec4.tier, "standard")
@@ -332,10 +380,11 @@ class TestLayoutMath(unittest.TestCase):
         self.assertTrue(bar.compact_header)
         self.assertTrue(bar.vertical_cards)
 
-        # Square 480x480 stays compact with 1 spool column and 4 vertical lanes
+        # Square 480x480 stays compact with 1 spool column and defaults to a roomy 2x2 grid.
         sq = compute_layout(480, 480, 4)
         self.assertEqual(sq.tier, "compact")
-        self.assertEqual(sq.columns, 4)
+        self.assertEqual((sq.columns, sq.rows), (2, 2))
+        self.assertTrue(sq.show_weight)
         self.assertEqual(sq.spool_columns, 1)
 
         # Large 1280x800 / 1920x1080 defaults to 4 vertical lanes per page

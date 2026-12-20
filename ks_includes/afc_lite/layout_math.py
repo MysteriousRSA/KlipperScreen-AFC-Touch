@@ -15,9 +15,9 @@ from dataclasses import dataclass
 from .css_builder import font_sizes_for, touch_min_for
 
 VALID_FONT_PTS = (12, 14, 16, 18)
-# Conservative allowance for KlipperScreen's top titlebar and left action bar
-# (action_bar_width = 10% in landscape) when computing from full screen size.
-PANEL_CHROME_HEIGHT_PX = 44
+# Conservative allowance for KlipperScreen's top titlebar (~36px on 800x480)
+# and left action bar (~10% of screen width in landscape).
+PANEL_CHROME_HEIGHT_PX = 36
 _SPOOL_FEED_HEIGHT_RATIO = 1.18
 
 
@@ -182,7 +182,17 @@ def compute_layout(
         norm_mode = "auto"
 
     is_portrait = h > w + 20
-    effective_mode = ("grid" if is_portrait else "vertical") if norm_mode == "auto" else norm_mode
+    is_square_small = abs(w - h) <= 40 and max(w, h) <= 560
+    # When GTK allocates the panel inside KlipperScreen's chrome (sidebar ~10%,
+    # titlebar ~36px), recover approximate full-screen dimensions for tiering so
+    # e.g. 1024x600 (alloc ~922x564) stays in 'large' instead of dropping to 'standard'.
+    tier_w = w + (int(round(w / 9.0)) if (is_allocated and not is_portrait) else 0)
+    tier_h = h + (PANEL_CHROME_HEIGHT_PX if is_allocated else 0)
+    effective_mode = (
+        ("grid" if (is_portrait or is_square_small) else "vertical")
+        if norm_mode == "auto"
+        else norm_mode
+    )
 
     if is_portrait:
         tier = "portrait"
@@ -201,7 +211,7 @@ def compute_layout(
             compact_header = False
         show_unit_label = True
         stack_detail_actions = True
-    elif h <= 340 and w <= 560:
+    elif tier_h <= 340 and tier_w <= 560:
         tier = "ultra_compact"
         css_class = "afc-tier-xs"
         card_spacing = 4
@@ -209,8 +219,8 @@ def compute_layout(
         show_unit_label = False
         compact_header = True
         stack_detail_actions = False
-    elif h <= 340 and w > 560:
-        # Wide, short bar displays (e.g. 800x320, 1024x320) work best with 1 row.
+    elif (tier_h <= 340 and tier_w > 560) or (tier_h <= 420 and tier_w >= tier_h * 2.5):
+        # Wide, short bar displays (e.g. 800x320, 1280x400) work best with 1 compact row.
         tier = "compact"
         css_class = "afc-tier-sm"
         card_spacing = 8
@@ -218,15 +228,15 @@ def compute_layout(
         show_unit_label = False
         compact_header = True
         stack_detail_actions = False
-    elif w <= 600 and h <= 560:
+    elif tier_w <= 600 and tier_h <= 560:
         tier = "compact"
         css_class = "afc-tier-sm"
         card_spacing = 6
         outer_margin = 6
-        show_unit_label = h >= 460 and w >= 500
+        show_unit_label = tier_h >= 460 and tier_w >= 500
         compact_header = False
         stack_detail_actions = False
-    elif w < 960 and h < 760:
+    elif tier_w < 960 and tier_h < 760:
         tier = "standard"
         css_class = "afc-tier-md"
         card_spacing = 10 if count <= 4 else 8
@@ -234,7 +244,7 @@ def compute_layout(
         show_unit_label = True
         compact_header = False
         stack_detail_actions = False
-    elif w < 1260 and h < 760:
+    elif tier_w < 1260 and tier_h < 760:
         tier = "large"
         css_class = "afc-tier-lg"
         card_spacing = 14
@@ -251,7 +261,7 @@ def compute_layout(
         compact_header = False
         stack_detail_actions = False
 
-    panel_width = w if is_allocated or is_portrait else w - (42 if compact_header else 52)
+    panel_width = w if is_allocated or is_portrait else w - max(42 if compact_header else 52, int(w * 0.10))
     if effective_mode == "grid":
         # Keep two columns even when the panel is narrower than 320px.
         # The font budget below handles large text without adding extra rows.
@@ -278,11 +288,15 @@ def compute_layout(
     if (h if is_allocated else h - PANEL_CHROME_HEIGHT_PX) < 220:
         lanes_per_page = columns
 
-    show_weight = (tier != "ultra_compact") and not (h <= 340 and w < 720) and (w >= 540 or columns <= 2)
+    est_card_w = (panel_width - 2 * outer_margin - (columns - 1) * card_spacing) / max(1, columns)
+    show_weight = (
+        (columns <= 2 and est_card_w >= 170 and h >= 220)
+        or (tier != "ultra_compact" and not (tier_h <= 340 and tier_w < 720) and (tier_w >= 540 or columns <= 2))
+    )
 
-    # Derive sub-grid column counts directly from effective pixel width & font size.
-    eff_w = max(200, w - (2 * outer_margin))
-    if tier == "xlarge" and pt == 12 and eff_w >= 1120:
+    # Derive sub-grid column counts directly from effective panel width & font size.
+    eff_w = max(200, panel_width - (2 * outer_margin))
+    if tier == "xlarge" and pt == 12 and eff_w >= 1100:
         spool_columns = 3
     elif not is_portrait and eff_w >= int(640 * (1.12 if pt >= 18 else 1.0)):
         spool_columns = 2
@@ -294,7 +308,7 @@ def compute_layout(
     min_bc = 1 if eff_w < int(360 * scale_factor) else 2
     brand_columns = max(min_bc, min(5, int(eff_w // (205 * scale_factor))))
     color_columns = max(min_bc, min(5, int(eff_w // (215 * scale_factor))))
-    material_cap = 6 if w >= 1000 else 4
+    material_cap = 6 if tier_w >= 1000 else 4
     material_columns = max(2, min(material_cap, int(eff_w // (150 * scale_factor))))
     weight_columns = max(2, min(4, int(eff_w // (115 * scale_factor))))
     edit_columns = max(2, min(8, material_columns))
@@ -331,7 +345,7 @@ def compute_layout(
         pt = max_font_pt
         scale_factor = pt / 12.0
         # Recompute font-dependent sub-grid counts with capped effective font size.
-        if tier == "xlarge" and pt == 12 and eff_w >= 1120:
+        if tier == "xlarge" and pt == 12 and eff_w >= 1100:
             spool_columns = 3
         elif not is_portrait and eff_w >= int(640 * (1.12 if pt >= 18 else 1.0)):
             spool_columns = 2
