@@ -314,6 +314,14 @@ class AFCState:
             return False
         return self.extruder_temp_c < 170.0
 
+    def extruder_temp_for_lane(self, lane: Optional[LaneInfo]) -> Optional[float]:
+        """Return temperature in C for the lane's assigned extruder (or default)."""
+        if lane is not None and lane.extruder_name:
+            for ext in self.extruders:
+                if ext.extruder_name == lane.extruder_name and ext.temp_c is not None:
+                    return ext.temp_c
+        return self.extruder_temp_c
+
     def is_lane_nozzle_cold(self, lane: Optional[LaneInfo]) -> bool:
         """True if the lane's assigned extruder (or default extruder) is known cold."""
         if lane is not None and lane.extruder_name:

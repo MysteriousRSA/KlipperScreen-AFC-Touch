@@ -453,6 +453,40 @@ class TestToolchangerPanel(PanelFixture):
         p._on_next_page(p._next_btn)
         self.assertEqual(load_settings().last_page, 0)
 
+    def test_detail_uses_lane_extruder_temp_sensor_and_bed_preheat(self) -> None:
+        p = self.panel
+        payload = _toolchanger_payload("extruder1")
+        # Default extruder is hot (210C); docked lane3/extruder2 is cold (30C) with bed_temp=90.
+        payload["extruder"] = {"temperature": 210.0, "target": 210.0}
+        payload["extruder2"] = {"temperature": 30.0, "target": 0.0}
+        payload["heater_bed"] = {"temperature": 25.0, "target": 0.0}
+        payload["AFC_extruder e0"]["tool_start_status"] = True
+        payload["AFC_extruder e2"]["tool_start_status"] = False
+        payload["AFC_stepper lane3"]["bed_temp"] = 90
+        p._printer.data.update(payload)
+        p._poll_afc_status()
+        while self.queries:
+            _objs, cb = self.queries.pop(0)
+            cb({"result": {"status": payload}})
+
+        p._on_lane_selected("lane3")
+        # Cold-nozzle notice must report extruder2's 30C (not default extruder's 210C).
+        self.assertIn("extruder2 is cold (30°C)", p._detail_notice.get_text())
+        # Bed preheat must show on docked toolchanger lane when bed is cold.
+        self.assertTrue(p._preheat_bed_btn._visible)
+        self.assertIn("90°C", p._preheat_bed_btn.get_text())
+
+        # Error sensor summary must report lane3's extruder2 tool_start (✗), not global e0 (✓).
+        payload["AFC"]["error_state"] = True
+        payload["AFC"]["message"] = "Jam on lane3"
+        p._printer.data.update(payload)
+        p._poll_afc_status()
+        while self.queries:
+            _objs, cb = self.queries.pop(0)
+            cb({"result": {"status": payload}})
+        p._render_detail(p._state.get_lane("lane3"))
+        self.assertIn("Toolhead ✗", p._detail_notice.get_text())
+
 
 if __name__ == "__main__":
     unittest.main()

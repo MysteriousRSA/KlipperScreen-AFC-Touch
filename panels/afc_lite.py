@@ -3755,7 +3755,7 @@ class Panel(ScreenPanel):
 
         show_preheat_bed = (
             not locked
-            and (lane.is_active or lane.status == "ready")
+            and (lane.is_active or lane.is_docked_loaded or lane.on_shuttle or lane.status == "ready")
             and self._state.needs_bed_heat(afc_data.bed_target(lane.bed_temp or 0))
         )
         if show_preheat_bed and lane.bed_temp is not None:
@@ -3776,6 +3776,7 @@ class Panel(ScreenPanel):
             self._preheat_row.hide()
 
         if self._feedback_timer_id is None:
+            lane_nozzle_temp = self._state.extruder_temp_for_lane(lane)
             if not self._status_current():
                 self._set_notice("Waiting for printer status...", "warn")
             elif self._state.is_printing:
@@ -3784,13 +3785,14 @@ class Panel(ScreenPanel):
                 self._set_notice("Bypass — lane motion locked", "warn")
             elif lane.status == STATUS_ERROR or self._state.error_state:
                 base_msg = self._state.message or "AFC fault detected. Clear jam and tap Reset."
-                sensor_line = lane.path_summary(self._state.toolhead_sensor)
+                sensor_line = lane.path_summary(self._state.toolhead_sensor_for_lane(lane))
                 self._set_notice(f"{base_msg}\n{sensor_line}", "error")
             elif locked:
                 self._set_notice(f"AFC working: {self._state.busy_stage or 'Busy'}", "info")
-            elif show_preheat and self._state.extruder_temp_c is not None:
+            elif show_preheat and lane_nozzle_temp is not None:
+                heater_lbl = lane.extruder_name if (self._state.is_toolchanger and lane.extruder_name) else "Nozzle"
                 self._set_notice(
-                    f"Nozzle is cold ({int(round(self._state.extruder_temp_c))}°C) — heat before swapping.",
+                    f"{heater_lbl} is cold ({int(round(lane_nozzle_temp))}°C) — heat before swapping.",
                     "warn",
                 )
             elif lane.status == STATUS_EMPTY:
