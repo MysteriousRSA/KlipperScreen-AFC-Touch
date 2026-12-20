@@ -10,7 +10,7 @@ AFC Touch adds an **AFC** (Automated Filament Control) panel to KlipperScreen. U
 
 Start with a working [Klipper](https://www.klipper3d.org/) printer running [Moonraker](https://moonraker.readthedocs.io/), [AFC](https://github.com/AFCProject/AFC-Klipper-Add-On) and [KlipperScreen](https://klipperscreen.readthedocs.io/). [Spoolman](https://github.com/Donkie/Spoolman) is optional. You can edit filament details without it.
 
-Already using the ArmoredTurtle touchscreen panel? [Compare features](#feature-comparison) before switching. The installer can back up and replace the screen add-on. Keep the AFC Klipper add-on installed.
+Already using the ArmoredTurtle touchscreen panel? The installer can back up and replace the screen add-on. Keep the AFC Klipper add-on installed.
 
 On a Creality K1 or K1 Max, check which interface your display runs. This panel needs KlipperScreen (GTK3). It won't appear in Guppy Screen.
 
@@ -164,12 +164,6 @@ Keep AFC Touch open until the unload finishes. Cooling applies only to **Unload*
 Editing spool details keeps cooling scheduled. Starting a new lane action, switching bypass or preheating the nozzle cancels it. If the unload fails or status is missing, cooling is skipped. Check the nozzle target before leaving the printer.
 
 [Screen examples](#screenshots) · [Edit presets and back up settings](#config--backups) · [Uninstall](#uninstall) · [Development](#live-preview--development)
-
-## Feature comparison
-
-This chart compares AFC Touch with the [ArmoredTurtle panel](https://github.com/ArmoredTurtle/AFC-Klipper-Screen-Add-On/blob/bd6adb6d0707e8d3c4095ba178221162d7a055bc/KlipperScreen/AFC.py) and its [macro menu](https://github.com/ArmoredTurtle/AFC-Klipper-Screen-Add-On/blob/bd6adb6d0707e8d3c4095ba178221162d7a055bc/KlipperScreen/AFC_menu.conf). Both use the AFC Klipper add-on. Your printer's hardware, sensors and macros determine which controls are available.
-
-![Both panels support filament controls, diagnostics, maintenance and manual spool values. AFC Touch adds a Spoolman picker and creation, insertion prompts, unload cooling, Kalico Smart Mode and display settings.](docs/feature-comparison.svg)
 
 ## Screenshots
 
@@ -452,7 +446,7 @@ AFC Touch relies on the work of these developers, maintainers and contributors.
 
 | Project | Contribution |
 | --- | --- |
-| [AFCProject and Armored Turtle](https://github.com/AFCProject/AFC-Klipper-Add-On) | AFC filament control, lane status, commands and [AFC documentation](https://www.afcproject.dev/). Armored Turtle's [KlipperScreen add-on](https://github.com/ArmoredTurtle/AFC-Klipper-Screen-Add-On) also provided a reference for the feature comparison and installer migration. |
+| [AFCProject and Armored Turtle](https://github.com/AFCProject/AFC-Klipper-Add-On) | AFC filament control, lane status, commands and [AFC documentation](https://www.afcproject.dev/). Armored Turtle's [KlipperScreen add-on](https://github.com/ArmoredTurtle/AFC-Klipper-Screen-Add-On) also provided a reference for installer migration. |
 | [KlipperScreen maintainers and contributors](https://github.com/KlipperScreen/KlipperScreen/graphs/contributors) | The touchscreen application, panel framework, navigation, theming and printer connection. |
 | [Klipper](https://github.com/Klipper3d/klipper) and [Moonraker](https://github.com/Arksine/moonraker) | Printer control, [status objects](https://www.klipper3d.org/Status_Reference.html) and the [printer API](https://moonraker.readthedocs.io/en/latest/external_api/printer/). |
 | [Kalico](https://github.com/KalicoCrew/kalico) and [Spoolman](https://github.com/Donkie/Spoolman) | Optional toolhead sensor Smart Mode and spool inventory integration. |
