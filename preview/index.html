@@ -1799,6 +1799,8 @@ function applyScenario(scenario) {
     sim.iconStyle = "auto";
     sim.lanes = makeSampleLanes(sim.laneCount).map((l, i) => ({
       ...l,
+      material: l.material || "ASA",
+      weight: l.weight || 480,
       status: i === 1 ? "on_shuttle" : "docked",
       active: i === 1,
       isStandalone: true,
@@ -2902,14 +2904,16 @@ function render() {
       const b = sim.lanes.find(l => l.name === lane.runout);
       subParts.push(`Backup: ${b ? b.display : lane.runout}`);
     }
-    if (showUnit) subParts.push(lane.unit);
+    if (showUnit && lane.unit !== lane.tool) subParts.push(lane.unit);
 
     const locked = actionsLocked() || sim.bypassActive;
     const armed = sim.confirmation?.action;
-    const showPreheat = !locked && sim.nozzleCold && (lane.active || lane.status === "ready");
+    const heaterLbl = (lane.isStandalone && lane.extruder) ? lane.extruder : "Nozzle";
+    const isLoadable = lane.active || lane.status === "ready" || lane.status === "docked" || lane.status === "on_shuttle";
+    const showPreheat = !locked && sim.nozzleCold && isLoadable;
     const preheatTemp = lane.temp >= 170 ? Math.min(lane.temp, 320) : 200;
     const preheatBedTemp = Math.min(160, lane.bedTemp || 0);
-    const showPreheatBed = !locked && sim.bedCold !== false && preheatBedTemp > 0 && (lane.active || lane.status === "ready");
+    const showPreheatBed = !locked && sim.bedCold !== false && preheatBedTemp > 0 && isLoadable;
 
     let noticeHtml = "";
     if (sim.feedbackText) {
@@ -2924,7 +2928,7 @@ function render() {
     } else if (sim.busyStage) {
       noticeHtml = `<div class="afc-notice-banner afc-notice-info">AFC working: ${sim.busyStage}</div>`;
     } else if (showPreheat) {
-      noticeHtml = `<div class="afc-notice-banner afc-notice-warn">Nozzle is cold (24°C) — heat before swapping.</div>`;
+      noticeHtml = `<div class="afc-notice-banner afc-notice-warn">${heaterLbl} is cold (24°C) — heat before swapping.</div>`;
     } else if (lane.status === "empty") {
       noticeHtml = `<div class="afc-notice-banner afc-notice-info">Insert filament into ${lane.display} to auto-prep.</div>`;
     } else if (armed === "eject") {
@@ -2986,7 +2990,7 @@ function render() {
         </div>
         <div class="afc-detail-scroll" style="gap:${layout.cardSpacing}px;">
         ${noticeHtml}
-        ${(showPreheat || showPreheatBed) ? `<div class="afc-choice-row">${showPreheat ? `<button class="afc-edit-btn afc-btn-warn" id="preheatBtn">Heat Nozzle to ${preheatTemp}°C</button>` : ""}${showPreheatBed ? `<button class="afc-edit-btn afc-btn-warn" id="preheatBedBtn">Heat Bed to ${preheatBedTemp}°C</button>` : ""}</div>` : ""}
+        ${(showPreheat || showPreheatBed) ? `<div class="afc-choice-row">${showPreheat ? `<button class="afc-edit-btn afc-btn-warn" id="preheatBtn">Heat ${heaterLbl} to ${preheatTemp}°C</button>` : ""}${showPreheatBed ? `<button class="afc-edit-btn afc-btn-warn" id="preheatBedBtn">Heat Bed to ${preheatBedTemp}°C</button>` : ""}</div>` : ""}
         <div class="afc-action-box ${shortDetail ? "short" : layout.stackDetailActions ? "vertical" : ""}" style="gap:${layout.cardSpacing}px;">
           <button class="afc-action-btn ${inlineCls} ${pCls}" id="primaryBtn" ${pDis ? "disabled" : ""}>${actionIconSvg(pIcon, iconPx, pHex)}<span>${pLabel}</span></button>
           <button class="afc-action-btn ${inlineCls} ${sCls}" id="secondaryBtn" ${sDis ? "disabled" : ""}>${actionIconSvg(sIcon, iconPx, sHex)}<span>${sLabel}</span></button>
@@ -3002,10 +3006,13 @@ function render() {
 
     if (showPreheat) {
       document.getElementById("preheatBtn").onclick = () => {
-        logGcode(`M104 S${preheatTemp}`, "Preheat nozzle");
+        const cmd = (lane.isStandalone && lane.extruder)
+          ? `SET_HEATER_TEMPERATURE HEATER=${lane.extruder} TARGET=${preheatTemp}`
+          : `M104 S${preheatTemp}`;
+        logGcode(cmd, "Preheat nozzle");
         sim.nozzleTarget = sim.nozzleTemp = preheatTemp;
         sim.nozzleCold = false;
-        showFeedback(`Heating nozzle to ${preheatTemp}°C...`);
+        showFeedback(`Heating ${heaterLbl.toLowerCase()} to ${preheatTemp}°C...`);
         render();
       };
     }
@@ -3118,7 +3125,7 @@ function render() {
     } else if (narrow) headerText = laneId || "Idle";
     else if (shortStatus && !active) headerText = "Unloaded";
     else if (active && compact && layout.textScale >= 14) headerText = active.display;
-    else if (active && (compact || (shortStatus && layout.textScale >= 14))) headerText = `Loaded: ${active.display}`;
+    else if (active && (compact || (shortStatus && layout.textScale >= 14))) headerText = `${active.status === "on_shuttle" ? "On Shuttle" : "Loaded"}: ${active.display}`;
   }
   if (enabling) headerText = narrow ? "Bypass?" : "Enable bypass?";
   if (returning) headerText = narrow ? "Path clear?" : shortStatus && layout.textScale >= 16 ? "Remove filament" : "Remove filament first";
