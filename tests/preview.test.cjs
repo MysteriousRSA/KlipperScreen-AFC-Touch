@@ -574,3 +574,19 @@ test("multi_mmu scenario groups arbitrary lanes per unit/tool and offers Dock To
   click("secondaryBtn");
   assert.deepEqual(commands, ["AFC_UNSELECT_TOOL"]);
 });
+
+test("18-lane mega scenario shows 6 scrollable pills with active/next prefixes", () => {
+  const {root, sim, render} = preview("?w=800&h=480&scenario=mega");
+  assert.match(root.innerHTML, /All \(18\)/);
+  assert.match(root.innerHTML, /→ BT-554 \(4\)/);
+  assert.match(root.innerHTML, /● ViViD \(4\)/);
+  assert.match(root.innerHTML, /ACE \(4\)/);
+  assert.match(root.innerHTML, /AMS \(4\)/);
+  assert.match(root.innerHTML, /Toolheads \(2\)/);
+  sim.hybridFilter = "eu:extruder2|ViViD";
+  render();
+  assert.match(root.innerHTML, /data-lane="lane9"/);
+  assert.match(root.innerHTML, /data-lane="lane12"/);
+  assert.doesNotMatch(root.innerHTML, /data-lane="lane1"/);
+  assert.doesNotMatch(root.innerHTML, /id="prevPageBtn"/);
+});

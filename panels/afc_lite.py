@@ -1507,7 +1507,7 @@ class Panel(ScreenPanel):
         self._hybrid_filter_row.set_homogeneous(True)
         self._hybrid_filter_row.get_style_context().add_class("afc-filter-bar")
         self._hybrid_filter_btns: Dict[str, Gtk.Button] = {}
-        self._hybrid_filter_key: Tuple[Tuple[str, str], ...] = ()
+        self._hybrid_filter_key: Tuple[Any, ...] = ()
         self._hybrid_filter_scroll.add(self._hybrid_filter_row)
         self._hybrid_filter_scroll.set_no_show_all(True)
         page.pack_start(self._hybrid_filter_scroll, False, False, 0)
@@ -3133,11 +3133,7 @@ class Panel(ScreenPanel):
     def _is_hybrid_setup(self) -> bool:
         return bool(self._filter_groups())
 
-    def _visible_lanes(self) -> List[LaneInfo]:
-        groups = self._filter_groups()
-        if not groups:
-            return list(self._state.lanes)
-        mode = self._hybrid_filter
+    def _lanes_for_filter(self, mode: str) -> List[LaneInfo]:
         if mode == "all":
             return list(self._state.lanes)
         if mode == "units":
@@ -3157,6 +3153,24 @@ class Panel(ScreenPanel):
             unit_k = mode[5:]
             return [lane for lane in self._state.lanes if not lane.is_standalone and lane.unit == unit_k]
         return list(self._state.lanes)
+
+    def _filter_pill_status(self, key: str) -> Tuple[str, str]:
+        """Return (status_cls, prefix) summarizing error/active/next inside a filter group."""
+        if key == "all":
+            return ("", "")
+        glanes = self._lanes_for_filter(key)
+        if any(lane.status == STATUS_ERROR for lane in glanes):
+            return ("afc-pill-error", "! ")
+        if any(lane.on_shuttle or (lane.is_active and not lane.is_docked_loaded) for lane in glanes):
+            return ("afc-pill-active", "● ")
+        if any(lane.is_next for lane in glanes):
+            return ("afc-pill-next", "→ ")
+        return ("", "")
+
+    def _visible_lanes(self) -> List[LaneInfo]:
+        if not self._filter_groups():
+            return list(self._state.lanes)
+        return self._lanes_for_filter(self._hybrid_filter)
 
     def _on_set_hybrid_filter(self, mode: str) -> None:
         valid_keys = {k for k, _ in self._filter_groups()}
@@ -3464,7 +3478,8 @@ class Panel(ScreenPanel):
         show_hybrid = bool(groups)
         self._set_visible(self._hybrid_filter_scroll, show_hybrid)
         if show_hybrid:
-            groups_key = tuple(groups)
+            use_grid = len(groups) <= 3 or (len(groups) <= 4 and self._layout.panel_width >= 560)
+            groups_key = (tuple(groups), use_grid)
             if groups_key != self._hybrid_filter_key:
                 for child in self._hybrid_filter_row.get_children():
                     self._hybrid_filter_row.remove(child)
@@ -3474,12 +3489,21 @@ class Panel(ScreenPanel):
                     btn = self._make_choice_button(label, active=(key == self._hybrid_filter))
                     btn.connect("clicked", lambda _w, m=key: self._on_set_hybrid_filter(m))
                     self._hybrid_filter_btns[key] = btn
-                    self._hybrid_filter_row.pack_start(btn, True, True, 0)
+                    self._hybrid_filter_row.pack_start(btn, use_grid, use_grid, 0)
+                self._hybrid_filter_row.set_homogeneous(use_grid)
                 self._hybrid_filter_key = groups_key
-            use_grid = len(groups) <= 3 or (len(groups) <= 4 and self._layout.panel_width >= 560)
-            self._hybrid_filter_row.set_homogeneous(use_grid)
+            base_labels = dict(groups)
             for key, btn in self._hybrid_filter_btns.items():
+                status_cls, prefix = self._filter_pill_status(key)
+                lbl_widget = btn.get_children()[0] if btn.get_children() else None
+                new_text = f"{prefix}{base_labels.get(key, '')}"
+                if lbl_widget is not None and lbl_widget.get_text() != new_text:
+                    lbl_widget.set_text(new_text)
                 ctx = btn.get_style_context()
+                for cls in ("afc-pill-active", "afc-pill-next", "afc-pill-error"):
+                    ctx.remove_class(cls)
+                if status_cls:
+                    ctx.add_class(status_cls)
                 if key == self._hybrid_filter:
                     ctx.add_class("afc-choice-current")
                     ctx.add_class("active")

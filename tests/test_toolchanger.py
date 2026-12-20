@@ -253,6 +253,8 @@ class TestToolchangerPanel(PanelFixture):
         payload = _toolchanger_payload("extruder1")
         payload["AFC_extruder e0"]["is_standalone"] = False
         payload["AFC_extruder e0"]["on_shuttle"] = False
+        p._afc_live_data.clear()
+        p._afc_objects = [k for k in payload if k == "AFC" or k.startswith("AFC_")]
         p._printer.data.update(payload)
         p._poll_afc_status()
         while self.queries:
@@ -301,6 +303,8 @@ class TestToolchangerPanel(PanelFixture):
         payload["AFC_extruder e1"]["tool_start"] = "virtual"
         payload["AFC_extruder e1"]["tool_start_status"] = False
         p._printer.available_commands["SET_FILAMENT_SENSOR"] = ""
+        p._afc_live_data.clear()
+        p._afc_objects = [k for k in payload if k == "AFC" or k.startswith("AFC_")]
         p._printer.data.update(payload)
         p._poll_afc_status()
         while self.queries:
@@ -343,6 +347,8 @@ class TestToolchangerPanel(PanelFixture):
         payload = _toolchanger_payload("extruder1")
         payload["AFC_extruder e0"]["is_standalone"] = False
         payload["AFC_extruder e0"]["on_shuttle"] = False
+        p._afc_live_data.clear()
+        p._afc_objects = [k for k in payload if k == "AFC" or k.startswith("AFC_")]
         p._printer.data.update(payload)
         p._poll_afc_status()
         while self.queries:
@@ -380,6 +386,8 @@ class TestToolchangerPanel(PanelFixture):
         payload["AFC_extruder e2"]["tool_start_status"] = True
         p._printer.available_commands["LANE_MOVE"] = ""
         p._printer.available_commands["AFC_CALIBRATION"] = ""
+        p._afc_live_data.clear()
+        p._afc_objects = [k for k in payload if k == "AFC" or k.startswith("AFC_")]
         p._printer.data.update(payload)
         p._poll_afc_status()
         while self.queries:
@@ -404,6 +412,8 @@ class TestToolchangerPanel(PanelFixture):
         payload["AFC_extruder e0"]["on_shuttle"] = False
         payload["AFC_extruder e1"]["tool_start"] = "virtual"
         payload["AFC_extruder e1"]["tool_start_status"] = False
+        p._afc_live_data.clear()
+        p._afc_objects = [k for k in payload if k == "AFC" or k.startswith("AFC_")]
         p._printer.data.update(payload)
         p._poll_afc_status()
         while self.queries:
@@ -439,6 +449,8 @@ class TestToolchangerPanel(PanelFixture):
         payload = _toolchanger_payload("extruder1")
         payload["AFC_extruder e0"]["is_standalone"] = False
         payload["AFC_extruder e0"]["on_shuttle"] = False
+        p._afc_live_data.clear()
+        p._afc_objects = [k for k in payload if k == "AFC" or k.startswith("AFC_")]
         p._printer.data.update(payload)
         p._poll_afc_status()
         while self.queries:
@@ -463,6 +475,8 @@ class TestToolchangerPanel(PanelFixture):
         payload["AFC_extruder e0"]["tool_start_status"] = True
         payload["AFC_extruder e2"]["tool_start_status"] = False
         payload["AFC_stepper lane3"]["bed_temp"] = 90
+        p._afc_live_data.clear()
+        p._afc_objects = [k for k in payload if k == "AFC" or k.startswith("AFC_")]
         p._printer.data.update(payload)
         p._poll_afc_status()
         while self.queries:
@@ -479,6 +493,8 @@ class TestToolchangerPanel(PanelFixture):
         # Error sensor summary must report lane3's extruder2 tool_start (✗), not global e0 (✓).
         payload["AFC"]["error_state"] = True
         payload["AFC"]["message"] = "Jam on lane3"
+        p._afc_live_data.clear()
+        p._afc_objects = [k for k in payload if k == "AFC" or k.startswith("AFC_")]
         p._printer.data.update(payload)
         p._poll_afc_status()
         while self.queries:
@@ -524,6 +540,8 @@ class TestToolchangerPanel(PanelFixture):
         payload["AFC_stepper lane10"] = {"prep": True, "load": True, "tool_loaded": True, "material": "ASA"}
 
         p._printer.available_commands["AFC_UNSELECT_TOOL"] = ""
+        p._afc_live_data.clear()
+        p._afc_objects = [k for k in payload if k == "AFC" or k.startswith("AFC_")]
         p._printer.data.update(payload)
         p._poll_afc_status()
         while self.queries:
@@ -585,6 +603,8 @@ class TestToolchangerPanel(PanelFixture):
             "AFC_stepper lane2": {"prep": True, "load": True, "unit": "BoxTurtle", "material": "PLA"},
             "AFC_stepper lane3": {"prep": True, "load": True, "unit": "BoxTurtle", "material": "PETG"},
         }
+        p._afc_live_data.clear()
+        p._afc_objects = [k for k in payload if k == "AFC" or k.startswith("AFC_")]
         p._printer.data.update(payload)
         p._poll_afc_status()
         while self.queries:
@@ -593,6 +613,98 @@ class TestToolchangerPanel(PanelFixture):
 
         labels = [lbl for _, lbl in p._filter_groups()]
         self.assertEqual(labels, ["All (3)", "BoxTurtle · extruder (2)", "BoxTurtle · extruder1 (1)"])
+
+    def test_18_lane_six_group_pill_status_indicators_and_inplace_update(self) -> None:
+        p = self.panel
+        units = [("BT-554", "extruder"), ("AMS", "extruder1"), ("ViViD", "extruder2"), ("ACE", "extruder3")]
+        payload = {
+            "print_stats": {"state": "standby"},
+            "pause_resume": {"is_paused": False},
+            "virtual_sdcard": {"is_active": False},
+            "toolhead": {"extruder": "extruder2"},
+            "heater_bed": {"temperature": 25.0, "target": 0.0},
+            "AFC": {
+                "current_load": "lane9",
+                "next_lane": "lane2",
+                "current_state": "Idle",
+                "error_state": False,
+                "bypass_state": False,
+                "lanes": [f"lane{i}" for i in range(1, 19)],
+                "extruders": [f"e{i}" for i in range(6)],
+            },
+        }
+        n = 1
+        for idx, (unit, ext) in enumerate(units):
+            payload[ext] = {"temperature": 210.0 if idx == 2 else 25.0, "target": 210.0 if idx == 2 else 0.0}
+            lane_names = [f"lane{n + i}" for i in range(4)]
+            payload[f"AFC_extruder e{idx}"] = {
+                "extruder_name": ext,
+                "is_standalone": False,
+                "on_shuttle": idx == 2,
+                "lane_loaded": "lane9" if idx == 2 else ("lane13" if idx == 3 else None),
+                "lanes": lane_names,
+            }
+            for i in range(4):
+                payload[f"AFC_stepper lane{n}"] = {
+                    "prep": True,
+                    "load": True,
+                    "tool_loaded": (n == 9),
+                    "unit": unit,
+                    "material": "PLA",
+                }
+                n += 1
+        for i in range(2):
+            ext = f"extruder{4 + i}"
+            payload[ext] = {"temperature": 25.0, "target": 0.0}
+            payload[f"AFC_extruder e{4 + i}"] = {
+                "extruder_name": ext,
+                "is_standalone": True,
+                "on_shuttle": False,
+                "lane_loaded": f"lane{n}",
+                "lanes": [f"lane{n}"],
+            }
+            payload[f"AFC_stepper lane{n}"] = {"prep": True, "load": True, "tool_loaded": True, "material": "ASA"}
+            n += 1
+
+        p._afc_live_data.clear()
+        p._afc_objects = [k for k in payload if k == "AFC" or k.startswith("AFC_")]
+        p._printer.data.update(payload)
+        p._poll_afc_status()
+        while self.queries:
+            _objs, cb = self.queries.pop(0)
+            cb({"result": {"status": payload}})
+
+        groups = p._filter_groups()
+        self.assertEqual(
+            [lbl for _, lbl in groups],
+            ["All (18)", "BT-554 (4)", "AMS (4)", "ViViD (4)", "ACE (4)", "Toolheads (2)"],
+        )
+        # Non-homogeneous horizontal scroll row with 6 groups.
+        self.assertEqual(p._filter_pill_status("all"), ("", ""))
+        self.assertEqual(p._filter_pill_status("eu:extruder2|ViViD"), ("afc-pill-active", "● "))
+        self.assertEqual(p._filter_pill_status("eu:extruder|BT-554"), ("afc-pill-next", "→ "))
+        self.assertEqual(p._filter_pill_status("eu:extruder1|AMS"), ("", ""))
+
+        # Record widget identity so status flips must update in place without rebuilding pills.
+        vivid_btn = p._hybrid_filter_btns["eu:extruder2|ViViD"]
+        bt_btn = p._hybrid_filter_btns["eu:extruder|BT-554"]
+        self.assertEqual(bt_btn.get_children()[0].get_text(), "→ BT-554 (4)")
+        self.assertEqual(vivid_btn.get_children()[0].get_text(), "● ViViD (4)")
+        self.assertIn("afc-pill-active", vivid_btn.get_style_context().classes)
+        self.assertIn("afc-pill-next", bt_btn.get_style_context().classes)
+
+        # Error on lane10 inside ViViD overrides Active with Error (! ) in place.
+        payload["AFC_stepper lane10"]["status"] = "Error"
+        p._afc_live_data.clear()
+        p._afc_objects = [k for k in payload if k == "AFC" or k.startswith("AFC_")]
+        p._printer.data.update(payload)
+        p._poll_afc_status()
+        while self.queries:
+            _objs, cb = self.queries.pop(0)
+            cb({"result": {"status": payload}})
+        self.assertIs(p._hybrid_filter_btns["eu:extruder2|ViViD"], vivid_btn)
+        self.assertEqual(vivid_btn.get_children()[0].get_text(), "! ViViD (4)")
+        self.assertIn("afc-pill-error", vivid_btn.get_style_context().classes)
 
 
 if __name__ == "__main__":
