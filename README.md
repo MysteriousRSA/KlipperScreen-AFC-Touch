@@ -446,6 +446,19 @@ Installation tests run only as a non-root Linux user. They use temporary homes a
 
 </details>
 
+## Project credits
+
+AFC Touch relies on the work of these developers, maintainers and contributors.
+
+| Project | Contribution |
+| --- | --- |
+| [AFCProject and Armored Turtle](https://github.com/AFCProject/AFC-Klipper-Add-On) | AFC filament control, lane status, commands and [AFC documentation](https://www.afcproject.dev/). Armored Turtle's [KlipperScreen add-on](https://github.com/ArmoredTurtle/AFC-Klipper-Screen-Add-On) also provided a reference for the feature comparison and installer migration. |
+| [KlipperScreen maintainers and contributors](https://github.com/KlipperScreen/KlipperScreen/graphs/contributors) | The touchscreen application, panel framework, navigation, theming and printer connection. |
+| [Klipper](https://github.com/Klipper3d/klipper) and [Moonraker](https://github.com/Arksine/moonraker) | Printer control, [status objects](https://www.klipper3d.org/Status_Reference.html) and the [printer API](https://moonraker.readthedocs.io/en/latest/external_api/printer/). |
+| [Kalico](https://github.com/KalicoCrew/kalico) and [Spoolman](https://github.com/Donkie/Spoolman) | Optional toolhead sensor Smart Mode and spool inventory integration. |
+| [GTK](https://www.gtk.org/), [PyGObject](https://pygobject.gnome.org/), [GLib](https://docs.gtk.org/glib/), [Pango](https://docs.gtk.org/Pango/) and [Cairo](https://www.cairographics.org/) | The widgets, Python bindings, event loop, text layout and drawing tools used by the panel. |
+| [W3C Web Accessibility Initiative](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) | The WCAG contrast guidance used by the theme palette checks. |
+
 ## License
 
 MIT — see [LICENSE](LICENSE).

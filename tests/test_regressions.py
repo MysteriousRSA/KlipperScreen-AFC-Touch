@@ -544,6 +544,78 @@ class TestVirtualBypass(PanelFixture):
         self.assertEqual(p._bypass_btn._accessible_name, "Bypass On")
         self.assertEqual(self.sent_gcodes, [self.enable])
 
+    def test_stale_moonraker_message_does_not_disable_bypass(self):
+        p = self.panel
+        self.report(
+            AFC={
+                "current_load": None,
+                "current_state": "Idle",
+                "error_state": False,
+                "bypass_state": False,
+                "lanes": ["lane1", "lane2"],
+                "message": {
+                    "type": "error",
+                    "message": "Error getting data from moonraker, check AFC.log for more information",
+                },
+            }
+        )
+        self.assertFalse(p._state.error_state)
+        self.assertTrue(p._bypass_btn._sensitive)
+        p._bypass_btn.click()
+        p._bypass_btn.click()
+        self.assertEqual(self.sent_gcodes, [self.enable])
+
+    def test_tracked_command_persists_across_reopen_and_ignores_stale_socket(self):
+        p = self.panel
+        self.report()
+        acks = []
+
+        def send(method, params, cb):
+            if method == "printer.gcode.script":
+                self.sent_gcodes.append(params["script"])
+                acks.append(cb)
+                return True
+            self.queries.append((params["objects"], cb))
+            return True
+
+        old_ws = SimpleNamespace(connected=True, send_method=send)
+        p._screen._ws = old_ws
+        self.report()
+        self.assertTrue(p._send_gcode(None, "PREP", track=True))
+        self.assertTrue(p._actions_locked())
+
+        # Reopening on the same socket preserves the in-flight lock.
+        p.deactivate()
+        p.activate()
+        self.report()
+        self.assertTrue(p._actions_locked())
+
+        # Failed reply clears the lock and surfaces feedback.
+        acks.pop()({"error": {"message": "boom"}})
+        self.assertIsNone(p._afc_command)
+        self.assertIn("failed", p._refresh_banner.lower())
+
+        # Switching to a new socket clears any pending command from the old socket.
+        self.assertTrue(p._send_gcode(None, "PREP", track=True))
+        stale_ack = acks.pop()
+        p._screen._ws = SimpleNamespace(connected=True, send_method=send)
+        p.deactivate()
+        p.activate()
+        self.assertIsNone(p._afc_command)
+        stale_ack({"error": {"message": "stale"}})
+        self.assertIsNone(p._afc_command)
+
+    def test_settings_refresh_button_visible_only_on_narrow_headers(self):
+        p = self.panel
+        p._on_open_settings(None)
+        p._show_settings_tab("display")
+        p._on_root_size_allocate(p._root, SimpleNamespace(width=360, height=480))
+        p._render_settings_view()
+        self.assertTrue(p._settings_refresh._visible)
+        p._on_root_size_allocate(p._root, SimpleNamespace(width=800, height=480))
+        p._render_settings_view()
+        self.assertFalse(p._settings_refresh._visible)
+
 
 class TestSpoolData(PanelFixture):
     def test_zero_is_not_missing_and_fallback_skips_unknown_weight(self):

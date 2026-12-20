@@ -1026,6 +1026,14 @@ class _UnloadRequest:
     completed: bool = False
 
 
+@dataclass
+class _AFCCommand:
+    socket: Any
+    printer: Any
+    deadline: float
+    acknowledged: bool = False
+
+
 class Panel(ScreenPanel):
     """Simplified, accessible KlipperScreen panel for AFC."""
 
@@ -1056,6 +1064,7 @@ class Panel(ScreenPanel):
         self._confirm_timer: Optional[int] = None
         self._pending_insert: Optional[str] = None
         self._session = object()
+        self._afc_command: Optional[_AFCCommand] = None
         self._poll_serial = 0
         self._accepted_serial = 0
         self._last_poll: Optional[float] = None
@@ -2046,6 +2055,9 @@ class Panel(ScreenPanel):
             return label
 
         display = section("display", "Display")
+        self._settings_refresh = self._make_choice_button("Refresh printer status")
+        self._settings_refresh.connect("clicked", self._on_refresh_all)
+        display.pack_start(self._settings_refresh, False, False, 0)
         self._scale_btns = choices(display, "Text size", [(pt, f"{pt}pt") for pt in VALID_FONT_PTS],
                                    self._on_set_text_scale)
         self._size_hdr = self._settings_rows[-1][1]
@@ -2055,6 +2067,13 @@ class Panel(ScreenPanel):
                                       self._on_set_high_contrast)
         self._anim_btns = choices(display, "Animations", [("off", "Off"), ("auto", "System"), ("on", "On")],
                                   self._on_set_animations)
+        credits = Gtk.Label(
+            label="Built on KlipperScreen, AFC, Klipper, Moonraker, Kalico, Spoolman, GTK and Cairo."
+        )
+        credits.set_line_wrap(True)
+        credits.set_xalign(0.0)
+        credits.get_style_context().add_class("afc-settings-hint")
+        display.pack_start(credits, False, False, 0)
 
         filament = self._filament_settings = section("filament", "Filament")
         on_off = [(False, "Off"), (True, "On")]
@@ -2157,6 +2176,10 @@ class Panel(ScreenPanel):
         self._panel_active = True
         self._tools.clear_session()
         self._session = object()
+        cur_ws = getattr(self._screen, "_ws", None)
+        if self._afc_command and (self._afc_command.socket is not cur_ws
+                                  or self._afc_command.printer is not self._printer):
+            self._afc_command = None
         self._afc_live_data.clear()
         self._afc_objects = []
         self._last_poll = None
@@ -2343,7 +2366,7 @@ class Panel(ScreenPanel):
         # Check live print/busy flags again at dispatch, even between GTK renders.
         host = getattr(self._printer, "data", None) or {}
         return (not self._status_current() or not self._state.available
-                or self._tools.pending is not None
+                or self._tools.pending is not None or self._afc_command is not None
                 or self._state.is_printing or self._notified_printing or self._host_printing()
                 or bool(self._state.busy_stage)
                 or afc_data.is_busy((host.get("AFC") or {}).get("current_state"))
@@ -2381,6 +2404,8 @@ class Panel(ScreenPanel):
         if not self._panel_active:
             self._poll_timer_id = None
             return False
+        if self._afc_command and time.monotonic() >= self._afc_command.deadline:
+            self._afc_command = None
         if self._unload_request and (not self._job_idle() or time.monotonic() >= self._unload_request.deadline):
             self._unload_request = None
         self._tools.tick()
@@ -3615,13 +3640,61 @@ class Panel(ScreenPanel):
     # User Interaction Handlers
     # ------------------------------------------------------------------
 
-    def _send_gcode(self, widget: Gtk.Widget, script: str, on_complete=None) -> bool:
+    def _send_tracked_afc(self, script: str, on_complete=None) -> bool:
+        # Connection + printer own the pending command lock so reopening the panel
+        # on the same socket preserves it. Menu session owns optional follow-ups only.
+        ws, session = self._screen._ws, self._session
+        request = self._afc_command = _AFCCommand(ws, self._printer, time.monotonic() + 300)
+
+        def ack(response, *_):
+            if (self._afc_command is not request or request.acknowledged
+                    or getattr(self._screen, "_ws", None) is not ws
+                    or self._printer is not request.printer):
+                return
+            request.acknowledged = True
+            self._afc_command = None
+            self._accepted_serial = self._poll_serial
+            if not self._panel_active:
+                return
+            if on_complete is not None and self._session is session:
+                on_complete(response)
+            else:
+                if not isinstance(response, dict) or response.get("result") != "ok" or "error" in response:
+                    self._bypass_feedback("Command failed")
+                    self._render_header()
+                self._poll_afc_status()
+
+        sent = False
+        try:
+            sent = ws.send_method("printer.gcode.script", {"script": script}, ack) is not False
+            return sent
+        finally:
+            if not sent and self._afc_command is request:
+                self._afc_command = None
+
+    def _send_gcode(self, widget: Gtk.Widget, script: str, on_complete=None, *, track: bool = False) -> bool:
         if self._actions_locked():
             return False
         logging.info("AFC Lite sending G-code: %s", script)
         try:
+            ws = getattr(self._screen, "_ws", None)
+            if track and ws is not None and hasattr(ws, "send_method"):
+                return self._send_tracked_afc(script, on_complete)
             if on_complete is not None:
-                sent = self._screen._ws.send_method("printer.gcode.script", {"script": script}, on_complete)
+                printer, session = self._printer, self._session
+                called = False
+
+                def guarded_complete(response, *_):
+                    nonlocal called
+                    if (called or not self._panel_active
+                            or getattr(self._screen, "_ws", None) is not ws
+                            or self._printer is not printer
+                            or self._session is not session):
+                        return
+                    called = True
+                    on_complete(response)
+
+                sent = ws.send_method("printer.gcode.script", {"script": script}, guarded_complete)
             elif hasattr(self._screen, "_send_action"):
                 sent = self._screen._send_action(
                     widget,
@@ -4005,6 +4078,7 @@ class Panel(ScreenPanel):
             header.set_size_request(int(width * (0.44 if body is self._filament_settings else 0.29))
                                     if inline else -1, -1)
         if tab == "display":
+            self._set_visible(self._settings_refresh, self._layout.narrow_header)
             max_pt = self._layout.max_font_pt
             self._size_hdr.set_text("Text size" if compact or max_pt == 18 else f"Text size (max {max_pt}pt)")
             for pt, btn in self._scale_btns.items():
@@ -4158,6 +4232,7 @@ class Panel(ScreenPanel):
         grid: Gtk.Grid,
         active_hex: Optional[str],
         on_pick: Any,
+        row_offset: int = 0,
     ) -> None:
         """Populate a color-swatch choice grid cleanly without duplicating button code."""
         col_cols = self._layout.color_columns
@@ -4187,7 +4262,7 @@ class Panel(ScreenPanel):
 
             btn.add(row)
             btn.connect("clicked", lambda w, c=chex, n=cname, cb=on_pick: cb(w, c, n))
-            grid.attach(btn, idx % col_cols, idx // col_cols, 1, 1)
+            grid.attach(btn, idx % col_cols, row_offset + idx // col_cols, 1, 1)
 
     def _render_edit_materials(self, current: str) -> None:
         for child in self._edit_material_grid.get_children():

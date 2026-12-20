@@ -512,13 +512,14 @@ def parse_afc_state(printer_data: Optional[Dict[str, Any]]) -> AFCState:
         except (ValueError, TypeError):
             pass
 
-    error_state = _to_bool(afc_obj.get("error_state")) or current_state.lower() == "error"
+    explicit_error = afc_obj.get("error_state")
+    error_state = _to_bool(explicit_error) or current_state.lower() == "error"
 
     message = ""
     msg_val = afc_obj.get("message")
     if isinstance(msg_val, dict):
         message = _clean_optional_str(msg_val.get("message"))
-        if _clean_optional_str(msg_val.get("type")).lower() == "error":
+        if explicit_error is None and _clean_optional_str(msg_val.get("type")).lower() == "error":
             error_state = True
     else:
         message = _clean_optional_str(msg_val)

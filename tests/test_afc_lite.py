@@ -168,6 +168,41 @@ class TestAfcData(unittest.TestCase):
         self.assertEqual(state.lanes[0].status, STATUS_ERROR)
         self.assertEqual(state.lanes[1].status, STATUS_BUSY)
 
+        # Explicit error_state=False with a stale warning message (e.g. Moonraker boot fetch)
+        # must not lock AFC into error_state while idle.
+        stale = parse_afc_state(
+            {
+                "AFC": {
+                    "current_load": None,
+                    "current_state": "Idle",
+                    "error_state": False,
+                    "bypass_state": False,
+                    "message": {
+                        "type": "error",
+                        "message": "Error getting data from moonraker, check AFC.log for more information",
+                    },
+                    "lanes": ["lane1"],
+                },
+                "AFC_lane lane1": {"prep": True, "load": True, "status": "Ready"},
+            }
+        )
+        self.assertFalse(stale.error_state)
+        self.assertIn("moonraker", stale.message.lower())
+        self.assertEqual(stale.lanes[0].status, STATUS_READY)
+
+        # Legacy payload omitting error_state still infers error_state from message.type == 'error'.
+        inferred = parse_afc_state(
+            {
+                "AFC": {
+                    "current_state": "Idle",
+                    "message": {"type": "error", "message": "Fault without explicit flag"},
+                    "lanes": ["lane1"],
+                },
+                "AFC_lane lane1": {"prep": True},
+            }
+        )
+        self.assertTrue(inferred.error_state)
+
     def test_parse_unavailable(self) -> None:
         state = parse_afc_state({"toolhead": {"homed_axes": "xyz"}})
         self.assertFalse(state.available)
