@@ -939,6 +939,7 @@
     <button class="chip-btn" data-scenario="error">Error</button>
     <button class="chip-btn" data-scenario="bypass">Bypass</button>
     <button class="chip-btn" data-scenario="physical">Physical bypass</button>
+    <button class="chip-btn" data-scenario="toolchanger">Toolchanger</button>
     <button class="chip-btn" data-scenario="offline">Offline</button>
   </div>
 
@@ -1778,6 +1779,15 @@ function applyScenario(scenario) {
   } else if (scenario === "bypass" || scenario === "physical") {
     sim.bypassActive = true;
     sim.lanes.forEach(l => { if (l.active) { l.active = false; l.status = "ready"; } });
+  } else if (scenario === "toolchanger") {
+    sim.iconStyle = "toolhead";
+    sim.lanes = makeSampleLanes(sim.laneCount).map((l, i) => ({
+      ...l,
+      status: i === 1 ? "on_shuttle" : "docked",
+      active: i === 1,
+      unit: `T${i}`,
+    }));
+    sim.nextLane = sim.lanes.length > 2 ? sim.lanes[2].name : null;
   } else if (scenario === "offline") {
     sim.available = false;
   }
@@ -1927,6 +1937,8 @@ function simulateClearSpool(lane) {
 }
 
 function visualStateFor(lane) {
+  if (lane.status === "on_shuttle") return "loaded";
+  if (lane.status === "docked") return sim.nextLane === lane.name ? "next" : "ready";
   if (sim.nextLane === lane.name && !lane.active && lane.status === "ready") {
     return "next";
   }
@@ -1934,6 +1946,8 @@ function visualStateFor(lane) {
 }
 
 function badgeTextFor(lane) {
+  if (lane.status === "on_shuttle") return "✓ ACTIVE";
+  if (lane.status === "docked") return sim.nextLane === lane.name ? "→ UP NEXT" : "● DOCKED";
   if (visualStateFor(lane) === "next") {
     return "→ UP NEXT";
   }
@@ -2961,7 +2975,7 @@ function render() {
     headerText = sim.scenario === "physical" ? "Physical bypass active" : "Bypass On";
   } else if (active) {
     dotColor = active.color;
-    headerText = `${sim.isPrinting ? "Printing" : "Loaded"}: ${active.display}${active.material ? " · " + active.material : ""}${nextSuffix}`;
+    headerText = `${sim.isPrinting ? "Printing" : (active.status === "on_shuttle" ? "On Shuttle" : "Loaded")}: ${active.display}${active.material ? " · " + active.material : ""}${nextSuffix}`;
     qLabel = headerArmed ? "Tap Again" : "Unload";
     qCls = headerArmed ? "afc-quick-warn afc-armed" : "afc-quick-warn";
   }

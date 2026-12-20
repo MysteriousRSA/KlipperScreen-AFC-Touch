@@ -44,6 +44,7 @@ from ks_includes.afc_lite.afc_data import (  # noqa: E402
     gcode_preheat_bed,
     gcode_prep,
     gcode_reset,
+    gcode_select_tool,
     gcode_set_color,
     gcode_set_material,
     gcode_set_runout,
@@ -51,6 +52,7 @@ from ks_includes.afc_lite.afc_data import (  # noqa: E402
     gcode_set_weight,
     gcode_toolhead_smart,
     gcode_unload_tool,
+    gcode_unselect_tool,
     gcode_virtual_bypass,
     hex_to_rgb_float,
     is_dark_color,
@@ -1074,6 +1076,8 @@ class _LaneCard(Gtk.Button):
             lane.color_hex,
             lane.status,
             lane.is_active,
+            lane.on_shuttle,
+            lane.is_docked_loaded,
             lane.is_next,
             lane.weight_g,
             lane.material_display,
@@ -1094,7 +1098,7 @@ class _LaneCard(Gtk.Button):
         self.swatch.set_swatch(
             lane.color_hex,
             dimmed=dimmed,
-            active=lane.is_active,
+            active=(lane.on_shuttle if (lane.on_shuttle or lane.is_docked_loaded) else lane.is_active),
             fill=fill_fraction(lane.weight_g),
             spinning=(lane.status == STATUS_BUSY),
         )
@@ -2652,6 +2656,16 @@ class Panel(ScreenPanel):
         query_objs["toolhead"] = ["extruder"]
         query_objs["print_stats"] = ["state"]
         query_objs["extruder"] = ["temperature", "target"]
+        for ext in self._state.extruders:
+            if ext.extruder_name and ext.extruder_name not in query_objs:
+                query_objs[ext.extruder_name] = ["temperature", "target"]
+        # Also catch newly seen AFC_extruder objects before self._state parses them.
+        live_host = self._merged_printer_data() or {}
+        for k, v in live_host.items():
+            if k.startswith("AFC_extruder") and isinstance(v, dict):
+                th = str(v.get("extruder_name") or "").strip()
+                if th and th not in query_objs:
+                    query_objs[th] = ["temperature", "target"]
         query_objs["heater_bed"] = ["temperature", "target"]
         self._poll_serial += 1
         serial, session, started = self._poll_serial, self._session, time.monotonic()
@@ -3176,7 +3190,10 @@ class Panel(ScreenPanel):
         elif active is not None:
             self._header_dot.set_color(active.color_hex)
             mat = f" · {active.material}" if active.material else ""
-            prefix = "Printing" if self._state.is_printing else "Loaded"
+            if self._state.is_toolchanger and active.on_shuttle:
+                prefix = "Printing" if self._state.is_printing else "On Shuttle"
+            else:
+                prefix = "Printing" if self._state.is_printing else "Loaded"
             lane_id = active.display_name.replace("Lane ", "L", 1)
             full_status = f"{prefix}: {active.display_name}{mat}{next_suffix}"
             self._header_label.set_tooltip_text(full_status)
@@ -3378,7 +3395,7 @@ class Panel(ScreenPanel):
         self._detail_swatch.set_swatch(
             lane.color_hex,
             dimmed=dimmed,
-            active=lane.is_active,
+            active=(lane.on_shuttle if (lane.on_shuttle or lane.is_docked_loaded) else lane.is_active),
             fill=fill_fraction(lane.weight_g),
             spinning=(lane.status == STATUS_BUSY),
         )
@@ -3403,6 +3420,8 @@ class Panel(ScreenPanel):
             sub_parts.append(f"Backup: {backup.display_name if backup else lane.runout_lane}")
         if lane.unit and len(self._state.units) > 1:
             sub_parts.append(lane.unit.replace("_", " "))
+        if self._state.is_toolchanger and lane.extruder_name:
+            sub_parts.append(lane.extruder_name)
         self._detail_subtitle.set_text(" · ".join(sub_parts))
 
         self._detail_badge.set_text(lane.badge_text)
@@ -3431,8 +3450,91 @@ class Panel(ScreenPanel):
         locked = edits_locked or self._state.bypass_active
         armed = self._confirmation[1] if self._confirmation and self._confirmation[2] == lane.name else ""
         eject_armed = armed.startswith("LANE_UNLOAD")
+        cmds = getattr(self._printer, "available_commands", None) or {}
+        can_select_tool = bool(
+            self._state.is_toolchanger and lane.extruder_name and "AFC_SELECT_TOOL" in cmds
+        )
+        can_unselect_tool = bool(self._state.is_toolchanger and "AFC_UNSELECT_TOOL" in cmds)
 
-        if lane.is_active:
+        if self._state.is_toolchanger and lane.on_shuttle and can_unselect_tool:
+            self._set_action_button(
+                self._primary_action_icon,
+                self._primary_action_label,
+                "unload",
+                "Tap Again to Dock" if armed == gcode_unselect_tool() else "Dock Tool",
+                "#FB8C00",
+            )
+            p_ctx.add_class("afc-btn-warn")
+            p_ctx.add_class("color2")
+            self._primary_action_btn.set_sensitive(not locked)
+
+            if lane.status == STATUS_ERROR or self._state.error_state:
+                self._set_action_button(
+                    self._secondary_action_icon,
+                    self._secondary_action_label,
+                    "reset",
+                    "Tap Again to Reset" if armed == gcode_reset() else "Reset AFC",
+                    "#FFFFFF",
+                )
+                s_ctx.add_class("afc-btn-danger")
+                s_ctx.add_class("color4")
+                self._secondary_action_btn.set_sensitive(not locked)
+            elif not lane.is_standalone:
+                self._set_action_button(
+                    self._secondary_action_icon,
+                    self._secondary_action_label,
+                    "unload",
+                    "Tap Again to Unload" if armed == gcode_unload_tool() else "Unload Toolhead",
+                    "#2196F3",
+                )
+                s_ctx.add_class("afc-btn-secondary")
+                s_ctx.add_class("color1")
+                self._secondary_action_btn.set_sensitive(not locked)
+            else:
+                self._set_action_button(
+                    self._secondary_action_icon,
+                    self._secondary_action_label,
+                    "unload",
+                    "On Shuttle",
+                    "#2196F3",
+                )
+                s_ctx.add_class("afc-btn-secondary")
+                self._secondary_action_btn.set_sensitive(False)
+        elif self._state.is_toolchanger and lane.is_docked_loaded and can_select_tool:
+            select_script = gcode_select_tool(lane.extruder_name)
+            self._set_action_button(
+                self._primary_action_icon,
+                self._primary_action_label,
+                "load",
+                "Tap Again to Pick Up" if armed == select_script else "Pick Up Tool",
+                "#4CAF50",
+            )
+            p_ctx.add_class("afc-btn-primary")
+            p_ctx.add_class("color3")
+            self._primary_action_btn.set_sensitive(not locked and lane.status != STATUS_BUSY)
+
+            if lane.is_standalone:
+                self._set_action_button(
+                    self._secondary_action_icon,
+                    self._secondary_action_label,
+                    "load",
+                    "Docked",
+                    "#2196F3",
+                )
+                s_ctx.add_class("afc-btn-secondary")
+                self._secondary_action_btn.set_sensitive(False)
+            else:
+                self._set_action_button(
+                    self._secondary_action_icon,
+                    self._secondary_action_label,
+                    "eject",
+                    "Tap Again to Eject" if eject_armed else "Eject Spool",
+                    "#FFFFFF" if eject_armed else "#2196F3",
+                )
+                s_ctx.add_class("afc-btn-danger" if eject_armed else "afc-btn-secondary")
+                s_ctx.add_class("color4" if eject_armed else "color1")
+                self._secondary_action_btn.set_sensitive(not locked and lane.status != STATUS_BUSY)
+        elif lane.is_active:
             self._set_action_button(
                 self._primary_action_icon,
                 self._primary_action_label,
@@ -3541,13 +3643,14 @@ class Panel(ScreenPanel):
 
         show_preheat = (
             not locked
-            and self._state.is_nozzle_cold
-            and (lane.is_active or lane.status == "ready")
+            and self._state.is_lane_nozzle_cold(lane)
+            and (lane.is_active or lane.is_docked_loaded or lane.on_shuttle or lane.status == "ready")
         )
         if show_preheat:
             target_t = afc_data.nozzle_target(lane.extruder_temp)
             suffix = " (limit)" if lane.extruder_temp and lane.extruder_temp > target_t else ""
-            self._preheat_btn.set_label(f"Heat Nozzle to {target_t}°C{suffix}")
+            heater_lbl = lane.extruder_name if (self._state.is_toolchanger and lane.extruder_name) else "Nozzle"
+            self._preheat_btn.set_label(f"Heat {heater_lbl} to {target_t}°C{suffix}")
             self._preheat_btn.set_no_show_all(False)
             self._preheat_btn.show()
         else:
@@ -4154,7 +4257,18 @@ class Panel(ScreenPanel):
         lane = self._state.get_lane(self._selected_lane)
         if lane is None:
             return
-        if lane.is_active:
+        cmds = getattr(self._printer, "available_commands", None) or {}
+        if self._state.is_toolchanger and lane.on_shuttle and "AFC_UNSELECT_TOOL" in cmds:
+            self._run_motion(widget, gcode_unselect_tool(), lane, f"Docking {lane.display_name}...", True)
+        elif self._state.is_toolchanger and lane.is_docked_loaded and lane.extruder_name and "AFC_SELECT_TOOL" in cmds:
+            self._run_motion(
+                widget,
+                gcode_select_tool(lane.extruder_name),
+                lane,
+                f"Picking up {lane.extruder_name}...",
+                True,
+            )
+        elif lane.is_active:
             self._run_motion(widget, gcode_unload_tool(), lane, f"Unloading {lane.display_name}...", True)
         elif lane.status == STATUS_ERROR or self._state.error_state:
             self._run_motion(widget, gcode_reset(), lane, "Reset requested", True)
@@ -4166,6 +4280,15 @@ class Panel(ScreenPanel):
     def _on_secondary_lane_action(self, widget: Gtk.Widget) -> None:
         lane = self._state.get_lane(self._selected_lane)
         if lane is None:
+            return
+        cmds = getattr(self._printer, "available_commands", None) or {}
+        if self._state.is_toolchanger and lane.on_shuttle and "AFC_UNSELECT_TOOL" in cmds:
+            if lane.status == STATUS_ERROR or self._state.error_state:
+                self._run_motion(widget, gcode_reset(), lane, "Reset requested", True)
+            elif not lane.is_standalone:
+                self._run_motion(widget, gcode_unload_tool(), lane, f"Unloading {lane.display_name}...", True)
+            return
+        if lane.is_standalone and lane.is_docked_loaded:
             return
         if lane.is_active:
             if lane.status == STATUS_ERROR or self._state.error_state:
@@ -4570,9 +4693,12 @@ class Panel(ScreenPanel):
         if lane is None:
             return
         temp = afc_data.nozzle_target(lane.extruder_temp)
-        if self._send_gcode(widget, gcode_preheat(temp)):
-            self._unload_request = None
-            self._show_temporary_feedback(f"Heating nozzle to {temp}°C...")
+        heater = lane.extruder_name if (self._state.is_toolchanger and lane.extruder_name) else "extruder"
+        if self._send_gcode(widget, gcode_preheat(temp, heater=heater)):
+            if heater == "extruder":
+                self._unload_request = None
+            label = heater if heater != "extruder" else "nozzle"
+            self._show_temporary_feedback(f"Heating {label} to {temp}°C...")
 
     def _on_preheat_bed_clicked(self, widget: Gtk.Widget) -> None:
         if self._actions_locked() or self._state.bypass_active or self._selected_lane is None:

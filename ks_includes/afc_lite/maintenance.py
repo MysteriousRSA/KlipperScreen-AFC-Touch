@@ -34,7 +34,14 @@ def path_signals(data, lanes, raw, switches):
         elif name.startswith("AFC_buffer "):
             lines.append(f"Buffer {device} · {obj.get('state') or '—'} · Enabled {_flag(obj.get('enabled'))}")
         elif name.startswith("AFC_extruder "):
-            lines.append(f"{device}   Start {_flag(obj.get('tool_start_status'))}   End {_flag(obj.get('tool_end_status'))}")
+            parts = [device]
+            if "on_shuttle" in obj:
+                parts.append("On shuttle" if obj.get("on_shuttle") else "Docked")
+            if obj.get("lane_loaded"):
+                parts.append(str(obj["lane_loaded"]))
+            parts.append(f"Start {_flag(obj.get('tool_start_status'))}")
+            parts.append(f"End {_flag(obj.get('tool_end_status'))}")
+            lines.append("   ".join(parts))
     for name, obj in sorted(switches.items()):
         if name != afc_data.VIRTUAL_BYPASS:
             label = name.split(" ", 1)[-1].replace("_", " ")
@@ -340,6 +347,8 @@ class Maintenance:
         name = lane.name
         script = ""
         if self.section == "lane":
+            if lane.is_standalone and key in ("feed", "retract", "test"):
+                return ""
             if key in ("feed", "retract") and not current and not self._toolhead_occupied():
                 if type(self.distance) is int and 1 <= self.distance <= 50:
                     dist = self.distance if key == "feed" else -self.distance

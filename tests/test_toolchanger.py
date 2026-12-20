@@ -1,0 +1,228 @@
+"""Unit and panel integration tests for AFC toolchanger support."""
+
+from __future__ import annotations
+
+import os
+import sys
+import types
+import unittest
+
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+
+from ks_includes.afc_lite.afc_data import (
+    STATUS_LOADED,
+    STATUS_READY,
+    gcode_preheat,
+    gcode_select_tool,
+    gcode_unselect_tool,
+    parse_afc_state,
+)
+
+
+def _toolchanger_payload(shuttle_name: str = "extruder1") -> dict:
+    return {
+        "print_stats": {"state": "standby"},
+        "pause_resume": {"is_paused": False},
+        "virtual_sdcard": {"is_active": False},
+        "toolhead": {"extruder": shuttle_name},
+        "extruder": {"temperature": 25.0, "target": 0.0},
+        "extruder1": {"temperature": 210.0, "target": 210.0},
+        "extruder2": {"temperature": 30.0, "target": 0.0},
+        "heater_bed": {"temperature": 25.0, "target": 0.0},
+        "AFC": {
+            "current_load": "lane2",
+            "current_state": "Idle",
+            "error_state": False,
+            "bypass_state": False,
+            "lanes": ["lane1", "lane2", "lane3"],
+            "extruders": ["e0", "e1", "e2"],
+        },
+        "AFC_extruder e0": {
+            "extruder_name": "extruder",
+            "lane_loaded": "lane1",
+            "on_shuttle": shuttle_name == "extruder",
+            "is_standalone": True,
+            "next_pickup": False,
+            "lanes": ["lane1"],
+            "tool_start_status": True,
+            "tool_end_status": False,
+        },
+        "AFC_extruder e1": {
+            "extruder_name": "extruder1",
+            "lane_loaded": "lane2",
+            "on_shuttle": shuttle_name == "extruder1",
+            "is_standalone": True,
+            "next_pickup": False,
+            "lanes": ["lane2"],
+            "tool_start_status": True,
+            "tool_end_status": True,
+        },
+        "AFC_extruder e2": {
+            "extruder_name": "extruder2",
+            "lane_loaded": "lane3",
+            "on_shuttle": shuttle_name == "extruder2",
+            "is_standalone": True,
+            "next_pickup": True,
+            "lanes": ["lane3"],
+            "tool_start_status": True,
+            "tool_end_status": False,
+        },
+        "AFC_stepper lane1": {"prep": True, "load": True, "tool_loaded": True, "material": "PLA", "color": "1A1A1A", "extruder_temp": 210},
+        "AFC_stepper lane2": {"prep": True, "load": True, "tool_loaded": True, "material": "PETG", "color": "FB8C00", "extruder_temp": 245},
+        "AFC_stepper lane3": {"prep": True, "load": True, "tool_loaded": True, "material": "ABS", "color": "FFFFFF", "extruder_temp": 260},
+    }
+
+
+class TestToolchangerData(unittest.TestCase):
+    def test_single_extruder_is_not_toolchanger(self) -> None:
+        state = parse_afc_state(
+            {
+                "AFC": {"current_load": "lane1", "current_state": "Idle", "lanes": ["lane1"]},
+                "AFC_extruder extruder": {
+                    "extruder_name": "extruder",
+                    "lane_loaded": "lane1",
+                    "tool_start_status": True,
+                    "lanes": ["lane1"],
+                },
+                "AFC_stepper lane1": {"prep": True, "load": True, "tool_loaded": True, "material": "PLA"},
+            }
+        )
+        self.assertFalse(state.is_toolchanger)
+        self.assertEqual(state.lanes[0].status, STATUS_LOADED)
+        self.assertEqual(state.lanes[0].badge_text, "✓ LOADED")
+        self.assertFalse(state.lanes[0].on_shuttle)
+        self.assertFalse(state.lanes[0].is_docked_loaded)
+
+    def test_multi_extruder_toolchanger_status_and_temps(self) -> None:
+        state = parse_afc_state(_toolchanger_payload("extruder1"))
+        self.assertTrue(state.is_toolchanger)
+        self.assertEqual(state.shuttle_extruder, "extruder1")
+        self.assertEqual(len(state.extruders), 3)
+
+        l1, l2, l3 = state.lanes
+        # Active lane must be the tool on shuttle (lane2), not the first loaded lane (lane1).
+        self.assertEqual(state.active_lane.name, "lane2")
+        self.assertTrue(l2.on_shuttle)
+        self.assertFalse(l2.is_docked_loaded)
+        self.assertEqual(l2.badge_text, "✓ ACTIVE")
+        self.assertEqual(l2.visual_state, "loaded")
+        self.assertFalse(state.is_lane_nozzle_cold(l2))  # extruder1 is at 210C
+
+        # lane1 is loaded on a docked head.
+        self.assertTrue(l1.is_docked_loaded)
+        self.assertFalse(l1.on_shuttle)
+        self.assertEqual(l1.badge_text, "● DOCKED")
+        self.assertEqual(l1.visual_state, STATUS_READY)
+        self.assertTrue(state.is_lane_nozzle_cold(l1))  # extruder is at 25C
+
+        # lane3 is docked and marked next_pickup.
+        self.assertTrue(l3.is_docked_loaded)
+        self.assertTrue(l3.is_next)
+        self.assertEqual(l3.badge_text, "→ UP NEXT")
+        self.assertTrue(state.is_lane_nozzle_cold(l3))  # extruder2 is at 30C
+
+    def test_gcode_helpers_for_toolchanger(self) -> None:
+        self.assertEqual(gcode_preheat(215), "M104 S215")
+        self.assertEqual(gcode_preheat(215, heater="extruder"), "M104 S215")
+        self.assertEqual(gcode_preheat(245, heater="extruder1"), "SET_HEATER_TEMPERATURE HEATER=extruder1 TARGET=245")
+        self.assertEqual(gcode_select_tool("extruder2"), "AFC_SELECT_TOOL TOOL=extruder2")
+        self.assertEqual(gcode_unselect_tool(), "AFC_UNSELECT_TOOL")
+        with self.assertRaises(ValueError):
+            gcode_preheat(200, heater="extruder1; M112")
+        with self.assertRaises(ValueError):
+            gcode_select_tool("bad tool!")
+
+
+from tests.test_accessibility_and_panel import PanelFixture
+
+
+class TestToolchangerPanel(PanelFixture):
+    def setUp(self) -> None:
+        super().setUp()
+        self.sent = self.sent_gcodes
+        self.queries = []
+        p = self.panel
+
+        def fake_send(method, params, cb=None):
+            if method == "printer.gcode.script":
+                self.sent.append(params["script"])
+                if cb:
+                    cb({"result": "ok"})
+                return True
+            if method == "printer.objects.query":
+                self.queries.append((params["objects"], cb))
+                return True
+            return True
+
+        p._screen._ws = types.SimpleNamespace(connected=True, closing=False, send_method=fake_send)
+        p._poll_ws = p._screen._ws
+        p._printer.available_commands = {
+            "AFC_SELECT_TOOL": {},
+            "AFC_UNSELECT_TOOL": {},
+            "CHANGE_TOOL": {},
+            "TOOL_UNLOAD": {},
+        }
+        payload = _toolchanger_payload("extruder1")
+        p._printer.data.clear()
+        p._printer.data.update(payload)
+        p._afc_objects = sorted(k for k in payload if k == "AFC" or k.startswith("AFC_"))
+        p._poll_afc_status()
+        while self.queries:
+            _objs, cb = self.queries.pop(0)
+            cb({"result": {"status": payload}})
+
+    def test_path_signals_show_shuttle_and_docked(self) -> None:
+        from ks_includes.afc_lite.maintenance import path_signals
+        data = _toolchanger_payload("extruder1")
+        state = parse_afc_state(data)
+        text = path_signals(data, state.lanes, {}, {})
+        self.assertIn("e0   Docked   lane1", text)
+        self.assertIn("e1   On shuttle   lane2", text)
+        self.assertIn("e2   Docked   lane3", text)
+
+    def test_pickup_dock_standalone_and_per_lane_preheat(self) -> None:
+        p = self.panel
+        self.assertTrue(p._state.is_toolchanger)
+        self.assertIn("On Shuttle", p._header_label.get_text())
+
+        # On-shuttle lane (lane2): primary is Dock Tool with 2-tap confirmation; secondary disabled (standalone).
+        p._on_lane_selected("lane2")
+        self.assertEqual(p._primary_action_label.get_text(), "Dock Tool")
+        self.assertFalse(p._secondary_action_btn._sensitive)
+        self.assertFalse(p._preheat_btn._visible)  # extruder1 is hot (210C)
+        p._primary_action_btn.click()
+        self.assertEqual(self.sent, [])
+        self.assertEqual(p._primary_action_label.get_text(), "Tap Again to Dock")
+        p._primary_action_btn.click()
+        self.assertEqual(self.sent, ["AFC_UNSELECT_TOOL"])
+
+        # Docked cold lane (lane3 / extruder2): primary is Pick Up Tool, preheat targets extruder2.
+        self.sent.clear()
+        p._last_motion_gcode_ts = 0.0
+        p._on_lane_selected("lane3")
+        self.assertEqual(p._primary_action_label.get_text(), "Pick Up Tool")
+        self.assertFalse(p._secondary_action_btn._sensitive)  # standalone -> no Eject Spool
+        self.assertTrue(p._preheat_btn._visible)
+        self.assertIn("extruder2", p._preheat_btn.get_text())
+        p._preheat_btn.click()
+        self.assertEqual(self.sent, ["SET_HEATER_TEMPERATURE HEATER=extruder2 TARGET=260"])
+
+        self.sent.clear()
+        p._primary_action_btn.click()
+        self.assertEqual(self.sent, [])
+        self.assertEqual(p._primary_action_label.get_text(), "Tap Again to Pick Up")
+        p._primary_action_btn.click()
+        self.assertEqual(self.sent, ["AFC_SELECT_TOOL TOOL=extruder2"])
+
+    def test_poll_includes_discovered_extruders(self) -> None:
+        self.queries.clear()
+        self.panel._poll_afc_status()
+        self.assertTrue(self.queries)
+        queried = self.queries[-1][0]
+        self.assertIn("extruder", queried)
+        self.assertIn("extruder1", queried)
+        self.assertIn("extruder2", queried)
+
+
+if __name__ == "__main__":
+    unittest.main()
