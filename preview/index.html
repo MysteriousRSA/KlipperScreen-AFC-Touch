@@ -865,6 +865,133 @@
   .console-entry .ts { color: #757575; margin-right: 6px; }
   .console-entry .cmd { color: #66BB6A; font-weight: 700; }
   .hint-box { font-size: 12px; color: var(--text-muted); line-height: 1.45; background: #121214; border: 1px solid #26262B; border-radius: 6px; padding: 10px; }
+
+  /* --- Interactive Topology / Pipe Builder --- */
+  .pipe-builder {
+    width: min(1160px, 100%);
+    margin-top: 14px;
+    background: #14161B;
+    border: 1px solid #282D35;
+    border-radius: 10px;
+    padding: 14px 16px;
+    display: none;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .pipe-builder.open { display: flex; }
+  .pb-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .pb-title-wrap { display: flex; flex-direction: column; gap: 2px; }
+  .pb-title { font-size: 14px; font-weight: 700; color: #F0F3F8; }
+  .pb-sub { font-size: 12px; color: var(--text-muted); }
+  .pb-controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .pb-board {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(220px, 1fr) minmax(96px, 1fr) minmax(220px, 1fr);
+    gap: 0;
+    align-items: start;
+    background: #0D0F13;
+    border: 1px solid #23272E;
+    border-radius: 8px;
+    padding: 16px;
+    min-height: 220px;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+  }
+  .pb-col { display: flex; flex-direction: column; gap: 10px; position: relative; z-index: 2; }
+  .pb-col-left { grid-column: 1; }
+  .pb-col-right { grid-column: 3; }
+  .pb-col-hdr {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    margin-bottom: 2px;
+  }
+  .pb-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+    pointer-events: none;
+    overflow: visible;
+  }
+  .pb-pipe-hit { pointer-events: stroke; cursor: pointer; fill: none; stroke: transparent; stroke-width: 18; }
+  .pb-pipe { fill: none; stroke-linecap: round; pointer-events: none; transition: stroke-width 120ms ease, opacity 120ms ease; }
+  .pb-pipe-del {
+    font-size: 11px; font-weight: 700; fill: #FFFFFF; text-anchor: middle; dominant-baseline: central;
+    pointer-events: none; opacity: 0; transition: opacity 120ms ease;
+  }
+  .pb-pipe-del-bg { fill: #C62828; stroke: #0D0F13; stroke-width: 2; pointer-events: none; opacity: 0; transition: opacity 120ms ease; }
+  .pb-pipe-group:hover .pb-pipe-del,
+  .pb-pipe-group:hover .pb-pipe-del-bg { opacity: 1; }
+  .pb-pipe-group:hover .pb-pipe { stroke-width: 6; }
+  .pb-node {
+    position: relative;
+    background: #1A1D24;
+    border: 1px solid #2E343E;
+    border-radius: 8px;
+    padding: 8px 14px 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .pb-node.unpiped { opacity: 0.72; border-style: dashed; }
+  .pb-node.tool-node { padding: 8px 10px 8px 14px; }
+  .pb-node.tool-node.shuttle { border-color: #2E7D32; background: #142217; }
+  .pb-node-top { display: flex; align-items: center; gap: 6px; }
+  .pb-swatch { width: 11px; height: 11px; border-radius: 50%; flex: 0 0 11px; border: 1px solid rgba(255,255,255,0.28); }
+  .pb-name-input {
+    flex: 1 1 auto; min-width: 0;
+    background: #111318; color: #F0F3F8;
+    border: 1px solid #2E343E; border-radius: 5px;
+    padding: 3px 6px; font-size: 12.5px; font-weight: 700;
+  }
+  .pb-name-input:focus { outline: none; border-color: #42A5F5; }
+  .pb-tool-title { flex: 1 1 auto; font-size: 13px; font-weight: 700; color: #F0F3F8; }
+  .pb-node-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11.5px; color: var(--text-muted); }
+  .pb-step { display: inline-flex; align-items: center; gap: 4px; }
+  .pb-mini-btn {
+    appearance: none; background: #242933; color: #E2E8F0;
+    border: 1px solid #353C49; border-radius: 5px;
+    min-width: 24px; height: 22px; padding: 0 6px;
+    font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  .pb-mini-btn:hover { background: #313847; }
+  .pb-mini-btn.active { background: #2E7D32; border-color: #4CAF50; color: #FFFFFF; }
+  .pb-mini-btn.danger:hover { background: #B71C1C; border-color: #E53935; }
+  .pb-port {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: #111318;
+    border: 3px solid #90A4AE;
+    cursor: crosshair;
+    padding: 0;
+    transition: transform 120ms ease, box-shadow 120ms ease, border-color 120ms ease;
+    z-index: 3;
+  }
+  .pb-port:hover, .pb-port.armed, .pb-port.drop-hover {
+    transform: translateY(-50%) scale(1.25);
+    border-color: #42A5F5;
+    box-shadow: 0 0 0 4px rgba(66, 165, 245, 0.28);
+  }
+  .pb-port-out { right: -10px; }
+  .pb-port-in { left: -10px; }
+  @media (max-width: 720px) {
+    .pb-board { grid-template-columns: minmax(140px, 1fr) 48px minmax(140px, 1fr); padding: 10px; }
+  }
 </style>
 <style id="dynamicScaleCss"></style>
 </head>
@@ -956,6 +1083,7 @@
     <span class="control-label">Spool</span>
     <button class="chip-btn" id="simInsertSpoolBtn">+ Insert Spool</button>
     <button class="chip-btn" id="simRemoveSpoolBtn">− Remove Spool</button>
+    <button class="chip-btn" id="toggleBuilderBtn" title="Configure MMUs, toolheads, and filament pipes">Pipe Builder</button>
   </div>
 </div>
 
@@ -998,6 +1126,31 @@
     </div>
   </aside>
 </div>
+
+<section class="pipe-builder" id="pipeBuilder" aria-label="Interactive MMU and Toolhead Pipe Builder">
+  <div class="pb-head">
+    <div class="pb-title-wrap">
+      <div class="pb-title">Topology &amp; Pipe Builder</div>
+      <div class="pb-sub">Drag from an MMU's right port to a toolhead's left port (or click both) to pipe filament. Click a pipe to disconnect. Unpiped toolheads act as standalone heads.</div>
+    </div>
+    <div class="pb-controls">
+      <span class="control-label">Presets</span>
+      <button class="chip-btn" data-topo-preset="single">4-Lane MMU</button>
+      <button class="chip-btn" data-topo-preset="tc5">5-Head TC</button>
+      <button class="chip-btn" data-topo-preset="dual2x4">2×4 Dual</button>
+      <button class="chip-btn" data-topo-preset="mixed">4+2+1 Mixed</button>
+      <button class="chip-btn" data-topo-preset="mega">18-Lane Mega</button>
+      <button class="chip-btn" id="pbAddMmuBtn">+ MMU</button>
+      <button class="chip-btn" id="pbAddToolBtn">+ Toolhead</button>
+      <button class="chip-btn" id="pbClearPipesBtn">Clear Pipes</button>
+    </div>
+  </div>
+  <div class="pb-board" id="pbBoard">
+    <svg class="pb-svg" id="pbSvg"></svg>
+    <div class="pb-col pb-col-left" id="pbMmuCol"></div>
+    <div class="pb-col pb-col-right" id="pbToolCol"></div>
+  </div>
+</section>
 
 <script>
 const TIER_ORDER = ["ultra_compact", "compact", "standard", "portrait", "large", "xlarge"];
@@ -1765,7 +1918,7 @@ function filterGroups() {
   if (hasStandalone && mmuGroups.size === 1) {
     return [["all", "All"], ["units", "Units"], ["toolheads", "Toolheads"]];
   }
-  const isTc = sim.scenario === "toolchanger" || sim.scenario === "hybrid" || sim.scenario === "multi_mmu" || sim.scenario === "mega" || new Set(lanes.map(l => l.extruder).filter(Boolean)).size > 1;
+  const isTc = sim.scenario === "toolchanger" || sim.scenario === "hybrid" || sim.scenario === "multi_mmu" || sim.scenario === "mega" || sim.scenario === "custom_topology" || new Set(lanes.map(l => l.extruder).filter(Boolean)).size > 1;
   if (!isTc || (mmuGroups.size <= 1 && !hasStandalone)) return [];
   const unitCounts = new Map();
   for (const gl of mmuGroups.values()) {
@@ -3101,7 +3254,7 @@ function render() {
       pLabel = armed === "unload" ? "Tap Again to Unload" : "Unload Toolhead"; pCls = "afc-btn-warn"; pDis = locked; pIcon = "unload"; pHex = "#FB8C00";
       if (lane.status === "error" || sim.errorState) {
         sLabel = armed === "reset" ? "Tap Again to Reset" : "Reset AFC"; sCls = "afc-btn-danger"; sDis = locked; sIcon = "reset"; sHex = "#FFFFFF";
-      } else if (lane.status === "on_shuttle" && (sim.scenario === "multi_mmu" || sim.scenario === "hybrid" || sim.scenario === "mega")) {
+      } else if (lane.status === "on_shuttle" && (sim.scenario === "multi_mmu" || sim.scenario === "hybrid" || sim.scenario === "mega" || sim.scenario === "custom_topology")) {
         sLabel = armed === "dock" ? "Tap Again to Dock" : "Dock Tool"; sCls = "afc-btn-warn"; sDis = locked; sIcon = "unload"; sHex = "#FB8C00";
       } else {
         sLabel = "Unload First"; sCls = "afc-btn-secondary"; sDis = true;
@@ -3200,7 +3353,7 @@ function render() {
       } else if (lane.active) {
         if (lane.status === "error" || sim.errorState) {
           if (confirmed("reset", lane)) simulateReset();
-        } else if (lane.status === "on_shuttle" && (sim.scenario === "multi_mmu" || sim.scenario === "hybrid" || sim.scenario === "mega")) {
+        } else if (lane.status === "on_shuttle" && (sim.scenario === "multi_mmu" || sim.scenario === "hybrid" || sim.scenario === "mega" || sim.scenario === "custom_topology")) {
           if (confirmed("dock", lane)) simulateDock();
         }
       } else if (lane.status === "empty" && !sim.errorState) {
@@ -3649,6 +3802,421 @@ document.getElementById("ksEstopBtn").onclick = () => {
 
 logGcode("# Ready", "Accessible KlipperScreen theme simulator initialized");
 
+// --- Interactive Topology / Pipe Builder ---
+const PB_PALETTE = ["#1A1A1A", "#FB8C00", "#FFFFFF", "#43A047", "#E53935", "#1E88E5", "#FDD835", "#8E24AA", "#00ACC1", "#F48FB1"];
+const PB_MATS = ["PLA", "PETG", "PLA", "ABS", "ASA", "PLA+", "PETG", "TPU"];
+let pbSeq = 100;
+let pbArmedMmu = null;
+let pbDrag = null;
+
+function topoPreset(name) {
+  if (name === "single") {
+    return {
+      mmus: [{ id: "m1", name: "BoxTurtle", lanes: 4, color: "#FB8C00" }],
+      tools: [{ id: "t0", extruder: "extruder" }],
+      pipes: [{ mmuId: "m1", toolId: "t0" }],
+      shuttleToolId: "t0",
+    };
+  }
+  if (name === "tc5") {
+    return {
+      mmus: [],
+      tools: Array.from({ length: 5 }, (_, i) => ({ id: `t${i}`, extruder: i === 0 ? "extruder" : `extruder${i}` })),
+      pipes: [],
+      shuttleToolId: "t1",
+    };
+  }
+  if (name === "dual2x4") {
+    return {
+      mmus: [
+        { id: "m1", name: "Turtle 1", lanes: 4, color: "#FB8C00" },
+        { id: "m2", name: "Turtle 2", lanes: 4, color: "#00ACC1" },
+      ],
+      tools: [
+        { id: "t0", extruder: "extruder" },
+        { id: "t1", extruder: "extruder1" },
+      ],
+      pipes: [{ mmuId: "m1", toolId: "t0" }, { mmuId: "m2", toolId: "t1" }],
+      shuttleToolId: "t1",
+    };
+  }
+  if (name === "mixed") {
+    return {
+      mmus: [
+        { id: "m1", name: "Turtle 1", lanes: 4, color: "#FB8C00" },
+        { id: "m2", name: "NightOwl", lanes: 2, color: "#00ACC1" },
+      ],
+      tools: [
+        { id: "t0", extruder: "extruder" },
+        { id: "t1", extruder: "extruder1" },
+        { id: "t2", extruder: "extruder2" },
+      ],
+      pipes: [{ mmuId: "m1", toolId: "t0" }, { mmuId: "m2", toolId: "t1" }],
+      shuttleToolId: "t1",
+    };
+  }
+  // Default: 18-lane mega (4 MMUs + 2 standalone toolheads)
+  return {
+    mmus: [
+      { id: "m1", name: "BT-554", lanes: 4, color: "#E53935" },
+      { id: "m2", name: "AMS",    lanes: 4, color: "#1E88E5" },
+      { id: "m3", name: "ViViD",  lanes: 4, color: "#00ACC1" },
+      { id: "m4", name: "ACE",    lanes: 4, color: "#FDD835" },
+    ],
+    tools: [
+      { id: "t0", extruder: "extruder" },
+      { id: "t1", extruder: "extruder1" },
+      { id: "t2", extruder: "extruder2" },
+      { id: "t3", extruder: "extruder3" },
+      { id: "t4", extruder: "extruder4" },
+      { id: "t5", extruder: "extruder5" },
+    ],
+    pipes: [
+      { mmuId: "m1", toolId: "t0" },
+      { mmuId: "m2", toolId: "t1" },
+      { mmuId: "m3", toolId: "t2" },
+      { mmuId: "m4", toolId: "t3" },
+    ],
+    shuttleToolId: "t2",
+  };
+}
+
+let topology = topoPreset("mixed");
+
+function applyTopology(topo) {
+  if (!topo) return;
+  topology = topo;
+  const toolById = new Map(topo.tools.map(t => [t.id, t]));
+  const pipedToolIds = new Set(topo.pipes.filter(p => toolById.has(p.toolId)).map(p => p.toolId));
+  const lanes = [];
+  let n = 1;
+  const shuttleAssigned = new Set();
+
+  for (const tool of topo.tools) {
+    const tIdx = topo.tools.indexOf(tool);
+    const attachedMmus = topo.pipes
+      .filter(p => p.toolId === tool.id)
+      .map(p => topo.mmus.find(m => m.id === p.mmuId))
+      .filter(Boolean);
+    const isShuttleTool = tool.id === topo.shuttleToolId;
+    if (attachedMmus.length > 0) {
+      for (const mmu of attachedMmus) {
+        const count = Math.max(1, Math.min(8, mmu.lanes | 0));
+        for (let i = 0; i < count; i++, n++) {
+          const isFirstOnTool = !shuttleAssigned.has(tool.id);
+          const onShuttle = isShuttleTool && isFirstOnTool;
+          const docked = !isShuttleTool && isFirstOnTool && topo.tools.length > 1;
+          if (isFirstOnTool) shuttleAssigned.add(tool.id);
+          const empty = !onShuttle && !docked && count >= 4 && i === count - 1;
+          lanes.push({
+            name: `lane${n}`, display: `Lane ${n}`, tool: `T${n - 1}`, unit: mmu.name || `MMU`,
+            color: empty ? "#78909C" : (i === 0 && mmu.color ? mmu.color : PB_PALETTE[(n - 1) % PB_PALETTE.length]),
+            material: empty ? "" : PB_MATS[(n - 1) % PB_MATS.length],
+            weight: empty ? null : 430 + ((n * 71) % 560),
+            spoolId: empty ? null : n,
+            status: onShuttle ? (topo.tools.length > 1 ? "on_shuttle" : "loaded") : docked ? "docked" : empty ? "empty" : "ready",
+            active: onShuttle,
+            isStandalone: false,
+            extruder: tool.extruder,
+            temp: 210 + ((n % 3) * 20),
+            prep: !empty, hub: onShuttle || docked, runout: null,
+          });
+        }
+      }
+    } else if (!pipedToolIds.has(tool.id)) {
+      const onShuttle = isShuttleTool;
+      lanes.push({
+        name: `lane${n}`, display: `Lane ${n}`, tool: `T${n - 1}`, unit: `T${tIdx}`,
+        color: PB_PALETTE[(tIdx + 4) % PB_PALETTE.length],
+        material: PB_MATS[tIdx % PB_MATS.length],
+        weight: 640 + ((tIdx * 85) % 340),
+        spoolId: n,
+        status: onShuttle ? "on_shuttle" : "docked",
+        active: onShuttle,
+        isStandalone: true,
+        virtualToolStart: true,
+        extruder: tool.extruder,
+        temp: 220 + ((tIdx % 3) * 20),
+        prep: true, hub: true, runout: null,
+      });
+      n++;
+    }
+  }
+
+  sim.scenario = "custom_topology";
+  sim.available = lanes.length > 0;
+  sim.errorState = false;
+  sim.isPrinting = false;
+  sim.busyStage = "";
+  sim.bypassActive = false;
+  sim.selectedLane = null;
+  sim.subpage = "overview";
+  sim.currentPage = 0;
+  sim.hybridFilter = "all";
+  sim.iconStyle = "auto";
+  sim.lanes = lanes;
+  const next = lanes.find(l => l.status === "ready");
+  sim.nextLane = next ? next.name : null;
+  clearConfirmation();
+  clearFeedback();
+  render();
+  renderPipeBuilder();
+}
+
+function renderPipeBuilder() {
+  const board = document.getElementById("pbBoard");
+  const svg = document.getElementById("pbSvg");
+  const mmuCol = document.getElementById("pbMmuCol");
+  const toolCol = document.getElementById("pbToolCol");
+  if (!board || !svg || !mmuCol || !toolCol || typeof document.createElementNS !== "function") return;
+  if (!board.closest || !board.closest(".pipe-builder.open")) return;
+
+  const esc = s => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  mmuCol.innerHTML = `<div class="pb-col-hdr">MMU Units (${topology.mmus.length})</div>` + topology.mmus.map(m => {
+    const piped = topology.pipes.some(p => p.mmuId === m.id);
+    const armed = pbArmedMmu === m.id;
+    return `<div class="pb-node ${piped ? "" : "unpiped"}" data-mmu="${m.id}">
+      <div class="pb-node-top">
+        <span class="pb-swatch" style="background:${m.color};"></span>
+        <input class="pb-name-input" data-mmu-name="${m.id}" value="${esc(m.name)}" maxlength="16" aria-label="MMU name"/>
+        <button class="pb-mini-btn danger" data-mmu-del="${m.id}" title="Remove MMU">×</button>
+      </div>
+      <div class="pb-node-meta">
+        <div class="pb-step">
+          <button class="pb-mini-btn" data-mmu-dec="${m.id}">−</button>
+          <strong>${m.lanes} lane${m.lanes === 1 ? "" : "s"}</strong>
+          <button class="pb-mini-btn" data-mmu-inc="${m.id}">+</button>
+        </div>
+        <span>${piped ? "Piped" : "Unpiped"}</span>
+      </div>
+      <button class="pb-port pb-port-out ${armed ? "armed" : ""}" data-port-mmu="${m.id}" title="Drag or click to pipe ${esc(m.name)}" style="border-color:${m.color};"></button>
+    </div>`;
+  }).join("") + (topology.mmus.length ? "" : `<div class="pb-sub">No MMUs — click <strong>+ MMU</strong> to add one.</div>`);
+
+  toolCol.innerHTML = `<div class="pb-col-hdr">Toolheads (${topology.tools.length})</div>` + topology.tools.map((t, idx) => {
+    const mmusHere = topology.pipes.filter(p => p.toolId === t.id).map(p => topology.mmus.find(m => m.id === p.mmuId)).filter(Boolean);
+    const laneCount = mmusHere.reduce((sum, m) => sum + m.lanes, 0);
+    const isShuttle = t.id === topology.shuttleToolId;
+    const summary = mmusHere.length
+      ? `${laneCount} lane${laneCount === 1 ? "" : "s"} · ${mmusHere.length} MMU${mmusHere.length === 1 ? "" : "s"}`
+      : "Standalone (1 head)";
+    return `<div class="pb-node tool-node ${isShuttle ? "shuttle" : ""}" data-tool="${t.id}">
+      <button class="pb-port pb-port-in" data-port-tool="${t.id}" title="Drop filament pipe onto ${esc(t.extruder)}"></button>
+      <div class="pb-node-top">
+        <span class="pb-tool-title">T${idx} · ${esc(t.extruder)}</span>
+        <button class="pb-mini-btn ${isShuttle ? "active" : ""}" data-tool-shuttle="${t.id}" title="Set active on shuttle">${isShuttle ? "On Shuttle" : "Shuttle"}</button>
+        ${topology.tools.length > 1 ? `<button class="pb-mini-btn danger" data-tool-del="${t.id}" title="Remove toolhead">×</button>` : ""}
+      </div>
+      <div class="pb-node-meta"><span>${summary}</span></div>
+    </div>`;
+  }).join("");
+
+  // Bind MMU/Toolhead controls
+  mmuCol.querySelectorAll("[data-mmu-name]").forEach(inp => {
+    inp.onchange = () => {
+      const m = topology.mmus.find(x => x.id === inp.dataset.mmuName);
+      if (m) { m.name = inp.value.trim().slice(0, 16) || "MMU"; applyTopology(topology); }
+    };
+  });
+  mmuCol.querySelectorAll("[data-mmu-dec]").forEach(b => b.onclick = () => {
+    const m = topology.mmus.find(x => x.id === b.dataset.mmuDec);
+    if (m && m.lanes > 1) { m.lanes--; applyTopology(topology); }
+  });
+  mmuCol.querySelectorAll("[data-mmu-inc]").forEach(b => b.onclick = () => {
+    const m = topology.mmus.find(x => x.id === b.dataset.mmuInc);
+    if (m && m.lanes < 8) { m.lanes++; applyTopology(topology); }
+  });
+  mmuCol.querySelectorAll("[data-mmu-del]").forEach(b => b.onclick = () => {
+    const id = b.dataset.mmuDel;
+    topology.mmus = topology.mmus.filter(x => x.id !== id);
+    topology.pipes = topology.pipes.filter(p => p.mmuId !== id);
+    if (pbArmedMmu === id) pbArmedMmu = null;
+    applyTopology(topology);
+  });
+  toolCol.querySelectorAll("[data-tool-shuttle]").forEach(b => b.onclick = () => {
+    topology.shuttleToolId = b.dataset.toolShuttle;
+    applyTopology(topology);
+  });
+  toolCol.querySelectorAll("[data-tool-del]").forEach(b => b.onclick = () => {
+    const id = b.dataset.toolDel;
+    if (topology.tools.length <= 1) return;
+    topology.tools = topology.tools.filter(x => x.id !== id);
+    topology.pipes = topology.pipes.filter(p => p.toolId !== id);
+    if (topology.shuttleToolId === id) topology.shuttleToolId = topology.tools[0].id;
+    applyTopology(topology);
+  });
+
+  // Drag & click wiring on ports
+  const connectPipe = (mmuId, toolId) => {
+    // One MMU feeds one toolhead at a time; reconnect if already piped elsewhere.
+    topology.pipes = topology.pipes.filter(p => p.mmuId !== mmuId);
+    topology.pipes.push({ mmuId, toolId });
+    pbArmedMmu = null;
+    applyTopology(topology);
+  };
+  mmuCol.querySelectorAll("[data-port-mmu]").forEach(port => {
+    port.onclick = e => {
+      e.stopPropagation();
+      pbArmedMmu = pbArmedMmu === port.dataset.portMmu ? null : port.dataset.portMmu;
+      renderPipeBuilder();
+    };
+    port.onpointerdown = e => {
+      e.stopPropagation();
+      const bRect = board.getBoundingClientRect();
+      const pRect = port.getBoundingClientRect();
+      pbDrag = {
+        mmuId: port.dataset.portMmu,
+        x1: pRect.left + pRect.width / 2 - bRect.left,
+        y1: pRect.top + pRect.height / 2 - bRect.top,
+        x2: e.clientX - bRect.left,
+        y2: e.clientY - bRect.top,
+      };
+      drawPipes();
+    };
+  });
+  toolCol.querySelectorAll("[data-port-tool]").forEach(port => {
+    port.onclick = e => {
+      e.stopPropagation();
+      if (pbArmedMmu) connectPipe(pbArmedMmu, port.dataset.portTool);
+    };
+  });
+
+  const onMove = e => {
+    if (!pbDrag) return;
+    const bRect = board.getBoundingClientRect();
+    pbDrag.x2 = e.clientX - bRect.left;
+    pbDrag.y2 = e.clientY - bRect.top;
+    toolCol.querySelectorAll("[data-port-tool]").forEach(tp => {
+      const tr = tp.getBoundingClientRect();
+      const dist = Math.hypot(e.clientX - (tr.left + tr.width / 2), e.clientY - (tr.top + tr.height / 2));
+      tp.classList.toggle("drop-hover", dist < 34);
+    });
+    drawPipes();
+  };
+  const onUp = e => {
+    if (!pbDrag) return;
+    const drag = pbDrag;
+    pbDrag = null;
+    let targetTool = null;
+    toolCol.querySelectorAll("[data-port-tool]").forEach(tp => {
+      tp.classList.remove("drop-hover");
+      const tr = tp.getBoundingClientRect();
+      const dist = Math.hypot(e.clientX - (tr.left + tr.width / 2), e.clientY - (tr.top + tr.height / 2));
+      if (dist < 38) targetTool = tp.dataset.portTool;
+    });
+    if (targetTool) connectPipe(drag.mmuId, targetTool);
+    else drawPipes();
+  };
+  window.onpointermove = onMove;
+  window.onpointerup = onUp;
+
+  function bezierPath(x1, y1, x2, y2) {
+    const dx = Math.max(40, Math.abs(x2 - x1) * 0.55);
+    return `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+  }
+
+  function drawPipes() {
+    const bRect = board.getBoundingClientRect();
+    svg.setAttribute("viewBox", `0 0 ${bRect.width} ${bRect.height}`);
+    const ns = "http://www.w3.org/2000/svg";
+    svg.innerHTML = "";
+    for (const pipe of topology.pipes) {
+      const mmu = topology.mmus.find(m => m.id === pipe.mmuId);
+      const mp = board.querySelector(`[data-port-mmu="${pipe.mmuId}"]`);
+      const tp = board.querySelector(`[data-port-tool="${pipe.toolId}"]`);
+      if (!mmu || !mp || !tp) continue;
+      const mr = mp.getBoundingClientRect();
+      const tr = tp.getBoundingClientRect();
+      const x1 = mr.left + mr.width / 2 - bRect.left;
+      const y1 = mr.top + mr.height / 2 - bRect.top;
+      const x2 = tr.left + tr.width / 2 - bRect.left;
+      const y2 = tr.top + tr.height / 2 - bRect.top;
+      const d = bezierPath(x1, y1, x2, y2);
+      const isShuttle = pipe.toolId === topology.shuttleToolId;
+      const g = document.createElementNS(ns, "g");
+      g.setAttribute("class", "pb-pipe-group");
+      const line = document.createElementNS(ns, "path");
+      line.setAttribute("class", "pb-pipe");
+      line.setAttribute("d", d);
+      line.setAttribute("stroke", mmu.color || "#42A5F5");
+      line.setAttribute("stroke-width", isShuttle ? "5" : "3.5");
+      line.setAttribute("opacity", isShuttle ? "0.95" : "0.75");
+      const hit = document.createElementNS(ns, "path");
+      hit.setAttribute("class", "pb-pipe-hit");
+      hit.setAttribute("d", d);
+      hit.onclick = e => {
+        e.stopPropagation();
+        topology.pipes = topology.pipes.filter(p => !(p.mmuId === pipe.mmuId && p.toolId === pipe.toolId));
+        applyTopology(topology);
+      };
+      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+      const bg = document.createElementNS(ns, "circle");
+      bg.setAttribute("class", "pb-pipe-del-bg");
+      bg.setAttribute("cx", mx); bg.setAttribute("cy", my); bg.setAttribute("r", "9");
+      const tx = document.createElementNS(ns, "text");
+      tx.setAttribute("class", "pb-pipe-del");
+      tx.setAttribute("x", mx); tx.setAttribute("y", my); tx.textContent = "×";
+      g.appendChild(line); g.appendChild(hit); g.appendChild(bg); g.appendChild(tx);
+      svg.appendChild(g);
+    }
+    if (pbDrag) {
+      const previewLine = document.createElementNS(ns, "path");
+      previewLine.setAttribute("class", "pb-pipe");
+      previewLine.setAttribute("d", bezierPath(pbDrag.x1, pbDrag.y1, pbDrag.x2, pbDrag.y2));
+      previewLine.setAttribute("stroke", "#42A5F5");
+      previewLine.setAttribute("stroke-width", "3.5");
+      previewLine.setAttribute("stroke-dasharray", "6 5");
+      svg.appendChild(previewLine);
+    }
+  }
+  drawPipes();
+}
+
+const toggleBuilderBtn = document.getElementById("toggleBuilderBtn");
+const pipeBuilderEl = document.getElementById("pipeBuilder");
+if (toggleBuilderBtn && pipeBuilderEl && pipeBuilderEl.classList && typeof pipeBuilderEl.classList.contains === "function") {
+  toggleBuilderBtn.onclick = () => {
+    const open = pipeBuilderEl.classList.toggle("open");
+    toggleBuilderBtn.classList.toggle("active", open);
+    if (open) {
+      applyTopology(topology);
+      pipeBuilderEl.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+    }
+  };
+  document.querySelectorAll("[data-topo-preset]").forEach(btn => {
+    btn.onclick = () => applyTopology(topoPreset(btn.dataset.topoPreset));
+  });
+  const addMmuBtn = document.getElementById("pbAddMmuBtn");
+  if (addMmuBtn) addMmuBtn.onclick = () => {
+    const id = `m${++pbSeq}`;
+    topology.mmus.push({
+      id,
+      name: `MMU ${topology.mmus.length + 1}`,
+      lanes: 4,
+      color: PB_PALETTE[(topology.mmus.length + 1) % PB_PALETTE.length],
+    });
+    applyTopology(topology);
+  };
+  const addToolBtn = document.getElementById("pbAddToolBtn");
+  if (addToolBtn) addToolBtn.onclick = () => {
+    const id = `t${++pbSeq}`;
+    const idx = topology.tools.length;
+    topology.tools.push({ id, extruder: idx === 0 ? "extruder" : `extruder${idx}` });
+    applyTopology(topology);
+  };
+  const clearPipesBtn = document.getElementById("pbClearPipesBtn");
+  if (clearPipesBtn) clearPipesBtn.onclick = () => {
+    topology.pipes = [];
+    pbArmedMmu = null;
+    applyTopology(topology);
+  };
+  if (typeof window !== "undefined" && window.addEventListener) {
+    window.addEventListener("resize", () => {
+      if (pipeBuilderEl.classList.contains("open")) renderPipeBuilder();
+    });
+  }
+}
+
 (function applyUrlParams() {
   const q = new URLSearchParams(location.search);
   const setActive = (groupId, attr, val) => {
@@ -3688,6 +4256,11 @@ logGcode("# Ready", "Accessible KlipperScreen theme simulator initialized");
     if (["edit", "new_spool"].includes(sim.subpage) && customFields.includes(q.get("custom"))) {
       openValue(q.get("custom"));
     }
+  }
+  if (q.get("builder") === "1" && pipeBuilderEl && pipeBuilderEl.classList && typeof pipeBuilderEl.classList.add === "function") {
+    pipeBuilderEl.classList.add("open");
+    if (toggleBuilderBtn) toggleBuilderBtn.classList.add("active");
+    applyTopology(topoPreset(q.get("topo") || "mixed"));
   }
   if (q.get("shot") === "1") {
     document.querySelectorAll(".studio-header, .toolbar, .inspector, .meta-caption").forEach(e => e.style.display = "none");

@@ -22,7 +22,7 @@ function preview(search) {
   const document = {
     getElementById: element, querySelectorAll: () => [], createElement: () => ({}),
   };
-  const {sim, render, applyScenario} = vm.runInNewContext(script + "\n;({sim, render, applyScenario})", {
+  const {sim, render, applyScenario, applyTopology, topoPreset} = vm.runInNewContext(script + "\n;({sim, render, applyScenario, applyTopology, topoPreset})", {
     document, location: {search}, URLSearchParams,
     setTimeout(fn) { timers.set(++timerId, fn); return timerId; },
     clearTimeout(id) { timers.delete(id); },
@@ -33,7 +33,7 @@ function preview(search) {
     timers.delete(id);
     if (cb) cb();
   }
-  return {sim, render, applyScenario, fire, commands, element, click: id => element(id).onclick(), root: element("afcRoot")};
+  return {sim, render, applyScenario, applyTopology, topoPreset, fire, commands, element, click: id => element(id).onclick(), root: element("afcRoot")};
 }
 
 test("maintenance navigates without dispatch and confirms only a matching action", () => {
@@ -589,4 +589,47 @@ test("18-lane mega scenario shows 6 scrollable pills with active/next prefixes",
   assert.match(root.innerHTML, /data-lane="lane12"/);
   assert.doesNotMatch(root.innerHTML, /data-lane="lane1"/);
   assert.doesNotMatch(root.innerHTML, /id="prevPageBtn"/);
+});
+
+test("pipe builder applyTopology adapts screen for multiple MMUs per tool and unpiped heads", () => {
+  const {root, sim, applyTopology, topoPreset} = preview("?w=800&h=480");
+  // Two MMUs piped to extruder (4 + 2) + one unpiped standalone head (extruder1) = 7 lanes.
+  applyTopology({
+    mmus: [
+      { id: "m1", name: "BT-554", lanes: 4, color: "#E53935" },
+      { id: "m2", name: "NightOwl", lanes: 2, color: "#00ACC1" },
+    ],
+    tools: [
+      { id: "t0", extruder: "extruder" },
+      { id: "t1", extruder: "extruder1" },
+    ],
+    pipes: [
+      { mmuId: "m1", toolId: "t0" },
+      { mmuId: "m2", toolId: "t0" },
+    ],
+    shuttleToolId: "t0",
+  });
+  assert.equal(sim.lanes.length, 7);
+  assert.match(root.innerHTML, /All \(7\)/);
+  assert.match(root.innerHTML, /● BT-554 \(4\)/);
+  assert.match(root.innerHTML, /NightOwl \(2\)/);
+  assert.match(root.innerHTML, /Toolheads \(1\)/);
+
+  // Disconnecting both MMUs flips both tools to standalone (no filter bar).
+  applyTopology({
+    mmus: [{ id: "m1", name: "BT-554", lanes: 4, color: "#E53935" }],
+    tools: [{ id: "t0", extruder: "extruder" }, { id: "t1", extruder: "extruder1" }],
+    pipes: [],
+    shuttleToolId: "t1",
+  });
+  assert.equal(sim.lanes.length, 2);
+  assert.equal(sim.lanes.every(l => l.isStandalone), true);
+  assert.doesNotMatch(root.innerHTML, /data-hybrid-filter=/);
+
+  // Mega preset builds 18 lanes across 6 groups with active/next pill badges.
+  applyTopology(topoPreset("mega"));
+  assert.equal(sim.lanes.length, 18);
+  assert.match(root.innerHTML, /All \(18\)/);
+  assert.match(root.innerHTML, /● ViViD \(4\)/);
+  assert.match(root.innerHTML, /→ BT-554 \(4\)/);
 });
