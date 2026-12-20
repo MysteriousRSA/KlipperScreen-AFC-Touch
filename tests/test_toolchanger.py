@@ -706,6 +706,71 @@ class TestToolchangerPanel(PanelFixture):
         self.assertEqual(vivid_btn.get_children()[0].get_text(), "! ViViD (4)")
         self.assertIn("afc-pill-error", vivid_btn.get_style_context().classes)
 
+    def test_next_pickup_only_marks_staged_lane_on_mmu_extruder(self) -> None:
+        payload = {
+            "AFC": {
+                "current_load": "lane5",
+                "current_state": "Idle",
+                "lanes": ["lane1", "lane2", "lane3", "lane4", "lane5"],
+                "extruders": ["e0", "e1"],
+            },
+            "AFC_extruder e0": {
+                "extruder_name": "extruder",
+                "is_standalone": False,
+                "on_shuttle": False,
+                "next_pickup": True,
+                "lane_loaded": "lane1",
+                "lanes": ["lane1", "lane2", "lane3", "lane4"],
+            },
+            "AFC_extruder e1": {
+                "extruder_name": "extruder1",
+                "is_standalone": False,
+                "on_shuttle": True,
+                "lane_loaded": "lane5",
+                "lanes": ["lane5"],
+            },
+        }
+        for i in range(1, 6):
+            payload[f"AFC_stepper lane{i}"] = {
+                "prep": True,
+                "load": True,
+                "tool_loaded": i in (1, 5),
+                "unit": "BT1" if i <= 4 else "BT2",
+            }
+        state = parse_afc_state(payload)
+        self.assertTrue(state.get_lane("lane1").is_next)
+        for ln in ("lane2", "lane3", "lane4", "lane5"):
+            self.assertFalse(state.get_lane(ln).is_next, f"{ln} should not be UP NEXT")
+
+    def test_preheat_secondary_extruder_clears_matching_unload_request(self) -> None:
+        import time
+        from panels.afc_lite import _UnloadRequest
+
+        p = self.panel
+        p._on_lane_selected("lane3")  # extruder2 (cold)
+        p._unload_request = _UnloadRequest(
+            socket=p._poll_ws,
+            lane="lane3",
+            target=150,
+            deadline=time.monotonic() + 30.0,
+            heater="extruder2",
+        )
+        p._on_preheat_clicked(p._preheat_btn)
+        self.assertIsNone(p._unload_request)
+        self.assertEqual(self.sent, ["SET_HEATER_TEMPERATURE HEATER=extruder2 TARGET=260"])
+
+        # Preheating a different extruder leaves an unrelated unload cooldown intact.
+        self.sent.clear()
+        p._unload_request = _UnloadRequest(
+            socket=p._poll_ws,
+            lane="lane2",
+            target=150,
+            deadline=time.monotonic() + 30.0,
+            heater="extruder1",
+        )
+        p._on_preheat_clicked(p._preheat_btn)
+        self.assertIsNotNone(p._unload_request)
+
 
 if __name__ == "__main__":
     unittest.main()

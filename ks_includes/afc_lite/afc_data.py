@@ -696,7 +696,11 @@ def parse_afc_state(printer_data: Optional[Dict[str, Any]]) -> AFCState:
         lane_docked_loaded = bool(is_toolchanger and lane_loaded_here and not lane_on_shuttle)
         lane_is_next = bool(
             (next_lane and lane_name == next_lane and not lane_on_shuttle and not (is_active and not is_toolchanger))
-            or (is_toolchanger and ext_info is not None and ext_info.next_pickup and not lane_on_shuttle)
+            or (
+                is_toolchanger and ext_info is not None and ext_info.next_pickup
+                and not lane_on_shuttle
+                and (lane_loaded_here or ext_info.is_standalone)
+            )
         )
 
         lanes.append(

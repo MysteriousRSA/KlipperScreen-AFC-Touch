@@ -3666,17 +3666,6 @@ class Panel(ScreenPanel):
                 s_ctx.add_class("afc-btn-danger")
                 s_ctx.add_class("color4")
                 self._secondary_action_btn.set_sensitive(not locked)
-            elif not lane.is_standalone:
-                self._set_action_button(
-                    self._secondary_action_icon,
-                    self._secondary_action_label,
-                    "unload",
-                    "Tap Again to Unload" if armed == gcode_unload_tool() else "Unload Toolhead",
-                    "#2196F3",
-                )
-                s_ctx.add_class("afc-btn-secondary")
-                s_ctx.add_class("color1")
-                self._secondary_action_btn.set_sensitive(not locked)
             else:
                 self._set_action_button(
                     self._secondary_action_icon,
@@ -3700,27 +3689,15 @@ class Panel(ScreenPanel):
             p_ctx.add_class("color3")
             self._primary_action_btn.set_sensitive(not locked and lane.status != STATUS_BUSY)
 
-            if lane.is_standalone:
-                self._set_action_button(
-                    self._secondary_action_icon,
-                    self._secondary_action_label,
-                    "load",
-                    "Docked",
-                    "#2196F3",
-                )
-                s_ctx.add_class("afc-btn-secondary")
-                self._secondary_action_btn.set_sensitive(False)
-            else:
-                self._set_action_button(
-                    self._secondary_action_icon,
-                    self._secondary_action_label,
-                    "eject",
-                    "Tap Again to Eject" if eject_armed else "Eject Spool",
-                    "#FFFFFF" if eject_armed else "#2196F3",
-                )
-                s_ctx.add_class("afc-btn-danger" if eject_armed else "afc-btn-secondary")
-                s_ctx.add_class("color4" if eject_armed else "color1")
-                self._secondary_action_btn.set_sensitive(not locked and lane.status != STATUS_BUSY)
+            self._set_action_button(
+                self._secondary_action_icon,
+                self._secondary_action_label,
+                "load",
+                "Docked",
+                "#2196F3",
+            )
+            s_ctx.add_class("afc-btn-secondary")
+            self._secondary_action_btn.set_sensitive(False)
         elif self._state.is_toolchanger and lane.is_docked_loaded and not lane.is_standalone:
             # Hybrid MMU-fed lane on a docked toolhead: swap via CHANGE_TOOL LANE=...
             # instead of falling through to TOOL_UNLOAD (which unloads the shuttle head).
@@ -4934,7 +4911,7 @@ class Panel(ScreenPanel):
         temp = afc_data.nozzle_target(lane.extruder_temp)
         heater = lane.extruder_name if (self._state.is_toolchanger and lane.extruder_name) else "extruder"
         if self._send_gcode(widget, gcode_preheat(temp, heater=heater)):
-            if heater == "extruder":
+            if self._unload_request is not None and self._unload_request.heater == heater:
                 self._unload_request = None
             label = heater if heater != "extruder" else "nozzle"
             self._show_temporary_feedback(f"Heating {label} to {temp}°C...")
