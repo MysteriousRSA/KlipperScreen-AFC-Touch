@@ -940,6 +940,7 @@
     <button class="chip-btn" data-scenario="bypass">Bypass</button>
     <button class="chip-btn" data-scenario="physical">Physical bypass</button>
     <button class="chip-btn" data-scenario="toolchanger">Toolchanger</button>
+    <button class="chip-btn" data-scenario="hybrid">Hybrid</button>
     <button class="chip-btn" data-scenario="offline">Offline</button>
   </div>
 
@@ -1639,6 +1640,7 @@ const sim = {
   highContrast: false,
   layoutMode: "auto",
   iconStyle: "spool",
+  hybridFilter: "all",
   animations: false,
   animationMode: "off",
   settingsTab: "display",
@@ -1738,6 +1740,17 @@ function showFeedback(text) {
   }, 2600);
 }
 
+function isHybridSetup() {
+  return sim.lanes.some(l => l.isStandalone) && sim.lanes.some(l => !l.isStandalone);
+}
+
+function visibleLanes() {
+  if (!isHybridSetup()) return sim.lanes;
+  if (sim.hybridFilter === "units") return sim.lanes.filter(l => !l.isStandalone);
+  if (sim.hybridFilter === "toolheads") return sim.lanes.filter(l => l.isStandalone);
+  return sim.lanes;
+}
+
 function applyScenario(scenario) {
   clearTimeout(sim.smartPending);
   sim.smartPending = null;
@@ -1748,6 +1761,7 @@ function applyScenario(scenario) {
   clearTimeout(sim.refreshTimer);
   sim.motionTimer = sim.refreshTimer = null;
   sim.scenario = scenario;
+  sim.hybridFilter = "all";
   sim.currentPage = 0;
   sim.lanes = makeSampleLanes(sim.laneCount);
   sim.leds = true;
@@ -1788,9 +1802,36 @@ function applyScenario(scenario) {
       status: i === 1 ? "on_shuttle" : "docked",
       active: i === 1,
       isStandalone: true,
+      virtualToolStart: true,
+      extruder: i === 0 ? "extruder" : `extruder${i}`,
       unit: `T${i}`,
     }));
     sim.nextLane = sim.lanes.length > 2 ? sim.lanes[2].name : null;
+  } else if (scenario === "hybrid") {
+    sim.iconStyle = "auto";
+    const base = makeSampleLanes(6);
+    const mmu = base.slice(0, 4).map((l, i) => ({
+      ...l,
+      status: i === 0 ? "docked" : (i === 3 ? "empty" : "ready"),
+      active: false,
+      isStandalone: false,
+      extruder: "extruder",
+      unit: "BoxTurtle",
+    }));
+    const heads = base.slice(4, 6).map((l, i) => ({
+      ...l,
+      name: `lane${5 + i}`,
+      display: `Lane ${5 + i}`,
+      tool: `T${4 + i}`,
+      status: i === 0 ? "on_shuttle" : "docked",
+      active: i === 0,
+      isStandalone: true,
+      virtualToolStart: true,
+      extruder: `extruder${i + 1}`,
+      unit: `T${4 + i}`,
+    }));
+    sim.lanes = [...mmu, ...heads];
+    sim.nextLane = "lane2";
   } else if (scenario === "offline") {
     sim.available = false;
   }
@@ -1875,6 +1916,35 @@ function simulateUnload() {
       sim.loadTarget = null;
     });
   }
+}
+
+function simulateDock() {
+  const active = sim.lanes.find(l => l.active);
+  logGcode("AFC_UNSELECT_TOOL", active ? `Dock ${active.display}` : "Dock toolhead");
+  if (!active) return;
+  showFeedback(`Docking ${active.display}...`);
+  active.status = "busy";
+  sim.busyStage = `Docking ${active.display}`;
+  render();
+  finishMotion(600, () => {
+    active.active = false;
+    active.status = "docked";
+    sim.busyStage = "";
+  });
+}
+
+function simulatePickup(lane) {
+  logGcode(`AFC_SELECT_TOOL TOOL=${lane.extruder || lane.name}`, `Pick up ${lane.display}`);
+  showFeedback(`Picking up ${lane.extruder || lane.display}...`);
+  sim.lanes.forEach(l => { if (l.active) { l.active = false; l.status = l.isStandalone ? "docked" : "ready"; } });
+  lane.status = "busy";
+  sim.busyStage = `Picking up ${lane.extruder || lane.display}`;
+  render();
+  finishMotion(600, () => {
+    lane.active = true;
+    lane.status = "on_shuttle";
+    sim.busyStage = "";
+  });
 }
 
 function simulateEject(lane) {
@@ -2135,6 +2205,10 @@ function renderTools(root, layout, narrow) {
     if (!sim.available) {
       message = "Waiting for printer status…";
       body = "";
+    } else if (sim.lanes.some(l => l.isStandalone)) {
+      body += sim.lanes.filter(l => l.isStandalone).map(l =>
+        `<div>${l.extruder || l.unit} · ${l.status === "on_shuttle" ? "On shuttle" : "Docked"} · Start ${l.virtualToolStart ? "(virtual) " : ""}${l.prep ? "Yes" : "No"}</div>`
+      ).join("");
     }
   } else if (section === "lane") {
     if (!sim.confirmation && !sim.toolMessage && !locked()) message = loaded ? "Unload before moving." : "Distance in mm";
@@ -2161,11 +2235,23 @@ function renderTools(root, layout, narrow) {
       action("reset", "Reset AFC", "RESET_FAILURE", () => {
         sim.errorState = false; sim.message = "";
       }, !sim.errorState || loaded);
+    if (lane.isStandalone && lane.virtualToolStart) {
+      const present = !!lane.prep;
+      const sensor = `${lane.extruder || lane.unit}_tool_start`;
+      body += `<div class="tool-grid">` +
+        action("vstart_on", "Filament present", `SET_FILAMENT_SENSOR SENSOR=${sensor} ENABLE=1`, () => { lane.prep = true; }, present) +
+        action("vstart_off", "Filament absent", `SET_FILAMENT_SENSOR SENSOR=${sensor} ENABLE=0`, () => { lane.prep = false; }, !present) +
+        `</div>`;
+    }
   } else {
     body = `<div class="tool-grid">` +
       action("led", sim.leds ? "LEDs off" : "LEDs on", sim.leds ? "TURN_OFF_AFC_LED" : "TURN_ON_AFC_LED",
         () => { sim.leds = !sim.leds; }) +
       action("calibrate", "Calibration", "AFC_CALIBRATION", null, loaded) +
+      (sim.lanes.some(l => l.isStandalone)
+        ? action("tool_led_on", "Tool LED on", `AFC_SET_TOOLHEAD_LED MAP=${lane.tool} TURN_ON=1`, null, false) +
+          action("tool_led_off", "Tool LED off", `AFC_SET_TOOLHEAD_LED MAP=${lane.tool} TURN_ON=0`, null, false)
+        : "") +
       ["Cut", "Brush", "Kick", "Purge", "Park"].map(name => action(name.toLowerCase(), name,
         "AFC_" + (name === "Purge" ? "POOP" : name.toUpperCase()), null, false, "Macro may move or heat")).join("") + "</div>";
   }
@@ -2284,7 +2370,9 @@ function render() {
   screen.style.width = `${sim.width}px`;
   screen.style.height = `${sim.height}px`;
 
-  const layout = computeLayout(sim.width, sim.height, sim.lanes.length, sim.textScale, sim.layoutMode);
+  if (!isHybridSetup() && sim.hybridFilter !== "all") sim.hybridFilter = "all";
+  const visLanes = visibleLanes();
+  const layout = computeLayout(sim.width, sim.height, visLanes.length || sim.lanes.length, sim.textScale, sim.layoutMode);
   const isPortrait = sim.height > sim.width;
 
   const dynKey = `${layout.tier}:${layout.textScale}`;
@@ -2844,7 +2932,19 @@ function render() {
     }
 
     let pLabel, pCls, pDis, pIcon, pHex, sLabel, sCls, sDis, sIcon, sHex;
-    if (lane.active) {
+    const standaloneShuttle = lane.isStandalone && lane.status === "on_shuttle";
+    const standaloneDocked = lane.isStandalone && lane.status === "docked";
+    if (standaloneShuttle) {
+      pLabel = armed === "dock" ? "Tap Again to Dock" : "Dock Tool"; pCls = "afc-btn-warn"; pDis = locked; pIcon = "unload"; pHex = "#FB8C00";
+      if (lane.status === "error" || sim.errorState) {
+        sLabel = armed === "reset" ? "Tap Again to Reset" : "Reset AFC"; sCls = "afc-btn-danger"; sDis = locked; sIcon = "reset"; sHex = "#FFFFFF";
+      } else {
+        sLabel = "On Shuttle"; sCls = "afc-btn-secondary"; sDis = true; sIcon = "unload"; sHex = "#2196F3";
+      }
+    } else if (standaloneDocked) {
+      pLabel = armed === "pickup" ? "Tap Again to Pick Up" : "Pick Up Tool"; pCls = "afc-btn-primary"; pDis = locked; pIcon = "load"; pHex = "#4CAF50";
+      sLabel = "Docked"; sCls = "afc-btn-secondary"; sDis = true; sIcon = "load"; sHex = "#2196F3";
+    } else if (lane.active) {
       pLabel = armed === "unload" ? "Tap Again to Unload" : "Unload Toolhead"; pCls = "afc-btn-warn"; pDis = locked; pIcon = "unload"; pHex = "#FB8C00";
       if (lane.status === "error" || sim.errorState) {
         sLabel = armed === "reset" ? "Tap Again to Reset" : "Reset AFC"; sCls = "afc-btn-danger"; sDis = locked; sIcon = "reset"; sHex = "#FFFFFF";
@@ -2919,7 +3019,11 @@ function render() {
     }
     document.getElementById("primaryBtn").onclick = () => {
       if (locked) return;
-      if (lane.active) {
+      if (standaloneShuttle) {
+        if (confirmed("dock", lane)) simulateDock();
+      } else if (standaloneDocked) {
+        if (confirmed("pickup", lane)) simulatePickup(lane);
+      } else if (lane.active) {
         if (confirmed("unload", lane)) simulateUnload();
       } else if (lane.status === "error" || sim.errorState) {
         if (confirmed("reset", lane)) simulateReset();
@@ -2931,7 +3035,11 @@ function render() {
     };
     document.getElementById("secondaryBtn").onclick = () => {
       if (locked || sDis) return;
-      if (lane.active) {
+      if (standaloneShuttle) {
+        if (lane.status === "error" || sim.errorState) {
+          if (confirmed("reset", lane)) simulateReset();
+        }
+      } else if (lane.active) {
         if (confirmed("reset", lane)) simulateReset();
       } else if (lane.status === "empty" && !sim.errorState) {
         clearConfirmation();
@@ -2960,7 +3068,8 @@ function render() {
   const nextSuffix = (nextObj && !nextObj.active) ? ` · Next: ${nextObj.display}` : "";
 
   let dotColor = "#78909C", headerText = `No Filament Loaded${nextSuffix}`, qLabel = "Prep", qCls = "", qDis = actionsLocked() || sim.bypassActive;
-  const action = active ? "unload" : "reset";
+  const standaloneActive = !!(active && active.isStandalone && active.status === "on_shuttle");
+  const action = active ? (standaloneActive ? "dock" : "unload") : "reset";
   const headerArmed = sim.confirmation?.action === action;
   if (sim.errorState) {
     dotColor = "#E53935";
@@ -2979,7 +3088,7 @@ function render() {
   } else if (active) {
     dotColor = active.color;
     headerText = `${sim.isPrinting ? "Printing" : (active.status === "on_shuttle" ? "On Shuttle" : "Loaded")}: ${active.display}${active.material ? " · " + active.material : ""}${nextSuffix}`;
-    qLabel = headerArmed ? "Tap Again" : "Unload";
+    qLabel = headerArmed ? "Tap Again" : (standaloneActive ? "Dock" : "Unload");
     qCls = headerArmed ? "afc-quick-warn afc-armed" : "afc-quick-warn";
   }
 
@@ -3014,8 +3123,8 @@ function render() {
   if (enabling) headerText = narrow ? "Bypass?" : "Enable bypass?";
   if (returning) headerText = narrow ? "Path clear?" : shortStatus && layout.textScale >= 16 ? "Remove filament" : "Remove filament first";
   if (pending) headerText = narrow ? "Waiting…" : sim.bypassActive ? "Returning to AFC…" : "Enabling bypass…";
-  const quickHint = {Prep: "Run AFC Prep", Unload: "Unload Toolhead"}[qLabel];
-  const quickContent = quickHint ? actionIconSvg(qLabel.toLowerCase(), 26, "currentColor") : qLabel;
+  const quickHint = {Prep: "Run AFC Prep", Unload: "Unload Toolhead", Dock: "Dock Toolhead"}[qLabel];
+  const quickContent = quickHint ? actionIconSvg(qLabel === "Dock" ? "unload" : qLabel.toLowerCase(), 26, "currentColor") : qLabel;
   const quickAttrs = quickHint ? ` aria-label="${qLabel}" title="${quickHint}"` : "";
   const counter = sim.isPrinting && !sim.errorState && !sim.busyStage && !sim.bypassActive;
   if (counter) {
@@ -3033,7 +3142,14 @@ function render() {
     <path d="M7 21v-4c0-3 1-4 3-6l9-8m-7 0h7v7"/>
   </svg>`;
   const start = sim.currentPage * layout.lanesPerPage;
-  const pageLanes = sim.lanes.slice(start, start + layout.lanesPerPage);
+  const pageLanes = visLanes.slice(start, start + layout.lanesPerPage);
+  const showHybrid = isHybridSetup();
+  const hybridFilterHtml = showHybrid ? `
+    <div class="afc-filter-bar" style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px; padding:0;">
+      ${[["all", "All"], ["units", "Units"], ["toolheads", "Toolheads"]].map(([k, lbl]) =>
+        `<button class="afc-choice-btn ${sim.hybridFilter === k ? "afc-choice-current active" : ""}" data-hybrid-filter="${k}" style="min-height:32px; padding:2px 8px;">${lbl}</button>`
+      ).join("")}
+    </div>` : "";
 
   const pagerHtml = (enabling || returning || pending || headerArmed) && compact ? "" : compact ? `
     <button class="afc-pager-btn afc-page-cycle" id="nextPageBtn" title="Next page (wraps to first)">${sim.currentPage + 1}/${layout.totalPages} ▶</button>` : layout.totalPages > 1 ? `
@@ -3135,6 +3251,7 @@ function render() {
           <button class="afc-pager-btn" id="openSettingsBtn" title="Display Settings">⚙</button>
         </div>
       </div>
+      ${hybridFilterHtml}
       <div class="afc-lane-area ${banner ? "dimmed" : ""}">
         <div class="afc-grid" ${banner ? "inert" : ""} style="grid-template-columns:repeat(${useHalfCols ? layout.columns * 2 : layout.columns}, minmax(0, 1fr)); grid-template-rows:repeat(${layout.rows}, minmax(0, 1fr)); gap:${layout.cardSpacing}px;">
           ${cardsHtml}
@@ -3205,12 +3322,23 @@ function render() {
     if (qDis || actionsLocked() || sim.bypassActive || sim.confirmation?.action === "enable") return;
     if (sim.errorState || (active && !sim.bypassActive)) {
       if (!confirmed(action, active)) return;
-      if (active) simulateUnload();
-      else simulateReset();
+      if (active) {
+        if (standaloneActive) simulateDock();
+        else simulateUnload();
+      } else simulateReset();
     } else {
       simulatePrep(null);
     }
   };
+
+  root.querySelectorAll("[data-hybrid-filter]").forEach(btn => {
+    btn.onclick = () => {
+      clearConfirmation();
+      sim.hybridFilter = btn.dataset.hybridFilter;
+      sim.currentPage = 0;
+      render();
+    };
+  });
 
   root.querySelectorAll(".afc-lane-card").forEach(btn => {
     btn.onclick = () => {
@@ -3377,6 +3505,7 @@ logGcode("# Ready", "Accessible KlipperScreen theme simulator initialized");
   if (q.get("lanes")) { sim.laneCount = parseInt(q.get("lanes"), 10); setActive("laneCountControls", "lanes", sim.laneCount); }
   const scenario = q.get("scenario") || sim.scenario;
   applyScenario(scenario);
+  if (["all", "units", "toolheads"].includes(q.get("filter"))) { sim.hybridFilter = q.get("filter"); }
   if (["1", "display", "filament", "nozzle", "tools"].includes(q.get("settings"))) {
     sim.subpage = "settings";
     sim.settingsTab = q.get("settings") === "1" ? "display" : q.get("settings");

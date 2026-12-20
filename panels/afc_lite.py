@@ -4153,16 +4153,18 @@ class Panel(ScreenPanel):
         self._reset_confirmation()
         if self._current_page > 0:
             self._current_page -= 1
-            self._settings = replace(self._settings, last_page=self._current_page)
-            save_settings(self._settings)
+            if self._hybrid_filter == "all":
+                self._settings = replace(self._settings, last_page=self._current_page)
+                save_settings(self._settings)
             self._render()
 
     def _on_next_page(self, _widget: Gtk.Widget) -> None:
         self._reset_confirmation()
         if self._layout.compact_pager or self._current_page < self._layout.total_pages - 1:
             self._current_page = (self._current_page + 1) % self._layout.total_pages
-            self._settings = replace(self._settings, last_page=self._current_page)
-            save_settings(self._settings)
+            if self._hybrid_filter == "all":
+                self._settings = replace(self._settings, last_page=self._current_page)
+                save_settings(self._settings)
             self._render()
 
     def _on_lane_selected(self, lane_name: str) -> None:

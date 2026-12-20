@@ -39,7 +39,9 @@ def path_signals(data, lanes, raw, switches):
                 parts.append("On shuttle" if obj.get("on_shuttle") else "Docked")
             if obj.get("lane_loaded"):
                 parts.append(str(obj["lane_loaded"]))
-            parts.append(f"Start {_flag(obj.get('tool_start_status'))}")
+            parts.append(
+                f"Start {'(virtual) ' if obj.get('tool_start') == 'virtual' else ''}{_flag(obj.get('tool_start_status'))}"
+            )
             parts.append(f"End {_flag(obj.get('tool_end_status'))}")
             lines.append("   ".join(parts))
     for name, obj in sorted(switches.items()):
@@ -317,7 +319,10 @@ class Maintenance:
             return "Turn bypass off first."
         if ((live.current_load and live.current_load != p._state.current_load)
                 or (afc.get("current_load") or None) != p._state.current_load
-                or any(lane.is_active and lane.name != p._state.current_load for lane in p._state.lanes)):
+                or any(
+                    lane.is_active and not lane.is_docked_loaded and lane.name != p._state.current_load
+                    for lane in p._state.lanes
+                )):
             return "Check loaded lane."
         if (p._actions_locked() or not p._job_idle() or p._manual_refresh or p._unload_request
                 or p._smart_target is not None or p._spool_changes or p._submission or p._edit_pending
@@ -333,15 +338,31 @@ class Maintenance:
             return self.feedback or "Waiting for printer status…"
         return ""
 
-    def _toolhead_occupied(self):
+    def _toolhead_occupied(self, lane_only=False):
         p = self.panel
+        ext = p._state.extruder_for_lane(self.lane_name) if lane_only else None
+        ext_key = f"AFC_extruder {ext.name}" if ext else None
         for data in (p._afc_live_data, getattr(p._printer, "data", None) or {}):
             if (data.get(afc_data.TOOLHEAD_SWITCH) or {}).get("filament_detected"):
                 return True
             for name, obj in data.items():
-                if name.startswith("AFC_extruder ") and isinstance(obj, dict):
-                    if obj.get("tool_start_status") or obj.get("tool_end_status"):
-                        return True
+                if not (name.startswith("AFC_extruder ") and isinstance(obj, dict)):
+                    continue
+                if ext_key is not None:
+                    if name != ext_key:
+                        continue
+                elif obj.get("is_standalone") and obj.get("on_shuttle") is False:
+                    continue
+                if obj.get("tool_start_status") or obj.get("tool_end_status"):
+                    return True
+        if ext_key is not None:
+            return False
+        if any(e.is_standalone and not e.on_shuttle for e in p._state.extruders):
+            return any(
+                (e.tool_start_status or e.tool_end_status)
+                for e in p._state.extruders
+                if not (e.is_standalone and not e.on_shuttle)
+            )
         return bool(p._state.toolhead_sensor)
 
     def _script(self, key):
@@ -356,11 +377,11 @@ class Maintenance:
         if self.section == "lane":
             if lane.is_standalone and key in ("feed", "retract", "test"):
                 return ""
-            if key in ("feed", "retract") and not current and not self._toolhead_occupied():
+            if key in ("feed", "retract") and not current and not self._toolhead_occupied(lane_only=True):
                 if type(self.distance) is int and 1 <= self.distance <= 50:
                     dist = self.distance if key == "feed" else -self.distance
                     script = f"LANE_MOVE LANE={name} DISTANCE={dist}"
-            elif key == "test" and not current and not self._toolhead_occupied():
+            elif key == "test" and not current and not self._toolhead_occupied(lane_only=True):
                 script = f"TEST LANE={name}"
             elif key.startswith("T") and key != lane.tool_map and lane.tool_map in self._maps() and key in self._maps():
                 script = f"SET_MAP LANE={name} MAP={key}"
@@ -402,6 +423,16 @@ class Maintenance:
         lane = p._state.get_lane(self.lane_name)
         maps = self._maps() if self.section == "lane" else ()
         layout = (self.section, maps, p._settings.macro_shortcuts)
+        if self.section == "recovery":
+            ext = p._state.extruder_for_lane(self.lane_name) if lane else None
+            layout += (
+                self.lane_name,
+                bool(lane and lane.is_standalone),
+                ext.tool_start_type if ext else "",
+            )
+        elif self.section == "utilities":
+            cmds = getattr(p._printer, "available_commands", None) or {}
+            layout += ("AFC_SET_TOOLHEAD_LED" in cmds,)
         if self.diagnosing:
             layout += (tuple((l.name, l.display_name) for l in p._state.lanes),)
         if layout != self.layout_key:
@@ -422,7 +453,7 @@ class Maintenance:
         if reason:
             p._reset_confirmation()
         narrow = p._layout.panel_width < 360
-        hint = {"lane": ("Unload before moving." if p._state.current_load or self._toolhead_occupied()
+        hint = {"lane": ("Unload before moving." if p._state.current_load or self._toolhead_occupied(lane_only=True)
                          else "Distance in mm"),
                 "recovery": "Verify filament path first.",
                 "utilities": "Tap twice to run."}[self.section]

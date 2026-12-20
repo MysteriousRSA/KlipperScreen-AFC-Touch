@@ -153,6 +153,7 @@ If a command is dimmed, check that the printer is idle, status is current and by
 AFC Touch detects multi-extruder `AFC_extruder` toolchangers and mixed MMU + standalone toolhead setups automatically.
 
 ![Toolchanger overview on 800×480](docs/screenshots/toolchanger-800x480.png)
+![Hybrid MMU and toolhead overview on 800×480](docs/screenshots/hybrid-800x480.png)
 
 - **Smart lane packing & icons**: Odd and multi-head counts arrange cleanly (`5×1`, `3×2`, `4+3` centered on wide displays). Set `icon_style` in **Settings → Display** to `spool`, `toolhead`, or `auto` (`auto` draws toolheads for standalone heads and spools for MMU-fed lanes).
 - **Shuttle & hybrid actions**: Active heads show **✓ ACTIVE** and **On Shuttle:** in the header, with **Pick Up Tool** / **Dock Tool** (`AFC_SELECT_TOOL` / `AFC_UNSELECT_TOOL`) for standalone heads and a quick **Dock** button in the header. MMU-fed docked lanes keep standard **Load to Toolhead** / **Eject Spool** controls.

@@ -668,7 +668,7 @@ def parse_afc_state(printer_data: Optional[Dict[str, Any]]) -> AFCState:
         if unit and unit not in unit_order:
             unit_order.append(unit)
 
-        if is_active and current_load is None:
+        if is_active and current_load is None and not is_toolchanger:
             current_load = lane_name
 
         runout_raw = _clean_optional_str(data.get("runout_lane"))

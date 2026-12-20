@@ -362,6 +362,97 @@ class TestToolchangerPanel(PanelFixture):
         p._on_set_hybrid_filter("all")
         self.assertEqual(set(p._cards.keys()), {"lane1", "lane2", "lane3"})
 
+    def test_hybrid_toolhead_occupied_ignores_docked_standalone_head(self) -> None:
+        p = self.panel
+        payload = _toolchanger_payload("extruder1")
+        # lane1 is an empty MMU-fed lane on e0 (tool_start_status False),
+        # while docked standalone e2 holds filament (tool_start_status True).
+        payload["AFC"]["current_load"] = None
+        payload["AFC_extruder e0"]["is_standalone"] = False
+        payload["AFC_extruder e0"]["on_shuttle"] = False
+        payload["AFC_extruder e0"]["lane_loaded"] = None
+        payload["AFC_extruder e0"]["tool_start_status"] = False
+        payload["AFC_extruder e0"]["tool_end_status"] = False
+        payload["AFC_stepper lane1"]["tool_loaded"] = False
+        payload["AFC_extruder e1"]["on_shuttle"] = False
+        payload["AFC_extruder e1"]["tool_start_status"] = True
+        payload["AFC_extruder e2"]["on_shuttle"] = False
+        payload["AFC_extruder e2"]["tool_start_status"] = True
+        p._printer.available_commands["LANE_MOVE"] = ""
+        p._printer.available_commands["AFC_CALIBRATION"] = ""
+        p._printer.data.update(payload)
+        p._poll_afc_status()
+        while self.queries:
+            _objs, cb = self.queries.pop(0)
+            cb({"result": {"status": payload}})
+
+        tools = p._tools
+        self.assertIsNone(p._state.current_load)
+        tools.section = "lane"
+        tools.lane_name = "lane1"
+        self.assertFalse(tools._toolhead_occupied(lane_only=True))
+        self.assertEqual(tools._script("feed"), "LANE_MOVE LANE=lane1 DISTANCE=5")
+
+        tools.section = "utilities"
+        self.assertFalse(tools._toolhead_occupied(lane_only=False))
+        self.assertEqual(tools._script("calibrate"), "AFC_CALIBRATION")
+
+    def test_recovery_layout_key_tracks_virtual_tool_start_lane(self) -> None:
+        p = self.panel
+        payload = _toolchanger_payload("extruder1")
+        payload["AFC_extruder e0"]["is_standalone"] = False
+        payload["AFC_extruder e0"]["on_shuttle"] = False
+        payload["AFC_extruder e1"]["tool_start"] = "virtual"
+        payload["AFC_extruder e1"]["tool_start_status"] = False
+        p._printer.data.update(payload)
+        p._poll_afc_status()
+        while self.queries:
+            _objs, cb = self.queries.pop(0)
+            cb({"result": {"status": payload}})
+
+        tools = p._tools
+        p._stack.set_visible_child_name("maintenance")
+        tools.section = "recovery"
+        tools.lane_name = "lane1"
+        tools.render()
+        self.assertNotIn("vstart_on", tools.buttons)
+
+        # Switching to standalone virtual tool_start lane must rebuild Recovery buttons.
+        tools.lane_name = "lane2"
+        tools.render()
+        self.assertIn("vstart_on", tools.buttons)
+        self.assertIn("vstart_off", tools.buttons)
+
+    def test_diagnostics_tags_virtual_tool_start(self) -> None:
+        from ks_includes.afc_lite.maintenance import path_signals
+
+        payload = _toolchanger_payload("extruder1")
+        payload["AFC_extruder e1"]["tool_start"] = "virtual"
+        state = parse_afc_state(payload)
+        out = path_signals(payload, state.lanes, {}, {})
+        self.assertIn("e1   On shuttle   lane2   Start (virtual) Yes", out)
+
+    def test_hybrid_filter_paging_does_not_overwrite_last_page(self) -> None:
+        from ks_includes.afc_lite.settings import load_settings, save_settings
+
+        p = self.panel
+        payload = _toolchanger_payload("extruder1")
+        payload["AFC_extruder e0"]["is_standalone"] = False
+        payload["AFC_extruder e0"]["on_shuttle"] = False
+        p._printer.data.update(payload)
+        p._poll_afc_status()
+        while self.queries:
+            _objs, cb = self.queries.pop(0)
+            cb({"result": {"status": payload}})
+
+        p._settings = p._settings.__class__(**{**p._settings.__dict__, "last_page": 0})
+        save_settings(p._settings)
+        p._on_set_hybrid_filter("toolheads")
+        p._current_page = 0
+        p._layout = p._layout.__class__(**{**p._layout.__dict__, "total_pages": 2})
+        p._on_next_page(p._next_btn)
+        self.assertEqual(load_settings().last_page, 0)
+
 
 if __name__ == "__main__":
     unittest.main()

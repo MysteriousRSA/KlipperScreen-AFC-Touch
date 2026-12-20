@@ -524,3 +524,31 @@ test("new spool preserves current material and weight, heat target stays capped"
   click("preheatBtn");
   assert.deepEqual(commands, ["M104 S320"]);
 });
+
+test("hybrid scenario shows filter pills, standalone Dock/Pick Up, and virtual tool_start", () => {
+  const {root, sim, render, click, commands} = preview("?w=800&h=480&scenario=hybrid");
+  assert.match(root.innerHTML, /data-hybrid-filter="all"/);
+  assert.match(root.innerHTML, /data-hybrid-filter="units"/);
+  assert.match(root.innerHTML, /data-hybrid-filter="toolheads"/);
+  assert.match(root.innerHTML, /aria-label="Dock"/);
+  sim.hybridFilter = "toolheads";
+  render();
+  assert.match(root.innerHTML, /data-lane="lane5"/);
+  assert.doesNotMatch(root.innerHTML, /data-lane="lane1"/);
+  sim.selectedLane = "lane5";
+  sim.subpage = "detail";
+  render();
+  assert.match(root.innerHTML, /Dock Tool/);
+  sim.selectedLane = "lane1";
+  render();
+  assert.match(root.innerHTML, /Load to Toolhead/);
+  sim.subpage = "settings";
+  sim.settingsTab = "tools";
+  render();
+  click("recoveryTools");
+  sim.toolLane = 4; // lane5 (standalone virtual tool_start)
+  render();
+  assert.match(root.innerHTML, /Filament present/);
+  assert.match(root.innerHTML, /Filament absent/);
+  assert.deepEqual(commands, []);
+});
