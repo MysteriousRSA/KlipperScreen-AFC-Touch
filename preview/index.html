@@ -920,7 +920,13 @@
 
   <div class="control-group" id="laneCountControls">
     <span class="control-label">Lanes</span>
+    <button class="chip-btn" data-lanes="1">1</button>
+    <button class="chip-btn" data-lanes="2">2</button>
+    <button class="chip-btn" data-lanes="3">3</button>
     <button class="chip-btn active" data-lanes="4">4</button>
+    <button class="chip-btn" data-lanes="5">5</button>
+    <button class="chip-btn" data-lanes="6">6</button>
+    <button class="chip-btn" data-lanes="7">7</button>
     <button class="chip-btn" data-lanes="8">8</button>
   </div>
 
@@ -1214,12 +1220,27 @@ function computeLayout(width, height, laneCount, fontSize = 12, layoutMode = "au
   }
 
   const panelWidth = isPortrait ? w : w - Math.max(compactHeader ? 42 : 52, Math.floor(w * 0.10));
+  const canPack2Rows = (h - 36) >= 340;
   if (effectiveMode === "grid") {
-    columns = Math.min(count, 2);
-    lanesPerPage = isPortrait && h >= 680 && count > 4 && pt === 12 ? 8 : 4;
+    if ((count === 5 || count === 6) && !isPortrait && panelWidth >= 680 && canPack2Rows) {
+      columns = 3;
+      lanesPerPage = count;
+    } else if (count === 7 && !isPortrait && panelWidth >= 680 && canPack2Rows) {
+      columns = 4;
+      lanesPerPage = 7;
+    } else {
+      columns = Math.min(count, 2);
+      lanesPerPage = isPortrait && h >= 680 && count > 4 && pt === 12 ? 8 : 4;
+    }
   } else {
     if (panelWidth < 420) {
       columns = Math.min(count, 2); lanesPerPage = h <= 340 ? 2 : 4;
+    } else if (count === 5 && panelWidth >= 680) {
+      columns = 5; lanesPerPage = 5;
+    } else if (count === 6 && panelWidth >= 680 && canPack2Rows) {
+      columns = 3; lanesPerPage = 6;
+    } else if (count === 7 && panelWidth >= 680 && canPack2Rows) {
+      columns = 4; lanesPerPage = 7;
     } else {
       columns = Math.min(count, 4); lanesPerPage = 4;
     }
@@ -3008,7 +3029,23 @@ function render() {
   const stackMeta = layout.verticalCards && layout.rows === 1;
   const hasWeight = lane => layout.showWeight && lane.weight && lane.status !== "empty";
   const reserveWeight = stackMeta && pageLanes.some(hasWeight);
-  const cardsHtml = pageLanes.map(lane => {
+  const cols = layout.columns;
+  const totalOnPage = pageLanes.length;
+  const useHalfCols = Array.from({ length: layout.rows }, (_, r) => Math.min(cols, totalOnPage - r * cols) < cols).some(Boolean);
+  const singleCard = totalOnPage === 1 && layout.panelWidth > 360;
+  const placementStyle = idx => {
+    const row = Math.floor(idx / cols);
+    const col = idx % cols;
+    const parts = [];
+    if (singleCard) parts.push("max-width:340px", "width:100%", "justify-self:center");
+    if (useHalfCols) {
+      const inRow = Math.min(cols, totalOnPage - row * cols);
+      const offset = inRow < cols ? (cols - inRow) : 0;
+      parts.push(`grid-column:${offset + col * 2 + 1} / span 2`, `grid-row:${row + 1}`);
+    }
+    return parts.join(";");
+  };
+  const cardsHtml = pageLanes.map((lane, idx) => {
     const dimmed = lane.status === "empty";
     const weightHtml = hasWeight(lane)
       ? `<span class="afc-lane-weight">${stackMeta ? "" : "· "}${lane.weight}g</span>`
@@ -3018,9 +3055,10 @@ function render() {
     const svgHtml = spoolSvg(layout.swatchSize, lane.color, { dimmed, active: lane.active, fill: fillFraction(lane.weight), spinning: lane.status === "busy", showFeed: true });
     const vState = visualStateFor(lane);
     const barW = (layout.tier === "ultra_compact" || layout.tier === "compact" || layout.tier === "portrait") ? 3 : 5;
+    const pos = placementStyle(idx);
     if (layout.verticalCards) {
       return `
-      <button class="afc-lane-card afc-card-vertical${stackMeta ? " afc-card-lanes" : ""}${layout.stackUnit ? " afc-stack-unit" : ""}${layout.titleUnit && unitHtml ? " afc-title-unit" : ""}${layout.tightCard ? " afc-tight-card" : ""} afc-card-${vState}" data-lane="${lane.name}" style="gap:${barW === 3 ? 3 : 6}px;">
+      <button class="afc-lane-card afc-card-vertical${stackMeta ? " afc-card-lanes" : ""}${layout.stackUnit ? " afc-stack-unit" : ""}${layout.titleUnit && unitHtml ? " afc-title-unit" : ""}${layout.tightCard ? " afc-tight-card" : ""} afc-card-${vState}" data-lane="${lane.name}" style="gap:${barW === 3 ? 3 : 6}px;${pos}">
         <div class="afc-accent-bar" style="flex:0 0 ${barW}px;background:${lane.color};opacity:${dimmed ? 0.32 : 0.95};"></div>
         <div class="afc-card-body">
           <div class="afc-spool-swatch">${svgHtml}</div>
@@ -3040,7 +3078,7 @@ function render() {
       </button>`;
     }
     return `
-      <button class="afc-lane-card afc-card-${vState}" data-lane="${lane.name}">
+      <button class="afc-lane-card afc-card-${vState}" data-lane="${lane.name}"${pos ? ` style="${pos}"` : ""}>
         <div class="afc-accent-bar" style="background:${lane.color};opacity:${dimmed ? 0.32 : 0.95};"></div>
         <div class="afc-card-body">
           <div class="afc-card-top">
@@ -3081,7 +3119,7 @@ function render() {
         </div>
       </div>
       <div class="afc-lane-area ${banner ? "dimmed" : ""}">
-        <div class="afc-grid" ${banner ? "inert" : ""} style="grid-template-columns:repeat(${layout.columns}, minmax(0, 1fr)); grid-template-rows:repeat(${layout.rows}, minmax(0, 1fr)); gap:${layout.cardSpacing}px;">
+        <div class="afc-grid" ${banner ? "inert" : ""} style="grid-template-columns:repeat(${useHalfCols ? layout.columns * 2 : layout.columns}, minmax(0, 1fr)); grid-template-rows:repeat(${layout.rows}, minmax(0, 1fr)); gap:${layout.cardSpacing}px;">
           ${cardsHtml}
         </div>
         ${banner ? `

@@ -323,6 +323,26 @@ class TestLayoutMath(unittest.TestCase):
         g_1024 = compute_layout(922, 564, 4, 18, "grid", is_allocated=True)
         self.assertGreater(g_1024.swatch_size, g_800.swatch_size + 20)
 
+    def test_smart_odd_lane_packing(self) -> None:
+        # Wide displays (e.g. 800x480 / 1024x600) pack 5, 6, and 7 lanes cleanly onto 1 page.
+        for w, h, alloc in ((800, 480, False), (716, 444, True), (1024, 600, False), (922, 564, True)):
+            l5 = compute_layout(w, h, 5, 12, "auto", is_allocated=alloc)
+            self.assertEqual((l5.columns, l5.rows, l5.total_pages), (5, 1, 1))
+            l5g = compute_layout(w, h, 5, 12, "grid", is_allocated=alloc)
+            self.assertEqual((l5g.columns, l5g.rows, l5g.total_pages), (3, 2, 1))
+            for mode in ("auto", "vertical", "grid"):
+                l6 = compute_layout(w, h, 6, 12, mode, is_allocated=alloc)
+                self.assertEqual((l6.columns, l6.rows, l6.total_pages), (3, 2, 1))
+                l7 = compute_layout(w, h, 7, 12, mode, is_allocated=alloc)
+                self.assertEqual((l7.columns, l7.rows, l7.total_pages), (4, 2, 1))
+            # 4 and 8 keep their classic 4x1 / 2x2 paging.
+            self.assertEqual(compute_layout(w, h, 4, 12, "auto", is_allocated=alloc).columns, 4)
+            l8 = compute_layout(w, h, 8, 12, "auto", is_allocated=alloc)
+            self.assertEqual((l8.columns, l8.rows, l8.total_pages), (4, 1, 2))
+        # Compact 480x272 keeps paging so touch targets stay large.
+        small5 = compute_layout(480, 272, 5, 12, "auto")
+        self.assertEqual((small5.columns, small5.rows, small5.total_pages), (4, 1, 2))
+
     def test_standard_800x480(self) -> None:
         spec4 = compute_layout(800, 480, 4)
         self.assertEqual(spec4.tier, "standard")

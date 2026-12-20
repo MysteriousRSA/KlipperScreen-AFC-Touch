@@ -3338,13 +3338,29 @@ class Panel(ScreenPanel):
             meta_heights = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.VERTICAL)
             badge_heights = Gtk.SizeGroup(mode=Gtk.SizeGroupMode.VERTICAL)
             cols = self._layout.columns
+            total_on_page = len(page_lanes)
+            use_half_cols = any(
+                min(cols, total_on_page - r * cols) < cols
+                for r in range(max(1, math.ceil(total_on_page / max(1, cols))))
+            )
+            single_card = total_on_page == 1 and self._layout.panel_width > 360
             for idx, lane in enumerate(page_lanes):
                 card = _LaneCard(lane.name, self._layout, self._on_lane_selected)
                 meta_heights.add_widget(card.meta_line)
                 badge_heights.add_widget(card.status_badge)
+                if single_card:
+                    # Keep a lone card balanced instead of stretching full width.
+                    card.set_hexpand(False)
+                    card.set_halign(Gtk.Align.CENTER)
+                    card.set_size_request(min(340, self._layout.panel_width - 2 * self._layout.outer_margin), -1)
                 row = idx // cols
                 col = idx % cols
-                self._grid.attach(card, col, row, 1, 1)
+                if use_half_cols:
+                    in_row = min(cols, total_on_page - row * cols)
+                    offset = cols - in_row if in_row < cols else 0
+                    self._grid.attach(card, offset + col * 2, row, 2, 1)
+                else:
+                    self._grid.attach(card, col, row, 1, 1)
                 self._cards[lane.name] = card
 
             self._grid_signature = signature

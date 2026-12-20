@@ -262,15 +262,37 @@ def compute_layout(
         stack_detail_actions = False
 
     panel_width = w if is_allocated or is_portrait else w - max(42 if compact_header else 52, int(w * 0.10))
+    # Portrait puts the action bar below the panel. GTK allocations exclude it.
+    grid_height = h - 40 if is_portrait and not is_allocated else h
+    can_pack_2rows = (grid_height if is_allocated else grid_height - PANEL_CHROME_HEIGHT_PX) >= 340
     if effective_mode == "grid":
         # Keep two columns even when the panel is narrower than 320px.
         # The font budget below handles large text without adding extra rows.
-        columns = min(count, 2)
-        lanes_per_page = 8 if is_portrait and h >= 680 and count > 4 and pt == 12 else 4
+        if count in (5, 6) and not is_portrait and panel_width >= 680 and can_pack_2rows:
+            columns = 3
+            lanes_per_page = count
+        elif count == 7 and not is_portrait and panel_width >= 680 and can_pack_2rows:
+            columns = 4
+            lanes_per_page = 7
+        else:
+            columns = min(count, 2)
+            lanes_per_page = 8 if is_portrait and h >= 680 and count > 4 and pt == 12 else 4
     else:
         if panel_width < 420:
             columns = min(count, 2)
             lanes_per_page = 2 if h <= 340 else 4
+        elif count == 5 and panel_width >= 680:
+            # Show all 5 tools/lanes in one even row instead of leaving a 1-card orphan page.
+            columns = 5
+            lanes_per_page = 5
+        elif count == 6 and panel_width >= 680 and can_pack_2rows:
+            # Symmetric 3x2 grid avoids a sparse 4+2 page split.
+            columns = 3
+            lanes_per_page = 6
+        elif count == 7 and panel_width >= 680 and can_pack_2rows:
+            # 4+3 centered on one page avoids a 2-page split with an incomplete second page.
+            columns = 4
+            lanes_per_page = 7
         else:
             columns = min(count, 4)
             lanes_per_page = 4
@@ -319,8 +341,6 @@ def compute_layout(
     total_pages = max(1, math.ceil(count / lanes_per_page))
     narrow_header = panel_width < 390
     compact_pager = panel_width < 560 and total_pages > 1
-    # Portrait puts the action bar below the panel. GTK allocations exclude it.
-    grid_height = h - 40 if is_portrait and not is_allocated else h
     visible_on_page = min(count, lanes_per_page)
     rows = max(1, math.ceil(visible_on_page / columns))
 
