@@ -10,20 +10,25 @@ if [[ "${EUID:-$(id -u)}" -eq 0 ]]; then
     exit 1
 fi
 
-OFFICIAL_MODE="ask" # ask | remove
+OFFICIAL_MODE="ask" # ask | disable
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --disable-official)
+            OFFICIAL_MODE="disable"
+            ;;
         --remove-official)
-            OFFICIAL_MODE="remove"
+            # Legacy flag alias — now backs up and disables without deleting originals.
+            OFFICIAL_MODE="disable"
             ;;
         -h|--help)
-            echo "Usage: $0 [--remove-official]"
-            echo "  --remove-official  Back up & uninstall ArmoredTurtle AFC-Klipper-Screen-Add-On if found"
+            echo "Usage: $0 [--disable-official]"
+            echo "  --disable-official  Back up & disable ArmoredTurtle AFC-Klipper-Screen-Add-On (keeps its files in place)"
+            echo "  --remove-official   Alias for --disable-official (kept for compatibility)"
             exit 0
             ;;
         *)
             echo "Unknown option: $1"
-            echo "Usage: $0 [--remove-official]"
+            echo "Usage: $0 [--disable-official]"
             exit 1
             ;;
     esac
@@ -52,12 +57,38 @@ if [[ ! -d "${KS_DIR}/panels" || ! -d "${KS_DIR}/ks_includes" ]]; then
 fi
 
 handle_official_afc_addon() {
-    local -a found=() icons=()
-    [[ -e "${KS_DIR}/panels/AFC.py" || -L "${KS_DIR}/panels/AFC.py" ]] && found+=("${KS_DIR}/panels/AFC.py")
-    [[ -e "${KS_DIR}/afc_icons" || -L "${KS_DIR}/afc_icons" ]] && found+=("${KS_DIR}/afc_icons")
-    [[ -e "${CONFIG_DIR}/AFC_menu.conf" || -L "${CONFIG_DIR}/AFC_menu.conf" ]] && found+=("${CONFIG_DIR}/AFC_menu.conf")
-    if [[ -f "${KS_CONF}" ]] && grep -Fxq "[include AFC_menu.conf]" "${KS_CONF}"; then
-        found+=("${KS_CONF} ([include AFC_menu.conf])")
+    local -a found=() icons=() backup_targets=()
+    local has_active_include=0
+    local state_file="${AFC_TOUCH_DIR}/${OFFICIAL_STATE_NAME}"
+
+    if [[ -f "${KS_CONF}" ]]; then
+        local preserve=false line
+        while IFS= read -r line || [[ -n "${line}" ]]; do
+            if [[ "${line}" == "#~# --- Do not edit below this line. This section is auto generated --- #~#" ]]; then
+                preserve=true
+            fi
+            if [[ "${preserve}" == "false" && "${line}" == "${OFFICIAL_INCLUDE_LINE}" ]]; then
+                has_active_include=1
+                break
+            fi
+        done < "${KS_CONF}"
+    fi
+
+    # Already backed up and disabled by an earlier AFC Touch install — leave it intact.
+    if [[ -f "${state_file}" && "${has_active_include}" -eq 0 ]]; then
+        echo "Official AFC-Klipper-Screen-Add-On is already backed up and disabled; keeping originals in place."
+        echo ""
+        return 0
+    fi
+
+    for p in "${KS_DIR}/panels/AFC.py" "${KS_DIR}/afc_icons" "${CONFIG_DIR}/AFC_menu.conf"; do
+        if [[ -e "${p}" || -L "${p}" ]]; then
+            found+=("${p}")
+            backup_targets+=("${p}")
+        fi
+    done
+    if [[ "${has_active_include}" -eq 1 ]]; then
+        found+=("${KS_CONF} (${OFFICIAL_INCLUDE_LINE})")
     fi
 
     if [[ -d "${KS_DIR}/styles" ]]; then
@@ -70,6 +101,7 @@ handle_official_afc_addon() {
                 if [[ "${dest}" == *"AFC-Klipper-Screen-Add-On"* || "${dest}" == *"/afc_icons/"* ]]; then
                     found+=("${icon}")
                     icons+=("${icon}")
+                    backup_targets+=("${icon}")
                 fi
             done
         done
@@ -85,17 +117,17 @@ handle_official_afc_addon() {
     done
     echo ""
 
-    if [[ "${OFFICIAL_MODE}" != "remove" ]]; then
+    if [[ "${OFFICIAL_MODE}" != "disable" ]]; then
         local answer=""
         if [[ -t 0 ]]; then
-            read -r -p "Back up and uninstall the official AFC UI to continue installing AFC Touch? [y/N]: " answer || true
+            read -r -p "Back up and disable the official AFC UI (keeping its files in place) to continue installing AFC Touch? [y/N]: " answer || true
         elif [[ -r /dev/tty ]] && (exec </dev/tty) 2>/dev/null; then
-            read -r -p "Back up and uninstall the official AFC UI to continue installing AFC Touch? [y/N]: " answer </dev/tty || true
+            read -r -p "Back up and disable the official AFC UI (keeping its files in place) to continue installing AFC Touch? [y/N]: " answer </dev/tty || true
         elif read -r answer; then
             :
         else
-            echo "Non-interactive shell detected and official AFC UI is still installed."
-            echo "Re-run interactively or pass --remove-official to back up and uninstall it."
+            echo "Non-interactive shell detected and official AFC UI is still enabled."
+            echo "Re-run interactively or pass --disable-official to back up and disable it."
             echo "Aborting installation."
             exit 1
         fi
@@ -103,7 +135,7 @@ handle_official_afc_addon() {
             [yY]|[yY][eE][sS])
                 ;;
             *)
-                echo "Official AFC UI was not removed. Aborting AFC Touch installation."
+                echo "Official AFC UI was not disabled. Aborting AFC Touch installation."
                 exit 1
                 ;;
         esac
@@ -112,13 +144,17 @@ handle_official_afc_addon() {
     local off_bkp
     mkdir -p "${AFC_TOUCH_DIR}"
     off_bkp="$(mktemp -d "${AFC_TOUCH_DIR}/official_addon_backup_$(date +%Y%m%d_%H%M%S)_XXXXXX")"
+    chmod 700 "${off_bkp}"
     local log_file="${off_bkp}/official_backup.log"
+    local tmp_state
+    tmp_state="$(mktemp "${off_bkp}/state.XXXXXX")"
     : > "${log_file}"
+    printf "BACKUP_DIR\t%s\t-\t-\n" "$(basename "${off_bkp}")" >> "${tmp_state}"
 
-    # Stage every original before changing even the first file. Dereference
-    # addon links while their targets still exist and record the link paths.
+    # Stage and verify a backup of every official file and shared config BEFORE
+    # modifying KlipperScreen.conf. Original official files stay in place.
     local p rel
-    for p in "${KS_CONF}" "${KS_DIR}/.git/info/exclude" "${found[@]}"; do
+    for p in "${KS_CONF}" "${KS_DIR}/.git/info/exclude" "${backup_targets[@]}"; do
         [[ -e "$p" || -L "$p" ]] || continue
         case "$p" in
             "${KS_DIR}/.git/info/exclude") rel=git_info_exclude ;;
@@ -127,18 +163,30 @@ handle_official_afc_addon() {
         esac
         mkdir -p "${off_bkp}/$(dirname "$rel")"
         if [[ -L "$p" ]]; then
-            printf "%s -> %s\n" "$p" "$(readlink "$p")" >> "$log_file"
+            local link_dest
+            link_dest="$(readlink "$p")"
+            printf "%s -> %s\n" "$p" "$link_dest" >> "$log_file"
         fi
         if ! cp -aL -- "$p" "${off_bkp}/$rel" || ! diff -qr -- "$p" "${off_bkp}/$rel"; then
+            rm -rf -- "${off_bkp}"
             echo "Backup verification failed for $p. Original installation left intact." >&2
             exit 1
         fi
+        if [[ "$p" != "${KS_CONF}" && "$p" != "${KS_DIR}/.git/info/exclude" ]]; then
+            if [[ -L "$p" ]]; then
+                printf "SYMLINK\t%s\t%s\t%s\n" "$p" "$rel" "$(readlink "$p")" >> "${tmp_state}"
+            else
+                printf "FILE\t%s\t%s\t-\n" "$p" "$rel" >> "${tmp_state}"
+            fi
+        fi
     done
 
-    if [[ -f "${KS_CONF}" ]]; then
+    # Only disable the official menu include in KlipperScreen.conf; keep all
+    # official files, symlinks, and .git/info/exclude rules intact in place.
+    if [[ "${has_active_include}" -eq 1 && -f "${KS_CONF}" ]]; then
         local tmp_ks
         tmp_ks="$(mktemp "${KS_CONF}.XXXXXX")"
-        local preserve=false
+        local preserve=false line
         while IFS= read -r line || [[ -n "${line}" ]]; do
             if [[ "${line}" == "#~# --- Do not edit below this line. This section is auto generated --- #~#" ]]; then
                 preserve=true
@@ -147,40 +195,23 @@ handle_official_afc_addon() {
                 printf "%s\n" "${line}" >> "${tmp_ks}"
                 continue
             fi
-            if [[ "${line}" == "[include AFC_menu.conf]" ]]; then
+            if [[ "${line}" == "${OFFICIAL_INCLUDE_LINE}" ]]; then
+                printf "%s\n" "${OFFICIAL_DISABLED_LINE}" >> "${tmp_ks}"
                 continue
             fi
             printf "%s\n" "${line}" >> "${tmp_ks}"
         done < "${KS_CONF}"
         chmod --reference="$KS_CONF" "$tmp_ks"
         mv "${tmp_ks}" "$(readlink -f "${KS_CONF}")"
-        echo "Removed [include AFC_menu.conf] from ${KS_CONF}" >> "${log_file}"
+        printf "INCLUDE_DISABLED\t%s\t-\t-\n" "${KS_CONF}" >> "${tmp_state}"
+        echo "Disabled ${OFFICIAL_INCLUDE_LINE} in ${KS_CONF}" >> "${log_file}"
     fi
 
-    if [[ -f "${KS_DIR}/.git/info/exclude" ]]; then
-        local tmp_ex
-        tmp_ex="$(mktemp "${KS_DIR}/.git/info/exclude.XXXXXX")"
-        awk '$0 != "panels/AFC.py" && $0 != "**/afc_icons"' "${KS_DIR}/.git/info/exclude" > "${tmp_ex}"
-        chmod --reference="${KS_DIR}/.git/info/exclude" "$tmp_ex"
-        mv "${tmp_ex}" "$(readlink -f "${KS_DIR}/.git/info/exclude")"
-        echo "Cleaned official exclude rules in ${KS_DIR}/.git/info/exclude" >> "${log_file}"
-    fi
-
-    for p in "${KS_DIR}/panels/AFC.py" "${CONFIG_DIR}/AFC_menu.conf" "${KS_DIR}/afc_icons"; do
-        if [[ -e "${p}" || -L "${p}" ]]; then
-            rm -rf "${p}"
-            echo "Removed ${p}" >> "${log_file}"
-        fi
-    done
-
-    # Remove only the exact theme links that were included in the backup.
-    for icon in "${icons[@]}"; do
-        [[ -L "$icon" ]] || continue
-        rm -f -- "$icon"
-    done
+    mv "${tmp_state}" "${state_file}"
+    chmod 600 "${state_file}"
 
     echo "Backed up official addon files to: ${off_bkp}"
-    echo "Uninstalled official AFC-Klipper-Screen-Add-On."
+    echo "Disabled official AFC-Klipper-Screen-Add-On (original files kept in place)."
     echo ""
 }
 

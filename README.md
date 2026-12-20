@@ -10,7 +10,7 @@ AFC Touch adds an **AFC** (Automated Filament Control) panel to KlipperScreen. U
 
 Start with a working [Klipper](https://www.klipper3d.org/) printer running [Moonraker](https://moonraker.readthedocs.io/), [AFC](https://github.com/AFCProject/AFC-Klipper-Add-On) and [KlipperScreen](https://klipperscreen.readthedocs.io/). [Spoolman](https://github.com/Donkie/Spoolman) is optional. You can edit filament details without it.
 
-Already using the ArmoredTurtle touchscreen panel? The installer can back up and replace the screen add-on. Keep the AFC Klipper add-on installed.
+Already using the ArmoredTurtle touchscreen panel? The installer can back up its files and disable it in place (keeping the originals untouched), and the uninstaller restores and re-enables it. Keep the AFC Klipper add-on installed.
 
 On a Creality K1 or K1 Max, check which interface your display runs. This panel needs KlipperScreen (GTK3). It won't appear in Guppy Screen.
 
@@ -28,7 +28,7 @@ cd KlipperScreen-AFC-Touch
 ./scripts/install.sh
 ```
 
-3. If prompted about the previous screen add-on, choose **y** to back it up and replace it, or **N** to stop.
+3. If prompted about the previous screen add-on, choose **y** to back up and disable it (keeping its files in place), or **N** to stop.
 4. After KlipperScreen restarts, tap **AFC** on the main menu. Check that the lane numbers and loaded filament match your printer. **Keep the cloned folder in place.** KlipperScreen loads the panel from it.
 
 <details>
@@ -36,7 +36,7 @@ cd KlipperScreen-AFC-Touch
 
 The installer links the panel, helpers, icon and menu into KlipperScreen. It adds `[include afc_lite_menu.conf]` to `KlipperScreen.conf` and sets up Moonraker's Update Manager when `moonraker.conf` is present.
 
-The installer verifies the previous screen add-on backup before removing it. It stores backups of managed files under `~/printer_data/config/AFC_Touch/unmodified_backups/`.
+The installer verifies the previous screen add-on backup before disabling its menu include in `KlipperScreen.conf`, leaving the original official files in place. Uninstalling AFC Touch restores those files and re-enables `[include AFC_menu.conf]`. It stores backups of managed files under `~/printer_data/config/AFC_Touch/unmodified_backups/`.
 
 If you use custom paths, replace the last command in step 2 with the following, using your own directories.
 
@@ -46,7 +46,7 @@ KLIPPERSCREEN_DIR=/path/to/KlipperScreen PRINTER_CONFIG_DIR=/path/to/config ./sc
 
 KlipperScreen will use the `AFC_Touch` folder inside that config directory after a restart. Use the same paths for future installs and uninstalls.
 
-For unattended installation, `./scripts/install.sh --remove-official` backs up and removes the previous ArmoredTurtle screen add-on without asking.
+For unattended installation, `./scripts/install.sh --disable-official` backs up and disables the previous ArmoredTurtle screen add-on without asking (`--remove-official` is kept as an alias).
 
 </details>
 
