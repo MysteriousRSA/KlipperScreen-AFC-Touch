@@ -552,3 +552,25 @@ test("hybrid scenario shows filter pills, standalone Dock/Pick Up, and virtual t
   assert.match(root.innerHTML, /Filament absent/);
   assert.deepEqual(commands, []);
 });
+
+test("multi_mmu scenario groups arbitrary lanes per unit/tool and offers Dock Tool", () => {
+  const {root, sim, render, click, commands} = preview("?w=800&h=480&scenario=multi_mmu");
+  assert.match(root.innerHTML, /All \(7\)/);
+  assert.match(root.innerHTML, /Turtle 1 \(4\)/);
+  assert.match(root.innerHTML, /NightOwl \(2\)/);
+  assert.match(root.innerHTML, /Toolheads \(1\)/);
+  sim.hybridFilter = "eu:extruder1|NightOwl";
+  render();
+  assert.match(root.innerHTML, /data-lane="lane5"/);
+  assert.doesNotMatch(root.innerHTML, /data-lane="lane1"/);
+  sim.selectedLane = "lane5";
+  sim.subpage = "detail";
+  render();
+  assert.match(root.innerHTML, /Unload Toolhead/);
+  assert.match(root.innerHTML, /Dock Tool/);
+  click("secondaryBtn");
+  assert.deepEqual(commands, []);
+  assert.match(root.innerHTML, /Tap Again to Dock/);
+  click("secondaryBtn");
+  assert.deepEqual(commands, ["AFC_UNSELECT_TOOL"]);
+});

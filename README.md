@@ -154,10 +154,11 @@ AFC Touch detects multi-extruder `AFC_extruder` toolchangers and mixed MMU + sta
 
 ![Toolchanger overview on 800×480](docs/screenshots/toolchanger-800x480.png)
 ![Hybrid MMU and toolhead overview on 800×480](docs/screenshots/hybrid-800x480.png)
+![Multi-MMU toolchanger with arbitrary lanes per tool on 800×480](docs/screenshots/multi-mmu-800x480.png)
 
 - **Smart lane packing & icons**: Odd and multi-head counts arrange cleanly (`5×1`, `3×2`, `4+3` centered on wide displays). Set `icon_style` in **Settings → Display** to `spool`, `toolhead`, or `auto` (`auto` draws toolheads for standalone heads and spools for MMU-fed lanes).
-- **Shuttle & hybrid actions**: Active heads show **✓ ACTIVE** and **On Shuttle:** in the header, with **Pick Up Tool** / **Dock Tool** (`AFC_SELECT_TOOL` / `AFC_UNSELECT_TOOL`) for standalone heads and a quick **Dock** button in the header. MMU-fed docked lanes keep standard **Load to Toolhead** / **Eject Spool** controls.
-- **Per-extruder heaters & filters**: Preheat and post-unload cooling target each lane's assigned extruder heater. When a printer has both standalone toolheads and MMU-fed lanes, an **All / Units / Toolheads** filter row appears above the grid.
+- **Shuttle & hybrid actions**: Active heads show **✓ ACTIVE** and **On Shuttle:** in the header, with **Pick Up Tool** / **Dock Tool** (`AFC_SELECT_TOOL` / `AFC_UNSELECT_TOOL`) for standalone heads and a quick **Dock** button in the header. MMU-fed heads on the shuttle keep **Unload Toolhead** as primary and offer **Dock Tool** on secondary (when `AFC_UNSELECT_TOOL` is reported); docked MMU-fed lanes keep standard **Load to Toolhead** / **Eject Spool** controls.
+- **Per-extruder heaters & filters**: Preheat and post-unload cooling target each lane's assigned extruder heater. Single-MMU + standalone setups show **All / Units / Toolheads**; multi-MMU and arbitrary lanes-per-tool setups (including multiple MMU units feeding the same toolhead) show a scrollable **All (N)** + per-unit filter bar (e.g. **Turtle 1 (4)**, **NightOwl (2)**, **Toolheads (1)**), disambiguating duplicate unit names by extruder.
 - **Toolhead LEDs & virtual `tool_start`**: **Tools → Utilities** shows **Tool LED on / off** when `AFC_SET_TOOLHEAD_LED` is reported, and **Tools → Recovery** shows **Filament present / absent** (`SET_FILAMENT_SENSOR SENSOR=<extruder>_tool_start ENABLE=<0|1>`) for standalone heads configured with `tool_start: virtual`. Multiple tool mappings per lane stay read-only (`SET_MAP` disabled).
 
 ### After a manual unload

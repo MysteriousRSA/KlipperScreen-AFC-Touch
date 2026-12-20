@@ -1078,7 +1078,8 @@ class _LaneCard(Gtk.Button):
         self.lane_name = lane.name
         dimmed = lane.status == STATUS_EMPTY
         show_w = bool(layout.show_weight and lane.weight_display and not dimmed)
-        show_u = bool(show_unit and layout.show_unit_label and lane.unit)
+        show_u = bool(show_unit and layout.show_unit_label and (lane.unit or lane.extruder_name))
+        unit_text = (lane.unit or lane.extruder_name).replace("_", " ") if show_u else ""
         render_key = (
             lane.name,
             lane.display_name,
@@ -1092,7 +1093,7 @@ class _LaneCard(Gtk.Button):
             lane.weight_g,
             lane.material_display,
             lane.badge_text,
-            lane.unit if show_u else "",
+            unit_text,
             layout.swatch_size,
             show_w,
             show_u,
@@ -1132,8 +1133,8 @@ class _LaneCard(Gtk.Button):
 
         self.status_badge.set_text(lane.badge_text)
 
-        if show_unit and layout.show_unit_label and lane.unit:
-            self.unit_label.set_text(lane.unit.replace("_", " "))
+        if show_u:
+            self.unit_label.set_text(unit_text)
             self.unit_label.set_no_show_all(False)
             self.unit_label.show()
         else:
@@ -1496,17 +1497,20 @@ class Panel(ScreenPanel):
 
         page.pack_start(header, False, False, 0)
 
+        self._hybrid_filter_scroll = Gtk.ScrolledWindow()
+        self._hybrid_filter_scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER)
+        self._hybrid_filter_scroll.set_kinetic_scrolling(True)
+        self._hybrid_filter_scroll.set_capture_button_press(True)
+        self._constrain_scrolled_window(self._hybrid_filter_scroll, horizontal=True)
+
         self._hybrid_filter_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         self._hybrid_filter_row.set_homogeneous(True)
         self._hybrid_filter_row.get_style_context().add_class("afc-filter-bar")
         self._hybrid_filter_btns: Dict[str, Gtk.Button] = {}
-        for key, label in (("all", "All"), ("units", "Units"), ("toolheads", "Toolheads")):
-            btn = self._make_choice_button(label, active=(key == self._hybrid_filter))
-            btn.connect("clicked", lambda _w, m=key: self._on_set_hybrid_filter(m))
-            self._hybrid_filter_btns[key] = btn
-            self._hybrid_filter_row.pack_start(btn, True, True, 0)
-        self._hybrid_filter_row.set_no_show_all(True)
-        page.pack_start(self._hybrid_filter_row, False, False, 0)
+        self._hybrid_filter_key: Tuple[Tuple[str, str], ...] = ()
+        self._hybrid_filter_scroll.add(self._hybrid_filter_row)
+        self._hybrid_filter_scroll.set_no_show_all(True)
+        page.pack_start(self._hybrid_filter_scroll, False, False, 0)
 
         self._grid_scroll = Gtk.ScrolledWindow()
         self._grid_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
@@ -3072,22 +3076,91 @@ class Panel(ScreenPanel):
             self._spoolman_page.show_all()
         return False
 
+    def _filter_groups(self) -> List[Tuple[str, str]]:
+        """Return (key, label) filter pills for hybrid, X×Y, or multi-unit-per-tool setups."""
+        lanes = self._state.lanes
+        if not lanes:
+            return []
+        has_standalone = any(lane.is_standalone for lane in lanes)
+        mmu_lanes = [lane for lane in lanes if not lane.is_standalone]
+        if not mmu_lanes:
+            return []
+
+        mmu_groups: Dict[str, List[LaneInfo]] = {}
+        for lane in mmu_lanes:
+            ext_k = lane.extruder_name or ""
+            unit_k = lane.unit or ""
+            if ext_k and unit_k:
+                key = f"eu:{ext_k}|{unit_k}"
+            elif ext_k:
+                key = f"ext:{ext_k}"
+            elif unit_k:
+                key = f"unit:{unit_k}"
+            else:
+                key = "units"
+            mmu_groups.setdefault(key, []).append(lane)
+
+        if has_standalone and len(mmu_groups) == 1:
+            return [("all", "All"), ("units", "Units"), ("toolheads", "Toolheads")]
+
+        if not self._state.is_toolchanger or (len(mmu_groups) <= 1 and not has_standalone):
+            return []
+
+        unit_counts: Dict[str, int] = {}
+        for glanes in mmu_groups.values():
+            u = glanes[0].unit
+            if u:
+                unit_counts[u] = unit_counts.get(u, 0) + 1
+
+        groups: List[Tuple[str, str]] = [("all", f"All ({len(lanes)})")]
+        for key, glanes in mmu_groups.items():
+            u = glanes[0].unit
+            e = glanes[0].extruder_name
+            if u and unit_counts.get(u, 0) == 1:
+                base = u.replace("_", " ")
+            elif u and e:
+                base = f"{u.replace('_', ' ')} · {e}"
+            elif e:
+                base = e
+            else:
+                base = "Units"
+            groups.append((key, f"{base} ({len(glanes)})"))
+        if has_standalone:
+            scount = sum(1 for lane in lanes if lane.is_standalone)
+            groups.append(("toolheads", f"Toolheads ({scount})"))
+        return groups
+
     def _is_hybrid_setup(self) -> bool:
-        has_standalone = any(lane.is_standalone for lane in self._state.lanes)
-        has_mmu = any(not lane.is_standalone for lane in self._state.lanes)
-        return has_standalone and has_mmu
+        return bool(self._filter_groups())
 
     def _visible_lanes(self) -> List[LaneInfo]:
-        if not self._is_hybrid_setup():
+        groups = self._filter_groups()
+        if not groups:
             return list(self._state.lanes)
-        if self._hybrid_filter == "units":
+        mode = self._hybrid_filter
+        if mode == "all":
+            return list(self._state.lanes)
+        if mode == "units":
             return [lane for lane in self._state.lanes if not lane.is_standalone]
-        if self._hybrid_filter == "toolheads":
+        if mode == "toolheads":
             return [lane for lane in self._state.lanes if lane.is_standalone]
+        if mode.startswith("eu:"):
+            ext_k, unit_k = mode[3:].split("|", 1)
+            return [
+                lane for lane in self._state.lanes
+                if not lane.is_standalone and lane.extruder_name == ext_k and lane.unit == unit_k
+            ]
+        if mode.startswith("ext:"):
+            ext_k = mode[4:]
+            return [lane for lane in self._state.lanes if not lane.is_standalone and lane.extruder_name == ext_k]
+        if mode.startswith("unit:"):
+            unit_k = mode[5:]
+            return [lane for lane in self._state.lanes if not lane.is_standalone and lane.unit == unit_k]
         return list(self._state.lanes)
 
     def _on_set_hybrid_filter(self, mode: str) -> None:
-        if mode not in ("all", "units", "toolheads") or mode == self._hybrid_filter:
+        valid_keys = {k for k, _ in self._filter_groups()}
+        if mode not in valid_keys or mode == self._hybrid_filter:
             return
         self._reset_confirmation()
         self._hybrid_filter = mode
@@ -3098,7 +3171,8 @@ class Panel(ScreenPanel):
     def _render(self) -> None:
         width, height = self._effective_viewport_size()
         lane_count = len(self._state.lanes)
-        if self._hybrid_filter != "all" and not self._is_hybrid_setup():
+        valid_keys = {k for k, _ in self._filter_groups()}
+        if self._hybrid_filter != "all" and self._hybrid_filter not in valid_keys:
             self._hybrid_filter = "all"
         visible_count = len(self._visible_lanes())
         is_alloc = self._alloc_width > 0 and self._alloc_height > 0
@@ -3386,9 +3460,24 @@ class Panel(ScreenPanel):
             widget.hide()
 
     def _render_lane_grid(self) -> None:
-        show_hybrid = self._is_hybrid_setup()
-        self._set_visible(self._hybrid_filter_row, show_hybrid)
+        groups = self._filter_groups()
+        show_hybrid = bool(groups)
+        self._set_visible(self._hybrid_filter_scroll, show_hybrid)
         if show_hybrid:
+            groups_key = tuple(groups)
+            if groups_key != self._hybrid_filter_key:
+                for child in self._hybrid_filter_row.get_children():
+                    self._hybrid_filter_row.remove(child)
+                    child.destroy()
+                self._hybrid_filter_btns.clear()
+                for key, label in groups:
+                    btn = self._make_choice_button(label, active=(key == self._hybrid_filter))
+                    btn.connect("clicked", lambda _w, m=key: self._on_set_hybrid_filter(m))
+                    self._hybrid_filter_btns[key] = btn
+                    self._hybrid_filter_row.pack_start(btn, True, True, 0)
+                self._hybrid_filter_key = groups_key
+            use_grid = len(groups) <= 3 or (len(groups) <= 4 and self._layout.panel_width >= 560)
+            self._hybrid_filter_row.set_homogeneous(use_grid)
             for key, btn in self._hybrid_filter_btns.items():
                 ctx = btn.get_style_context()
                 if key == self._hybrid_filter:
@@ -3397,7 +3486,7 @@ class Panel(ScreenPanel):
                 else:
                     ctx.remove_class("afc-choice-current")
                     ctx.remove_class("active")
-            self._hybrid_filter_row.show_all()
+            self._hybrid_filter_scroll.show_all()
 
         per_page = self._layout.lanes_per_page
         start = self._current_page * per_page
@@ -3453,7 +3542,9 @@ class Panel(ScreenPanel):
             self._grid_signature = signature
             self._grid.show_all()
 
-        show_unit = len(self._state.units) > 1
+        show_unit = len(self._state.units) > 1 or (
+            self._state.is_toolchanger and len(self._state.extruders) > 1
+        )
         for lane in page_lanes:
             card = self._cards.get(lane.name)
             if card is not None:
@@ -3652,6 +3743,19 @@ class Panel(ScreenPanel):
                 )
                 s_ctx.add_class("afc-btn-danger")
                 s_ctx.add_class("color4")
+                self._secondary_action_btn.set_sensitive(not locked)
+            elif self._state.is_toolchanger and lane.on_shuttle and "AFC_UNSELECT_TOOL" in cmds:
+                dock_armed = armed == gcode_unselect_tool()
+                self._set_action_button(
+                    self._secondary_action_icon,
+                    self._secondary_action_label,
+                    "unload",
+                    "Tap Again to Dock" if dock_armed else "Dock Tool",
+                    "#FB8C00",
+                )
+                s_ctx.add_class("afc-btn-warn")
+                s_ctx.add_class("color2")
+                self._secondary_action_btn.set_sensitive(not locked)
             else:
                 self._set_action_button(
                     self._secondary_action_icon,
@@ -3661,9 +3765,7 @@ class Panel(ScreenPanel):
                     "#2196F3",
                 )
                 s_ctx.add_class("afc-btn-secondary")
-            self._secondary_action_btn.set_sensitive(
-                not locked and (lane.status == STATUS_ERROR or self._state.error_state)
-            )
+                self._secondary_action_btn.set_sensitive(False)
         elif lane.status == STATUS_ERROR or self._state.error_state:
             self._set_action_button(
                 self._primary_action_icon,
@@ -4404,6 +4506,8 @@ class Panel(ScreenPanel):
         if lane.is_active:
             if lane.status == STATUS_ERROR or self._state.error_state:
                 self._run_motion(widget, gcode_reset(), lane, "Reset requested", True)
+            elif self._state.is_toolchanger and lane.on_shuttle and "AFC_UNSELECT_TOOL" in cmds:
+                self._run_motion(widget, gcode_unselect_tool(), lane, f"Docking {lane.display_name}...", True)
             return
         if lane.status == STATUS_EMPTY and not self._state.error_state:
             self._run_motion(widget, gcode_load_lane(lane.name), lane, f"Loading {lane.display_name}...")

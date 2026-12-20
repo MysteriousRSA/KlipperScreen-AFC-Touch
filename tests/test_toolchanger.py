@@ -337,7 +337,7 @@ class TestToolchangerPanel(PanelFixture):
         p = self.panel
         # Pure standalone toolchanger hides the hybrid filter row.
         self.assertFalse(p._is_hybrid_setup())
-        self.assertFalse(p._hybrid_filter_row._visible)
+        self.assertFalse(p._hybrid_filter_scroll._visible)
 
         # Flip lane1 to MMU-fed -> hybrid setup shows All / Units / Toolheads.
         payload = _toolchanger_payload("extruder1")
@@ -350,7 +350,7 @@ class TestToolchangerPanel(PanelFixture):
             cb({"result": {"status": payload}})
 
         self.assertTrue(p._is_hybrid_setup())
-        self.assertTrue(p._hybrid_filter_row._visible)
+        self.assertTrue(p._hybrid_filter_scroll._visible)
         self.assertEqual(set(p._cards.keys()), {"lane1", "lane2", "lane3"})
 
         p._on_set_hybrid_filter("units")
@@ -486,6 +486,113 @@ class TestToolchangerPanel(PanelFixture):
             cb({"result": {"status": payload}})
         p._render_detail(p._state.get_lane("lane3"))
         self.assertIn("Toolhead ✗", p._detail_notice.get_text())
+
+    def test_multi_unit_arbitrary_lanes_per_tool_grouping(self) -> None:
+        p = self.panel
+        # extruder <- Turtle_1 (4 lanes) + NightOwl (2 lanes)
+        # extruder1 <- Turtle_2 (3 lanes)
+        # extruder2 <- standalone (1 lane)
+        # extruder3 <- empty (0 lanes, must not emit a pill)
+        payload = {
+            "print_stats": {"state": "standby"},
+            "pause_resume": {"is_paused": False},
+            "virtual_sdcard": {"is_active": False},
+            "toolhead": {"extruder": "extruder1"},
+            "extruder": {"temperature": 25.0, "target": 0.0},
+            "extruder1": {"temperature": 215.0, "target": 215.0},
+            "extruder2": {"temperature": 25.0, "target": 0.0},
+            "heater_bed": {"temperature": 25.0, "target": 0.0},
+            "AFC": {
+                "current_load": "lane7",
+                "current_state": "Idle",
+                "error_state": False,
+                "bypass_state": False,
+                "lanes": [f"lane{i}" for i in range(1, 11)],
+                "extruders": ["e0", "e1", "e2", "e3"],
+            },
+            "AFC_extruder e0": {"extruder_name": "extruder", "is_standalone": False, "on_shuttle": False, "lanes": ["lane1", "lane2", "lane3", "lane4", "lane5", "lane6"]},
+            "AFC_extruder e1": {"extruder_name": "extruder1", "is_standalone": False, "on_shuttle": True, "lane_loaded": "lane7", "lanes": ["lane7", "lane8", "lane9"]},
+            "AFC_extruder e2": {"extruder_name": "extruder2", "is_standalone": True, "on_shuttle": False, "lane_loaded": "lane10", "lanes": ["lane10"]},
+            "AFC_extruder e3": {"extruder_name": "extruder3", "is_standalone": False, "on_shuttle": False, "lanes": []},
+        }
+        for i in range(1, 5):
+            payload[f"AFC_stepper lane{i}"] = {"prep": True, "load": True, "unit": "Turtle_1", "material": "PLA"}
+        for i in range(5, 7):
+            payload[f"AFC_stepper lane{i}"] = {"prep": True, "load": True, "unit": "NightOwl", "material": "PETG"}
+        for i in range(7, 10):
+            payload[f"AFC_stepper lane{i}"] = {"prep": True, "load": True, "tool_loaded": (i == 7), "unit": "Turtle_2", "material": "ABS"}
+        payload["AFC_stepper lane10"] = {"prep": True, "load": True, "tool_loaded": True, "material": "ASA"}
+
+        p._printer.available_commands["AFC_UNSELECT_TOOL"] = ""
+        p._printer.data.update(payload)
+        p._poll_afc_status()
+        while self.queries:
+            _objs, cb = self.queries.pop(0)
+            cb({"result": {"status": payload}})
+
+        groups = p._filter_groups()
+        labels = [lbl for _, lbl in groups]
+        self.assertEqual(
+            labels,
+            ["All (10)", "Turtle 1 (4)", "NightOwl (2)", "Turtle 2 (3)", "Toolheads (1)"],
+        )
+
+        # Filtering partitions all 10 lanes cleanly with zero overlap/drops.
+        seen = []
+        for key, _lbl in groups[1:]:
+            p._on_set_hybrid_filter(key)
+            seen.extend(l.name for l in p._visible_lanes())
+        self.assertEqual(sorted(seen), sorted(f"lane{i}" for i in range(1, 11)))
+
+        # Switching to a stale filter key auto-resets to All.
+        p._hybrid_filter = "eu:gone|unit"
+        p._render()
+        self.assertEqual(p._hybrid_filter, "all")
+
+        # MMU-fed shuttle head (lane7 on extruder1): primary Unload Toolhead, secondary Dock Tool.
+        p._on_lane_selected("lane7")
+        self.assertEqual(p._primary_action_label.get_text(), "Unload Toolhead")
+        self.assertEqual(p._secondary_action_label.get_text(), "Dock Tool")
+        self.assertTrue(p._secondary_action_btn._sensitive)
+        self.sent.clear()
+        p._secondary_action_btn.click()
+        self.assertEqual(self.sent, [])
+        self.assertEqual(p._secondary_action_label.get_text(), "Tap Again to Dock")
+        p._secondary_action_btn.click()
+        self.assertEqual(self.sent, ["AFC_UNSELECT_TOOL"])
+
+    def test_duplicate_unit_names_disambiguated_by_extruder(self) -> None:
+        p = self.panel
+        payload = {
+            "print_stats": {"state": "standby"},
+            "pause_resume": {"is_paused": False},
+            "virtual_sdcard": {"is_active": False},
+            "toolhead": {"extruder": "extruder"},
+            "extruder": {"temperature": 210.0, "target": 210.0},
+            "extruder1": {"temperature": 25.0, "target": 0.0},
+            "heater_bed": {"temperature": 25.0, "target": 0.0},
+            "AFC": {
+                "current_load": None,
+                "current_state": "Idle",
+                "error_state": False,
+                "bypass_state": False,
+                "lanes": ["lane1", "lane2", "lane3"],
+                "extruders": ["e0", "e1"],
+            },
+            "AFC_extruder e0": {"extruder_name": "extruder", "is_standalone": False, "on_shuttle": True, "lanes": ["lane1", "lane2"]},
+            "AFC_extruder e1": {"extruder_name": "extruder1", "is_standalone": False, "on_shuttle": False, "lanes": ["lane3"]},
+            "AFC_stepper lane1": {"prep": True, "load": True, "unit": "BoxTurtle", "material": "PLA"},
+            "AFC_stepper lane2": {"prep": True, "load": True, "unit": "BoxTurtle", "material": "PLA"},
+            "AFC_stepper lane3": {"prep": True, "load": True, "unit": "BoxTurtle", "material": "PETG"},
+        }
+        p._printer.data.update(payload)
+        p._poll_afc_status()
+        while self.queries:
+            _objs, cb = self.queries.pop(0)
+            cb({"result": {"status": payload}})
+
+        labels = [lbl for _, lbl in p._filter_groups()]
+        self.assertEqual(labels, ["All (3)", "BoxTurtle · extruder (2)", "BoxTurtle · extruder1 (1)"])
 
 
 if __name__ == "__main__":

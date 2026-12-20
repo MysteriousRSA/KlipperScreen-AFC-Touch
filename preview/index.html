@@ -941,6 +941,7 @@
     <button class="chip-btn" data-scenario="physical">Physical bypass</button>
     <button class="chip-btn" data-scenario="toolchanger">Toolchanger</button>
     <button class="chip-btn" data-scenario="hybrid">Hybrid</button>
+    <button class="chip-btn" data-scenario="multi_mmu">Multi-MMU</button>
     <button class="chip-btn" data-scenario="offline">Offline</button>
   </div>
 
@@ -1740,14 +1741,66 @@ function showFeedback(text) {
   }, 2600);
 }
 
+function filterGroups() {
+  const lanes = sim.lanes;
+  if (!lanes.length) return [];
+  const hasStandalone = lanes.some(l => l.isStandalone);
+  const mmuLanes = lanes.filter(l => !l.isStandalone);
+  if (!mmuLanes.length) return [];
+  const mmuGroups = new Map();
+  for (const l of mmuLanes) {
+    const extK = l.extruder || "";
+    const unitK = l.unit || "";
+    const key = (extK && unitK) ? `eu:${extK}|${unitK}` : extK ? `ext:${extK}` : unitK ? `unit:${unitK}` : "units";
+    if (!mmuGroups.has(key)) mmuGroups.set(key, []);
+    mmuGroups.get(key).push(l);
+  }
+  if (hasStandalone && mmuGroups.size === 1) {
+    return [["all", "All"], ["units", "Units"], ["toolheads", "Toolheads"]];
+  }
+  const isTc = sim.scenario === "toolchanger" || sim.scenario === "hybrid" || sim.scenario === "multi_mmu" || new Set(lanes.map(l => l.extruder).filter(Boolean)).size > 1;
+  if (!isTc || (mmuGroups.size <= 1 && !hasStandalone)) return [];
+  const unitCounts = new Map();
+  for (const gl of mmuGroups.values()) {
+    const u = gl[0].unit || "";
+    if (u) unitCounts.set(u, (unitCounts.get(u) || 0) + 1);
+  }
+  const groups = [["all", `All (${lanes.length})`]];
+  for (const [key, gl] of mmuGroups.entries()) {
+    const u = gl[0].unit || "";
+    const e = gl[0].extruder || "";
+    const base = (u && unitCounts.get(u) === 1) ? u.replace(/_/g, " ") : (u && e) ? `${u.replace(/_/g, " ")} · ${e}` : (e || "Units");
+    groups.push([key, `${base} (${gl.length})`]);
+  }
+  if (hasStandalone) {
+    groups.push(["toolheads", `Toolheads (${lanes.filter(l => l.isStandalone).length})`]);
+  }
+  return groups;
+}
+
 function isHybridSetup() {
-  return sim.lanes.some(l => l.isStandalone) && sim.lanes.some(l => !l.isStandalone);
+  return filterGroups().length > 0;
 }
 
 function visibleLanes() {
-  if (!isHybridSetup()) return sim.lanes;
-  if (sim.hybridFilter === "units") return sim.lanes.filter(l => !l.isStandalone);
-  if (sim.hybridFilter === "toolheads") return sim.lanes.filter(l => l.isStandalone);
+  const groups = filterGroups();
+  if (!groups.length) return sim.lanes;
+  const mode = sim.hybridFilter;
+  if (mode === "all") return sim.lanes;
+  if (mode === "units") return sim.lanes.filter(l => !l.isStandalone);
+  if (mode === "toolheads") return sim.lanes.filter(l => l.isStandalone);
+  if (mode.startsWith("eu:")) {
+    const [extK, unitK] = mode.slice(3).split("|");
+    return sim.lanes.filter(l => !l.isStandalone && (l.extruder || "") === extK && (l.unit || "") === unitK);
+  }
+  if (mode.startsWith("ext:")) {
+    const extK = mode.slice(4);
+    return sim.lanes.filter(l => !l.isStandalone && (l.extruder || "") === extK);
+  }
+  if (mode.startsWith("unit:")) {
+    const unitK = mode.slice(5);
+    return sim.lanes.filter(l => !l.isStandalone && (l.unit || "") === unitK);
+  }
   return sim.lanes;
 }
 
@@ -1833,6 +1886,38 @@ function applyScenario(scenario) {
       unit: `T${4 + i}`,
     }));
     sim.lanes = [...mmu, ...heads];
+    sim.nextLane = "lane2";
+  } else if (scenario === "multi_mmu") {
+    sim.iconStyle = "auto";
+    const base = makeSampleLanes(7);
+    const t1 = base.slice(0, 4).map((l, i) => ({
+      ...l,
+      status: i === 0 ? "docked" : (i === 3 ? "empty" : "ready"),
+      active: false,
+      isStandalone: false,
+      extruder: "extruder",
+      unit: "Turtle 1",
+    }));
+    const n1 = base.slice(4, 6).map((l, i) => ({
+      ...l,
+      status: i === 0 ? "on_shuttle" : "ready",
+      active: i === 0,
+      isStandalone: false,
+      extruder: "extruder1",
+      unit: "NightOwl",
+    }));
+    const s1 = base.slice(6, 7).map(l => ({
+      ...l,
+      material: l.material || "ASA",
+      weight: l.weight || 880,
+      status: "docked",
+      active: false,
+      isStandalone: true,
+      virtualToolStart: true,
+      extruder: "extruder2",
+      unit: "T6",
+    }));
+    sim.lanes = [...t1, ...n1, ...s1];
     sim.nextLane = "lane2";
   } else if (scenario === "offline") {
     sim.available = false;
@@ -2372,7 +2457,8 @@ function render() {
   screen.style.width = `${sim.width}px`;
   screen.style.height = `${sim.height}px`;
 
-  if (!isHybridSetup() && sim.hybridFilter !== "all") sim.hybridFilter = "all";
+  const validFilterKeys = new Set(filterGroups().map(([k]) => k));
+  if (sim.hybridFilter !== "all" && !validFilterKeys.has(sim.hybridFilter)) sim.hybridFilter = "all";
   const visLanes = visibleLanes();
   const layout = computeLayout(sim.width, sim.height, visLanes.length || sim.lanes.length, sim.textScale, sim.layoutMode);
   const isPortrait = sim.height > sim.width;
@@ -2952,6 +3038,8 @@ function render() {
       pLabel = armed === "unload" ? "Tap Again to Unload" : "Unload Toolhead"; pCls = "afc-btn-warn"; pDis = locked; pIcon = "unload"; pHex = "#FB8C00";
       if (lane.status === "error" || sim.errorState) {
         sLabel = armed === "reset" ? "Tap Again to Reset" : "Reset AFC"; sCls = "afc-btn-danger"; sDis = locked; sIcon = "reset"; sHex = "#FFFFFF";
+      } else if (lane.status === "on_shuttle" && (sim.scenario === "multi_mmu" || sim.scenario === "hybrid")) {
+        sLabel = armed === "dock" ? "Tap Again to Dock" : "Dock Tool"; sCls = "afc-btn-warn"; sDis = locked; sIcon = "unload"; sHex = "#FB8C00";
       } else {
         sLabel = "Unload First"; sCls = "afc-btn-secondary"; sDis = true;
         sIcon = "eject"; sHex = "#2196F3";
@@ -3047,7 +3135,11 @@ function render() {
           if (confirmed("reset", lane)) simulateReset();
         }
       } else if (lane.active) {
-        if (confirmed("reset", lane)) simulateReset();
+        if (lane.status === "error" || sim.errorState) {
+          if (confirmed("reset", lane)) simulateReset();
+        } else if (lane.status === "on_shuttle" && (sim.scenario === "multi_mmu" || sim.scenario === "hybrid")) {
+          if (confirmed("dock", lane)) simulateDock();
+        }
       } else if (lane.status === "empty" && !sim.errorState) {
         clearConfirmation();
         simulateLoad(lane);
@@ -3150,11 +3242,13 @@ function render() {
   </svg>`;
   const start = sim.currentPage * layout.lanesPerPage;
   const pageLanes = visLanes.slice(start, start + layout.lanesPerPage);
-  const showHybrid = isHybridSetup();
+  const groups = filterGroups();
+  const showHybrid = groups.length > 0;
+  const scrollFilters = groups.length > 4 || (groups.length > 3 && layout.panelWidth < 560);
   const hybridFilterHtml = showHybrid ? `
-    <div class="afc-filter-bar" style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px; padding:0;">
-      ${[["all", "All"], ["units", "Units"], ["toolheads", "Toolheads"]].map(([k, lbl]) =>
-        `<button class="afc-choice-btn ${sim.hybridFilter === k ? "afc-choice-current active" : ""}" data-hybrid-filter="${k}">${lbl}</button>`
+    <div class="afc-filter-bar" style="${!scrollFilters ? `display:grid; grid-template-columns:repeat(${groups.length}, minmax(0, 1fr));` : "display:flex; overflow-x:auto;"} gap:6px; padding:0;">
+      ${groups.map(([k, lbl]) =>
+        `<button class="afc-choice-btn ${sim.hybridFilter === k ? "afc-choice-current active" : ""}" data-hybrid-filter="${k}" style="${scrollFilters ? "flex:0 0 auto; white-space:nowrap; padding:4px 12px;" : ""}">${lbl}</button>`
       ).join("")}
     </div>` : "";
 
@@ -3512,7 +3606,7 @@ logGcode("# Ready", "Accessible KlipperScreen theme simulator initialized");
   if (q.get("lanes")) { sim.laneCount = parseInt(q.get("lanes"), 10); setActive("laneCountControls", "lanes", sim.laneCount); }
   const scenario = q.get("scenario") || sim.scenario;
   applyScenario(scenario);
-  if (["all", "units", "toolheads"].includes(q.get("filter"))) { sim.hybridFilter = q.get("filter"); }
+  if (q.get("filter")) { sim.hybridFilter = q.get("filter"); }
   if (["1", "display", "filament", "nozzle", "tools"].includes(q.get("settings"))) {
     sim.subpage = "settings";
     sim.settingsTab = q.get("settings") === "1" ? "display" : q.get("settings");
