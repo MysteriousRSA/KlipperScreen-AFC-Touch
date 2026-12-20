@@ -292,6 +292,9 @@ class Maintenance:
             self._choices([("set", "Mark lane loaded"), ("unset", "Clear loaded lane"), ("reset", "Reset AFC")], 1)
         else:
             self._choices([("led", "AFC LEDs"), ("calibrate", "Calibration")])
+            cmds = getattr(self.panel._printer, "available_commands", None) or {}
+            if "AFC_SET_TOOLHEAD_LED" in cmds:
+                self._choices([("tool_led_on", "Tool LED on"), ("tool_led_off", "Tool LED off")])
             shortcuts = self.panel._settings.macro_shortcuts
             self._choices([(name, name.title()) for name in shortcuts if name in MACRO_SHORTCUTS])
         self.body.show_all()
@@ -367,6 +370,11 @@ class Maintenance:
         elif self.section == "utilities":
             if key == "led" and isinstance(afc.get("led_state"), bool):
                 script = "TURN_OFF_AFC_LED" if afc["led_state"] else "TURN_ON_AFC_LED"
+            elif key in ("tool_led_on", "tool_led_off") and lane.tool_map:
+                try:
+                    script = afc_data.gcode_set_toolhead_led(lane.tool_map, key == "tool_led_on")
+                except ValueError:
+                    script = ""
             elif key == "calibrate" and not current and not self._toolhead_occupied():
                 script = "AFC_CALIBRATION"
             elif key in p._settings.macro_shortcuts:
@@ -431,7 +439,11 @@ class Maintenance:
             warning = {"set": "Engage motor and select lane", "unset": "Clear lane (selector may move)",
                        "test": "Spin spooler", "calibrate": "Open calibration"}.get(armed)
             if armed in maps:
-                warning = f"Swap {lane.tool_map} with {armed}"
+                warning = (
+                    f"Assign {armed} to {lane.display_name}"
+                    if p._state.multiple_tool_mapping
+                    else f"Swap {lane.tool_map} with {armed}"
+                )
             if armed in MACRO_SHORTCUTS:
                 warning = "Macro may move or heat"
             label = warning or self.buttons[armed].get_children()[0].get_text()
@@ -458,9 +470,10 @@ class Maintenance:
             return
         p._reset_confirmation()
         request = Request(p._poll_ws, script, time.monotonic() + 120)
-        if script.startswith("SET_MAP "):
-            partner = next(l for l in p._state.lanes if l.tool_map == key)
-            request.swap = (partner.name, p._state.get_lane(self.lane_name).tool_map)
+        if script.startswith("SET_MAP ") and not p._state.multiple_tool_mapping:
+            partner = next((l for l in p._state.lanes if l.tool_map == key), None)
+            if partner is not None:
+                request.swap = (partner.name, p._state.get_lane(self.lane_name).tool_map)
 
         # Use the normal dispatch guard. A transport may reply before it returns
         # the send result, so hold that reply until we know the request was sent.
@@ -529,8 +542,13 @@ class Maintenance:
         values = dict(arg.split("=") for arg in args)
         if command == "SET_MAP":
             lanes = afc_data.extract_raw_lanes(status, afc)
+            checks = [(values["LANE"], values["MAP"])]
+            if req.swap:
+                checks.append(req.swap)
             confirmed = all(lanes.get(name, {}).get("map") in (tool, [tool])
-                            for name, tool in ((values["LANE"], values["MAP"]), req.swap))
+                            for name, tool in checks)
+        elif command == "AFC_SET_TOOLHEAD_LED":
+            confirmed = True
         elif command in ("TURN_ON_AFC_LED", "TURN_OFF_AFC_LED"):
             confirmed = afc.get("led_state") is (command == "TURN_ON_AFC_LED")
         elif command in ("SET_LANE_LOADED", "UNSET_LANE_LOADED"):

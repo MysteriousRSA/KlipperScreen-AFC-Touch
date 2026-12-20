@@ -14,6 +14,7 @@ from ks_includes.afc_lite.afc_data import (
     STATUS_READY,
     gcode_preheat,
     gcode_select_tool,
+    gcode_set_toolhead_led,
     gcode_unselect_tool,
     parse_afc_state,
 )
@@ -131,6 +132,20 @@ class TestToolchangerData(unittest.TestCase):
             gcode_preheat(200, heater="extruder1; M112")
         with self.assertRaises(ValueError):
             gcode_select_tool("bad tool!")
+        self.assertEqual(gcode_set_toolhead_led("t1", True), "AFC_SET_TOOLHEAD_LED MAP=T1 TURN_ON=1")
+        self.assertEqual(gcode_set_toolhead_led("T2", False), "AFC_SET_TOOLHEAD_LED MAP=T2 TURN_ON=0")
+        with self.assertRaises(ValueError):
+            gcode_set_toolhead_led("bad", True)
+
+    def test_per_lane_toolhead_sensor_and_multiple_tool_mapping(self) -> None:
+        payload = _toolchanger_payload("extruder1")
+        payload["AFC"]["multiple_tool_mapping"] = True
+        payload["AFC_extruder e0"]["tool_start_status"] = False
+        payload["AFC_extruder e1"]["tool_start_status"] = True
+        state = parse_afc_state(payload)
+        self.assertTrue(state.multiple_tool_mapping)
+        self.assertIs(state.toolhead_sensor_for_lane(state.get_lane("lane1")), False)
+        self.assertIs(state.toolhead_sensor_for_lane(state.get_lane("lane2")), True)
 
 
 from tests.test_accessibility_and_panel import PanelFixture
@@ -222,6 +237,43 @@ class TestToolchangerPanel(PanelFixture):
         self.assertIn("extruder", queried)
         self.assertIn("extruder1", queried)
         self.assertIn("extruder2", queried)
+
+    def test_header_quick_action_docks_standalone_shuttle_head(self) -> None:
+        p = self.panel
+        self.assertEqual(p._quick_action_btn._tooltip, "Dock Toolhead")
+        p._quick_action_btn.click()
+        self.assertEqual(self.sent, [])
+        self.assertIn("Dock", p._header_label.get_text())
+        p._quick_action_btn.click()
+        self.assertEqual(self.sent, ["AFC_UNSELECT_TOOL"])
+
+    def test_hybrid_mmu_fed_lane_uses_change_tool_not_select_tool(self) -> None:
+        p = self.panel
+        payload = _toolchanger_payload("extruder1")
+        payload["AFC_extruder e0"]["is_standalone"] = False
+        payload["AFC_extruder e0"]["on_shuttle"] = False
+        p._printer.data.update(payload)
+        p._poll_afc_status()
+        while self.queries:
+            _objs, cb = self.queries.pop(0)
+            cb({"result": {"status": payload}})
+        self.assertFalse(p._state.get_lane("lane1").is_standalone)
+        self.assertTrue(p._state.get_lane("lane2").is_standalone)
+        p._on_lane_selected("lane1")
+        # MMU-fed docked lane uses standard Load/Eject, NOT standalone AFC_SELECT_TOOL.
+        self.assertEqual(p._primary_action_label.get_text(), "Load to Toolhead")
+        self.assertTrue(p._secondary_action_btn._sensitive)
+
+    def test_auto_icon_style_and_secondary_extruder_cooling(self) -> None:
+        from ks_includes.afc_lite.settings import load_settings
+        p = self.panel
+        p._on_open_settings(p._settings_btn)
+        p._on_set_icon_style("auto")
+        self.assertEqual(load_settings().icon_style, "auto")
+        # Cooling supports secondary extruder heaters matching toolhead.extruder.
+        live = _toolchanger_payload("extruder1")
+        self.assertTrue(p._cooling_available(live, heater="extruder1"))
+        self.assertFalse(p._cooling_available(live, heater="extruder2"))
 
 
 if __name__ == "__main__":

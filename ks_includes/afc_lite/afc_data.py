@@ -292,6 +292,7 @@ class AFCState:
     extruders: Tuple[ExtruderInfo, ...] = field(default_factory=tuple)
     is_toolchanger: bool = False
     shuttle_extruder: Optional[str] = None
+    multiple_tool_mapping: bool = False
 
     def needs_bed_heat(self, target_c: Optional[int]) -> bool:
         """True if lane defines a bed temp > 0 and the bed is not yet heated/heating to it."""
@@ -327,6 +328,17 @@ class AFCState:
             if ext.lane_loaded == lane_name or lane_name in ext.lanes:
                 return ext
         return None
+
+    def toolhead_sensor_for_lane(self, lane: Optional[LaneInfo]) -> Optional[bool]:
+        """Return tool_start/tool_end sensor state for a specific lane's extruder."""
+        if lane is not None:
+            ext = self.extruder_for_lane(lane.name)
+            if ext is not None:
+                if ext.tool_start_status is not None:
+                    return ext.tool_start_status
+                if ext.tool_end_status is not None:
+                    return ext.tool_end_status
+        return self.toolhead_sensor
 
     @property
     def busy_stage(self) -> str:
@@ -731,6 +743,7 @@ def parse_afc_state(printer_data: Optional[Dict[str, Any]]) -> AFCState:
         extruders=tuple(extruders),
         is_toolchanger=is_toolchanger,
         shuttle_extruder=shuttle_extruder,
+        multiple_tool_mapping=_to_bool(afc_obj.get("multiple_tool_mapping")),
     )
 
 
@@ -889,6 +902,14 @@ def gcode_select_tool(extruder_name: str) -> str:
 def gcode_unselect_tool() -> str:
     """Build AFC_Toolchanger command to unselect/dock the current toolhead."""
     return "AFC_UNSELECT_TOOL"
+
+
+def gcode_set_toolhead_led(tool_map: str, turn_on: bool) -> str:
+    """Build AFC_Toolchanger command to toggle a specific toolhead's LEDs."""
+    clean = (tool_map or "").strip().upper()
+    if not clean or not re.fullmatch(r"T\d+", clean):
+        raise ValueError(f"Invalid tool map: {tool_map!r}")
+    return f"AFC_SET_TOOLHEAD_LED MAP={clean} TURN_ON={1 if turn_on else 0}"
 
 
 def gcode_preheat_bed(temp_c: int) -> str:

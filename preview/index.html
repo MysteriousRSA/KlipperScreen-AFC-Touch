@@ -1468,7 +1468,9 @@ function toolheadSvg(size, hex, opts = {}) {
 }
 
 function spoolSvg(size, hex, opts = {}) {
-  if (opts.showFeed && sim.iconStyle === "toolhead") return toolheadSvg(size, hex, opts);
+  if (opts.showFeed && (sim.iconStyle === "toolhead" || (sim.iconStyle === "auto" && opts.isStandalone))) {
+    return toolheadSvg(size, hex, opts);
+  }
   const { dimmed = false, active = false, fill = 1, spinning = false, showFeed = false } = opts;
   const w = (showFeed && size >= 34) ? Math.round(size * 0.96) : size;
   const h = (showFeed && size >= 34) ? Math.round(size * 1.18) : size;
@@ -1780,11 +1782,12 @@ function applyScenario(scenario) {
     sim.bypassActive = true;
     sim.lanes.forEach(l => { if (l.active) { l.active = false; l.status = "ready"; } });
   } else if (scenario === "toolchanger") {
-    sim.iconStyle = "toolhead";
+    sim.iconStyle = "auto";
     sim.lanes = makeSampleLanes(sim.laneCount).map((l, i) => ({
       ...l,
       status: i === 1 ? "on_shuttle" : "docked",
       active: i === 1,
+      isStandalone: true,
       unit: `T${i}`,
     }));
     sim.nextLane = sim.lanes.length > 2 ? sim.lanes[2].name : null;
@@ -2020,7 +2023,7 @@ function renderSettings(root, layout, inline, small) {
         () => { sim.textScale = pt; }, pt > layout.maxFontPt)).join(""));
     body += row("Lane layout", [["auto", "Auto"], ["vertical", "Lanes"], ["grid", "Grid"]].map(([key, label]) =>
       button("layout" + key, label, sim.layoutMode === key, () => { sim.layoutMode = key; })).join(""));
-    body += row("Icon style", [["spool", "Spool"], ["toolhead", "Toolhead"]].map(([key, label]) =>
+    body += row("Icon style", [["auto", "Auto"], ["spool", "Spool"], ["toolhead", "Toolhead"]].map(([key, label]) =>
       button("icon" + key, label, sim.iconStyle === key, () => { sim.iconStyle = key; })).join(""));
     body += row("Contrast",
       button("hcOffBtn", "Standard", !sim.highContrast, () => { sim.highContrast = false; }) +
@@ -2873,7 +2876,7 @@ function render() {
       <div class="afc-page" style="padding:${layout.outerMargin}px; gap:${layout.cardSpacing}px;">
         <div class="afc-detail-header">
           <div class="afc-detail-identity">
-            <div class="afc-spool-swatch">${spoolSvg(swatchDia, lane.color, { dimmed, active: lane.active, fill: fillFraction(lane.weight), spinning: lane.status === "busy", showFeed: true })}</div>
+            <div class="afc-spool-swatch">${spoolSvg(swatchDia, lane.color, { dimmed, active: lane.active, fill: fillFraction(lane.weight), spinning: lane.status === "busy", showFeed: true, isStandalone: lane.isStandalone })}</div>
             <div class="afc-detail-text">
               <div class="afc-detail-title">${lane.display} · ${lane.tool}</div>
               <div class="afc-detail-subtitle">${subParts.join(" · ")}</div>
@@ -3066,7 +3069,7 @@ function render() {
       : reserveWeight ? '<span class="afc-lane-weight" aria-hidden="true">&nbsp;</span>' : "";
     const unitHtml = (showUnit && layout.showUnitLabel)
       ? `<span class="afc-lane-unit">${lane.unit}</span>` : "";
-    const svgHtml = spoolSvg(layout.swatchSize, lane.color, { dimmed, active: lane.active, fill: fillFraction(lane.weight), spinning: lane.status === "busy", showFeed: true });
+    const svgHtml = spoolSvg(layout.swatchSize, lane.color, { dimmed, active: lane.active, fill: fillFraction(lane.weight), spinning: lane.status === "busy", showFeed: true, isStandalone: lane.isStandalone });
     const vState = visualStateFor(lane);
     const barW = (layout.tier === "ultra_compact" || layout.tier === "compact" || layout.tier === "portrait") ? 3 : 5;
     const pos = placementStyle(idx);
@@ -3366,7 +3369,7 @@ logGcode("# Ready", "Accessible KlipperScreen theme simulator initialized");
   else if (q.get("scale")) { sim.textScale = normalizeFontPt(q.get("scale")); }
   if (q.get("hc") === "1") { sim.highContrast = true; }
   if (q.get("layout")) { sim.layoutMode = q.get("layout"); }
-  if (["spool", "toolhead"].includes(q.get("icon"))) { sim.iconStyle = q.get("icon"); }
+  if (["auto", "spool", "toolhead"].includes(q.get("icon"))) { sim.iconStyle = q.get("icon"); }
   sim.animations = q.get("anim") === "1";
   sim.animationMode = sim.animations ? "on" : "off";
   sim.smart = q.get("smart") === "unsupported" ? null : q.get("smart") === "1";

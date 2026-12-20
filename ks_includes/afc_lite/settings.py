@@ -25,7 +25,7 @@ _LEGACY_SCALE_TO_PT = {100: 12, 125: 14, 150: 18}
 
 VALID_ANIMATIONS = ("off", "auto", "on")
 VALID_LAYOUTS = ("auto", "vertical", "grid")
-VALID_ICON_STYLES = ("spool", "toolhead")
+VALID_ICON_STYLES = ("auto", "spool", "toolhead")
 DEFAULT_ICON_STYLE = "spool"
 UNLOAD_MODES = ("keep", "last", "standby", "off")
 STANDBY_MIN, STANDBY_MAX, DEFAULT_STANDBY = 50, 200, 150
@@ -262,7 +262,7 @@ def _format_cfg_text(settings: UiSettings) -> str:
         "#   high_contrast = true | false",
         "#   animations = off | auto | on",
         "#   layout_mode = auto | vertical | grid",
-        "#   icon_style = spool | toolhead",
+        "#   icon_style = auto | spool | toolhead",
         "#   auto_prompt_insert = true | false",
         "#   after_unload = keep | last | standby | off",
         f"#   standby_temp = {STANDBY_MIN}..{STANDBY_MAX} (C)",
