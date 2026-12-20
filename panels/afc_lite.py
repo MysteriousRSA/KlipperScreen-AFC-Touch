@@ -70,14 +70,12 @@ from ks_includes.afc_lite.maintenance import Maintenance  # noqa: E402
 from ks_includes.afc_lite.value_editor import ValueEditor  # noqa: E402
 from ks_includes.afc_lite.spool_art import (  # noqa: E402
     SPIN_INTERVAL_MS,
-    TOOLHEAD_CAP_POLY,
+    TOOLHEAD_BODY_RECT,
+    TOOLHEAD_LED_RECT,
     TOOLHEAD_NOZZLE_POLY,
-    TOOLHEAD_SHROUD_POLY,
-    TOOLHEAD_VENT_LEFT_POLY,
-    TOOLHEAD_VENT_RIGHT_POLY,
     TOOLHEAD_VIEW_H,
     TOOLHEAD_VIEW_W,
-    TOOLHEAD_WINDOW_POLY,
+    TOOLHEAD_WINDOW_RECT,
     advance_phase,
     ams_spool_geometry,
     fill_fraction,
@@ -332,7 +330,7 @@ class _SpoolSwatch(Gtk.DrawingArea):
         cr.close_path()
 
     def _draw_toolhead(self, cr, w: float, h: float) -> None:
-        """Draw a stylised StealthBurner-inspired toolhead showing filament color."""
+        """Draw a simplified rounded rectangular toolhead showing filament color."""
         empty = self._dimmed
         phase = self._rotation if (self._spinning and not empty) else 0.0
         scale = min(w / TOOLHEAD_VIEW_W, h / TOOLHEAD_VIEW_H)
@@ -348,11 +346,18 @@ class _SpoolSwatch(Gtk.DrawingArea):
         def sy(y: float) -> float:
             return oy + y * scale
 
-        # Active loaded halo around the shroud silhouette.
+        # Active open-front green U-bracket wrap (picked up / on shuttle).
         if self._active and not empty:
-            self._trace_poly(cr, TOOLHEAD_SHROUD_POLY, ox, oy, scale)
-            cr.set_source_rgba(0.13, 0.77, 0.37, 0.90)
-            cr.set_line_width(max(2.2, 5.0 * scale))
+            cr.new_sub_path()
+            cr.move_to(sx(16.0), sy(28.0))
+            cr.line_to(sx(16.0), sy(80.0))
+            cr.curve_to(sx(16.0), sy(90.0), sx(21.0), sy(95.0), sx(31.0), sy(95.0))
+            cr.line_to(sx(69.0), sy(95.0))
+            cr.curve_to(sx(79.0), sy(95.0), sx(84.0), sy(90.0), sx(84.0), sy(80.0))
+            cr.line_to(sx(84.0), sy(28.0))
+            cr.set_source_rgba(0.13, 0.77, 0.37, 0.92)
+            cr.set_line_width(max(2.0, 4.0 * scale))
+            cr.set_line_cap(1)   # ROUND
             cr.set_line_join(1)  # ROUND
             cr.stroke()
 
@@ -367,49 +372,23 @@ class _SpoolSwatch(Gtk.DrawingArea):
 
         if not empty:
             cr.move_to(sx(50.0), sy(3.0))
-            cr.line_to(sx(50.0), sy(39.0))
+            cr.line_to(sx(50.0), sy(28.0))
             cr.set_source_rgba(r, g, b, 0.96)
             cr.set_line_width(max(1.8, 4.2 * scale))
             cr.stroke()
             if self._spinning and _SpoolSwatch.animations_enabled:
                 cr.set_dash([3.5, 4.5], -phase * 8.0)
                 cr.move_to(sx(50.0), sy(3.0))
-                cr.line_to(sx(50.0), sy(38.0))
+                cr.line_to(sx(50.0), sy(28.0))
                 cr.set_source_rgba(1.0, 1.0, 1.0, 0.78)
                 cr.set_line_width(max(1.0, 2.2 * scale))
                 cr.stroke()
                 cr.set_dash([], 0)
 
-        # 2. CW2-style upper extruder cap.
-        self._trace_poly(cr, TOOLHEAD_CAP_POLY, ox, oy, scale)
-        cr.set_source_rgba(0.20, 0.23, 0.28, 0.30 if empty else 0.95)
-        cr.fill_preserve()
-        if empty:
-            cr.set_dash([3.0, 2.5], 0)
-        cr.set_source_rgba(0.55, 0.60, 0.68, 0.45 if empty else 0.80)
-        cr.set_line_width(lw)
-        cr.stroke()
-        if empty:
-            cr.set_dash([], 0)
-
-        # 3. Pointed nozzle cone peeking out between the cooling ducts.
-        self._trace_poly(cr, TOOLHEAD_NOZZLE_POLY, ox, oy, scale)
-        if empty:
-            cr.set_source_rgba(0.32, 0.35, 0.40, 0.30)
-        else:
-            cr.set_source_rgba(0.76, 0.63, 0.34, 0.95)
-        cr.fill_preserve()
-        cr.set_source_rgba(0.58, 0.62, 0.70, 0.45 if empty else 0.82)
-        cr.set_line_width(max(0.8, 1.3 * scale))
-        cr.stroke()
-        if not empty:
-            cr.arc(sx(50.0), sy(109.0), max(1.6, 3.0 * scale), 0.0, 2.0 * math.pi)
-            cr.set_source_rgba(r, g, b, 0.98)
-            cr.fill()
-
-        # 4. Main StealthBurner faceted shroud body.
-        self._trace_poly(cr, TOOLHEAD_SHROUD_POLY, ox, oy, scale)
-        cr.set_source_rgba(0.18, 0.20, 0.25, 0.26 if empty else 0.96)
+        # 2. Clean rounded rectangular toolhead body.
+        bx, by, bw, bh, br = TOOLHEAD_BODY_RECT
+        self._rounded_rect(cr, sx(bx), sy(by), bw * scale, bh * scale, br * scale)
+        cr.set_source_rgba(0.17, 0.19, 0.24, 0.26 if empty else 0.96)
         cr.fill_preserve()
         if empty:
             cr.set_dash([3.5, 2.5], 0)
@@ -419,29 +398,34 @@ class _SpoolSwatch(Gtk.DrawingArea):
         if empty:
             cr.set_dash([], 0)
 
-        # 5. Twin angled part-cooling duct vents.
-        for vent in (TOOLHEAD_VENT_LEFT_POLY, TOOLHEAD_VENT_RIGHT_POLY):
-            self._trace_poly(cr, vent, ox, oy, scale)
-            cr.set_source_rgba(0.08, 0.09, 0.12, 0.35 if empty else 0.82)
-            cr.fill_preserve()
-            cr.set_source_rgba(0.45, 0.50, 0.58, 0.25 if empty else 0.45)
-            cr.set_line_width(max(0.7, 1.0 * scale))
-            cr.stroke()
-
-        # 6. Central faceted StealthBurner color window (no fill-level gauge).
-        self._trace_poly(cr, TOOLHEAD_WINDOW_POLY, ox, oy, scale)
+        # 3. Brow status LED bar.
+        lx, ly, lw_led, lh_led, lr = TOOLHEAD_LED_RECT
+        self._rounded_rect(cr, sx(lx), sy(ly), lw_led * scale, lh_led * scale, lr * scale)
         if empty:
-            cr.set_source_rgba(0.32, 0.35, 0.40, 0.20)
+            cr.set_source_rgba(0.45, 0.48, 0.54, 0.50)
+        elif self._spinning:
+            cr.set_source_rgba(0.22, 0.68, 0.98, 0.98)
+        elif self._active:
+            cr.set_source_rgba(0.18, 0.85, 0.44, 0.98)
+        else:
+            cr.set_source_rgba(0.90, 0.93, 0.98, 0.88)
+        cr.fill()
+
+        # 4. Large clean rectangular filament window (no fill-level gauge).
+        wx, wy, ww, wh, wr = TOOLHEAD_WINDOW_RECT
+        self._rounded_rect(cr, sx(wx), sy(wy), ww * scale, wh * scale, wr * scale)
+        if empty:
+            cr.set_source_rgba(0.32, 0.35, 0.40, 0.18)
             cr.fill_preserve()
             cr.set_dash([3.0, 2.5], 0)
             cr.set_source_rgba(0.55, 0.60, 0.66, 0.40)
-            cr.set_line_width(max(0.8, 1.2 * scale))
+            cr.set_line_width(max(0.8, 1.3 * scale))
             cr.stroke()
             cr.set_dash([], 0)
         else:
             if cairo is not None:
-                top_c, hi_c, bot_c = self._grad_stops
-                pat = cairo.LinearGradient(0.0, sy(38.0), 0.0, sy(77.0))
+                _top_c, hi_c, bot_c = self._grad_stops
+                pat = cairo.LinearGradient(0.0, sy(wy), 0.0, sy(wy + wh))
                 pat.add_color_stop_rgba(0.0, *hi_c, 1.0)
                 pat.add_color_stop_rgba(0.55, *base_rgb, 1.0)
                 pat.add_color_stop_rgba(1.0, *bot_c, 1.0)
@@ -453,30 +437,20 @@ class _SpoolSwatch(Gtk.DrawingArea):
             cr.set_line_width(max(0.9, 1.4 * scale))
             cr.stroke()
 
-            # Subtle internal filament feed line linking window to nozzle.
-            cr.move_to(sx(50.0), sy(77.0))
-            cr.line_to(sx(50.0), sy(90.0))
-            cr.set_source_rgba(r, g, b, 0.92)
-            cr.set_line_width(max(1.5, 3.6 * scale))
-            cr.stroke()
-
-            # Subtle central StealthBurner fan-hub ring inside the window (adaptive contrast).
-            cr.arc(sx(50.0), sy(54.0), max(2.2, 6.2 * scale), 0.0, 2.0 * math.pi)
-            cr.set_source_rgba(*self._outline_rgba)
-            cr.set_line_width(max(1.0, 1.8 * scale))
-            cr.stroke()
-
-        # 7. Upper brow LED bar (status indicator).
-        self._rounded_rect(cr, sx(37.0), sy(29.0), 26.0 * scale, 4.2 * scale, 2.1 * scale)
+        # 5. Minimal tapered brass nozzle + filament tip bead.
+        self._trace_poly(cr, TOOLHEAD_NOZZLE_POLY, ox, oy, scale)
         if empty:
-            cr.set_source_rgba(0.45, 0.48, 0.54, 0.50)
-        elif self._spinning:
-            cr.set_source_rgba(0.22, 0.68, 0.98, 0.98)
-        elif self._active:
-            cr.set_source_rgba(0.18, 0.85, 0.44, 0.98)
+            cr.set_source_rgba(0.32, 0.35, 0.40, 0.30)
         else:
-            cr.set_source_rgba(0.90, 0.93, 0.98, 0.88)
-        cr.fill()
+            cr.set_source_rgba(0.76, 0.63, 0.34, 0.96)
+        cr.fill_preserve()
+        cr.set_source_rgba(0.58, 0.62, 0.70, 0.45 if empty else 0.82)
+        cr.set_line_width(max(0.8, 1.3 * scale))
+        cr.stroke()
+        if not empty:
+            cr.arc(sx(50.0), sy(109.0), max(1.6, 3.0 * scale), 0.0, 2.0 * math.pi)
+            cr.set_source_rgba(r, g, b, 0.98)
+            cr.fill()
 
     def _on_draw(self, widget: Gtk.Widget, cr) -> bool:
         alloc = widget.get_allocation()
