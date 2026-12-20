@@ -1399,7 +1399,64 @@ function shadeHex(hex, targetRgb, amt) {
   return `rgb(${out[0]},${out[1]},${out[2]})`;
 }
 
+function toolheadSvg(size, hex, opts = {}) {
+  const dimmed = !!opts.dimmed;
+  const active = !!opts.active;
+  const spinning = !!opts.spinning;
+  const w = Math.round(size * 0.96);
+  const h = Math.round(size * 1.18);
+  const lum = hexLuminance(hex);
+  const veryLight = lum > 0.78;
+  const dark = lum < 0.14;
+  const edge = dark ? "rgba(217,224,240,0.65)" : (veryLight ? "rgba(38,46,61,0.55)" : "rgba(255,255,255,0.22)");
+  const anim = spinning && !dimmed && sim.animations;
+  const gid = `tg${++_svgGradSeq}`;
+  const cHi = shadeHex(hex, [255, 255, 255], 0.24);
+  const cBot = shadeHex(hex, [0, 0, 0], 0.38);
+  const defs = dimmed ? "" : `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${cHi}"/><stop offset="55%" stop-color="${hex}"/><stop offset="100%" stop-color="${cBot}"/></linearGradient></defs>`;
+  const shroudPts = "27,25 73,25 87,45 82,68 69,92 59,96 55,90 45,90 41,96 31,92 18,68 13,45";
+  const capPts = "34,15 66,15 71,28 29,28";
+  const winPts = "34,38 66,38 72,49 63,70 50,77 37,70 28,49";
+  const nozPts = "44,90 56,90 52,106 48,106";
+  const ledCol = dimmed ? "rgba(115,122,138,0.5)" : (spinning ? "rgba(56,173,250,0.98)" : (active ? "rgba(46,217,112,0.98)" : "rgba(230,237,250,0.88)"));
+  const dash = dimmed ? ' stroke-dasharray="3.5 2.5"' : "";
+  let out = `<svg class="afc-reel" width="${w}" height="${h}" viewBox="0 0 100 118" aria-hidden="true">${defs}`;
+  if (active && !dimmed) {
+    out += `<polygon points="${shroudPts}" fill="none" stroke="rgba(33,196,94,0.9)" stroke-width="5" stroke-linejoin="round"/>`;
+  }
+  // 1. Top PTFE stub + filament strand
+  out += `<rect x="46" y="2" width="8" height="16" rx="4" fill="rgba(153,166,184,${dimmed ? 0.16 : 0.28})" stroke="rgba(184,194,209,${dimmed ? 0.32 : 0.55})" stroke-width="1.2"/>`;
+  if (!dimmed) {
+    out += `<line x1="50" y1="3" x2="50" y2="39" stroke="${hex}" stroke-width="4.2" stroke-opacity="0.96"/>`;
+    if (anim) {
+      out += `<line class="feed-pulse-anim" x1="50" y1="3" x2="50" y2="38" stroke="rgba(255,255,255,0.78)" stroke-width="2.2" stroke-dasharray="3.5 4.5"/>`;
+    }
+  }
+  // 2. Upper CW2 extruder cap
+  out += `<polygon points="${capPts}" fill="rgba(51,59,71,${dimmed ? 0.3 : 0.95})" stroke="rgba(140,153,173,${dimmed ? 0.45 : 0.8})" stroke-width="1.8"${dash}/>`;
+  // 3. Nozzle cone + filament tip bead
+  out += `<polygon points="${nozPts}" fill="${dimmed ? "rgba(82,89,102,0.3)" : "rgba(194,161,87,0.95)"}" stroke="rgba(148,158,179,${dimmed ? 0.45 : 0.82})" stroke-width="1.3"/>`;
+  if (!dimmed) out += `<circle cx="50" cy="109" r="3" fill="${hex}" fill-opacity="0.98"/>`;
+  // 4. Main StealthBurner shroud body
+  out += `<polygon points="${shroudPts}" fill="rgba(46,51,64,${dimmed ? 0.26 : 0.96})" stroke="rgba(153,166,186,${dimmed ? 0.5 : 0.88})" stroke-width="1.8" stroke-linejoin="round"${dash}/>`;
+  // 5. Twin angled part-cooling duct vents
+  out += `<polygon points="23,59 30,62 38,80 32,83" fill="rgba(20,23,31,${dimmed ? 0.35 : 0.82})" stroke="rgba(115,128,148,${dimmed ? 0.25 : 0.45})" stroke-width="1"/>`;
+  out += `<polygon points="77,59 70,62 62,80 68,83" fill="rgba(20,23,31,${dimmed ? 0.35 : 0.82})" stroke="rgba(115,128,148,${dimmed ? 0.25 : 0.45})" stroke-width="1"/>`;
+  // 6. Central faceted color window (no fill-level gauge)
+  if (dimmed) {
+    out += `<polygon points="${winPts}" fill="rgba(82,89,102,0.2)" stroke="rgba(140,153,168,0.4)" stroke-width="1.2" stroke-dasharray="3 2.5"/>`;
+  } else {
+    out += `<polygon points="${winPts}" fill="url(#${gid})" stroke="${edge}" stroke-width="1.4" stroke-linejoin="round"/>`;
+    out += `<line x1="50" y1="77" x2="50" y2="90" stroke="${hex}" stroke-width="3.6" stroke-opacity="0.92"/>`;
+    out += `<circle cx="50" cy="54" r="6.2" fill="none" stroke="${edge}" stroke-width="1.8"/>`;
+  }
+  // 7. Brow status LED bar
+  out += `<rect x="37" y="29" width="26" height="4.2" rx="2.1" fill="${ledCol}"/>`;
+  return out + `</svg>`;
+}
+
 function spoolSvg(size, hex, opts = {}) {
+  if (opts.showFeed && sim.iconStyle === "toolhead") return toolheadSvg(size, hex, opts);
   const { dimmed = false, active = false, fill = 1, spinning = false, showFeed = false } = opts;
   const w = (showFeed && size >= 34) ? Math.round(size * 0.96) : size;
   const h = (showFeed && size >= 34) ? Math.round(size * 1.18) : size;
@@ -1567,6 +1624,7 @@ const sim = {
   textScale: 12,
   highContrast: false,
   layoutMode: "auto",
+  iconStyle: "spool",
   animations: false,
   animationMode: "off",
   settingsTab: "display",
@@ -1937,6 +1995,8 @@ function renderSettings(root, layout, inline, small) {
         () => { sim.textScale = pt; }, pt > layout.maxFontPt)).join(""));
     body += row("Lane layout", [["auto", "Auto"], ["vertical", "Lanes"], ["grid", "Grid"]].map(([key, label]) =>
       button("layout" + key, label, sim.layoutMode === key, () => { sim.layoutMode = key; })).join(""));
+    body += row("Icon style", [["spool", "Spool"], ["toolhead", "Toolhead"]].map(([key, label]) =>
+      button("icon" + key, label, sim.iconStyle === key, () => { sim.iconStyle = key; })).join(""));
     body += row("Contrast",
       button("hcOffBtn", "Standard", !sim.highContrast, () => { sim.highContrast = false; }) +
       button("hcOnBtn", "High", sim.highContrast, () => { sim.highContrast = true; }));
@@ -3264,6 +3324,7 @@ logGcode("# Ready", "Accessible KlipperScreen theme simulator initialized");
   else if (q.get("scale")) { sim.textScale = normalizeFontPt(q.get("scale")); }
   if (q.get("hc") === "1") { sim.highContrast = true; }
   if (q.get("layout")) { sim.layoutMode = q.get("layout"); }
+  if (["spool", "toolhead"].includes(q.get("icon"))) { sim.iconStyle = q.get("icon"); }
   sim.animations = q.get("anim") === "1";
   sim.animationMode = sim.animations ? "on" : "off";
   sim.smart = q.get("smart") === "unsupported" ? null : q.get("smart") === "1";

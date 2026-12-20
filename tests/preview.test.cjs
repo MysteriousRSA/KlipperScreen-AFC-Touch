@@ -136,6 +136,10 @@ test("RGB sliders preview color locally until Apply", () => {
 
 test("settings change the picker, insert prompt and animation controls without printer commands", () => {
   const {sim, click, commands, root} = preview("?settings=1&lanes=8");
+  click("icontoolhead");
+  assert.equal(sim.iconStyle, "toolhead");
+  click("iconspool");
+  assert.equal(sim.iconStyle, "spool");
   click("animauto");
   assert.equal(sim.animationMode, "auto");
   click("animoff");

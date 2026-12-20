@@ -25,6 +25,8 @@ _LEGACY_SCALE_TO_PT = {100: 12, 125: 14, 150: 18}
 
 VALID_ANIMATIONS = ("off", "auto", "on")
 VALID_LAYOUTS = ("auto", "vertical", "grid")
+VALID_ICON_STYLES = ("spool", "toolhead")
+DEFAULT_ICON_STYLE = "spool"
 UNLOAD_MODES = ("keep", "last", "standby", "off")
 STANDBY_MIN, STANDBY_MAX, DEFAULT_STANDBY = 50, 200, 150
 DEFAULT_LAYOUT = "auto"
@@ -70,6 +72,7 @@ class UiSettings:
     high_contrast: bool = False
     animations: str = "off"
     layout_mode: str = DEFAULT_LAYOUT
+    icon_style: str = DEFAULT_ICON_STYLE
     auto_prompt_insert: bool = True
     last_page: int = 0
     spool_filter: str = "ALL"
@@ -121,6 +124,12 @@ def sanitize_settings(raw: Any) -> UiSettings:
     if layout_mode not in VALID_LAYOUTS:
         layout_mode = DEFAULT_LAYOUT
 
+    icon_style = raw.get("icon_style")
+    if isinstance(icon_style, str):
+        icon_style = icon_style.strip().lower()
+    if icon_style not in VALID_ICON_STYLES:
+        icon_style = DEFAULT_ICON_STYLE
+
     after_unload = raw.get("after_unload")
     if after_unload not in UNLOAD_MODES:
         after_unload = "keep"
@@ -150,6 +159,7 @@ def sanitize_settings(raw: Any) -> UiSettings:
         high_contrast=raw.get("high_contrast") is True,
         animations=anim,
         layout_mode=layout_mode,
+        icon_style=icon_style,
         auto_prompt_insert=raw.get("auto_prompt_insert") is not False,
         after_unload=after_unload,
         standby_temp=standby,
@@ -225,6 +235,7 @@ def _parse_cfg_text(text: str) -> Dict[str, Any]:
         "high_contrast": _parse_bool(sec.get("high_contrast"), False),
         "animations": sec.get("animations", "off").strip().lower(),
         "layout_mode": sec.get("layout_mode", DEFAULT_LAYOUT).strip().lower(),
+        "icon_style": sec.get("icon_style", DEFAULT_ICON_STYLE).strip().lower(),
         "auto_prompt_insert": _parse_bool(sec.get("auto_prompt_insert"), True),
         "after_unload": sec.get("after_unload", "keep").strip().lower(),
         "macro_shortcuts": _parse_csv_list(sec.get("macro_shortcuts", ",".join(MACRO_SHORTCUTS)).lower()),
@@ -251,6 +262,7 @@ def _format_cfg_text(settings: UiSettings) -> str:
         "#   high_contrast = true | false",
         "#   animations = off | auto | on",
         "#   layout_mode = auto | vertical | grid",
+        "#   icon_style = spool | toolhead",
         "#   auto_prompt_insert = true | false",
         "#   after_unload = keep | last | standby | off",
         f"#   standby_temp = {STANDBY_MIN}..{STANDBY_MAX} (C)",
@@ -259,6 +271,7 @@ def _format_cfg_text(settings: UiSettings) -> str:
         f"high_contrast = {'true' if settings.high_contrast else 'false'}",
         f"animations = {settings.animations}",
         f"layout_mode = {settings.layout_mode}",
+        f"icon_style = {settings.icon_style}",
         f"auto_prompt_insert = {'true' if settings.auto_prompt_insert else 'false'}",
         f"after_unload = {settings.after_unload}",
         "# Utilities shortcuts in display order. Omit unwanted names.",
@@ -329,6 +342,7 @@ def save_settings(settings: UiSettings, path: Optional[str] = None) -> bool:
                     "high_contrast": settings.high_contrast,
                     "animations": settings.animations,
                     "layout_mode": settings.layout_mode,
+                    "icon_style": settings.icon_style,
                     "auto_prompt_insert": settings.auto_prompt_insert,
                     "after_unload": settings.after_unload,
                     "macro_shortcuts": list(settings.macro_shortcuts),

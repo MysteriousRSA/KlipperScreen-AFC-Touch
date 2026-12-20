@@ -174,3 +174,23 @@ def advance_phase(phase: float, elapsed_ms: float) -> float:
     """Advance normalized 0..1 feed/scroll animation phase."""
     delta = SCROLL_CYCLES_PER_SEC * (max(0.0, float(elapsed_ms)) / 1000.0)
     return (float(phase) + delta) % 1.0
+
+
+# Normalized StealthBurner-inspired toolhead geometry (100x118 viewbox).
+# Mirrored 1:1 in preview/index.html (`toolheadSvg`).
+TOOLHEAD_VIEW_W = 100.0
+TOOLHEAD_VIEW_H = 118.0
+TOOLHEAD_CAP_POLY = ((34, 15), (66, 15), (71, 28), (29, 28))
+TOOLHEAD_SHROUD_POLY = (
+    (27, 25), (73, 25), (87, 45), (82, 68),
+    (69, 92), (59, 96), (55, 90), (45, 90),
+    (41, 96), (31, 92), (18, 68), (13, 45),
+)
+TOOLHEAD_WINDOW_POLY = (
+    (34, 38), (66, 38), (72, 49), (63, 70),
+    (50, 77), (37, 70), (28, 49),
+)
+TOOLHEAD_NOZZLE_POLY = ((44, 90), (56, 90), (52, 106), (48, 106))
+TOOLHEAD_VENT_LEFT_POLY = ((23, 59), (30, 62), (38, 80), (32, 83))
+TOOLHEAD_VENT_RIGHT_POLY = ((77, 59), (70, 62), (62, 80), (68, 83))
+

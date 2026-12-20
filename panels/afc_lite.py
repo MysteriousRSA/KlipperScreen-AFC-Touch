@@ -70,6 +70,14 @@ from ks_includes.afc_lite.maintenance import Maintenance  # noqa: E402
 from ks_includes.afc_lite.value_editor import ValueEditor  # noqa: E402
 from ks_includes.afc_lite.spool_art import (  # noqa: E402
     SPIN_INTERVAL_MS,
+    TOOLHEAD_CAP_POLY,
+    TOOLHEAD_NOZZLE_POLY,
+    TOOLHEAD_SHROUD_POLY,
+    TOOLHEAD_VENT_LEFT_POLY,
+    TOOLHEAD_VENT_RIGHT_POLY,
+    TOOLHEAD_VIEW_H,
+    TOOLHEAD_VIEW_W,
+    TOOLHEAD_WINDOW_POLY,
     advance_phase,
     ams_spool_geometry,
     fill_fraction,
@@ -91,6 +99,7 @@ from ks_includes.afc_lite.settings import (  # noqa: E402
     UNLOAD_MODES,
     VALID_ANIMATIONS,
     VALID_FONT_PTS,
+    VALID_ICON_STYLES,
     VALID_LAYOUTS,
     UiSettings,
     add_custom_brand,
@@ -157,6 +166,7 @@ class _SpoolSwatch(Gtk.DrawingArea):
 
     # Set by the panel from the Slide Animations setting (Off / Auto / On).
     animations_enabled: bool = False
+    icon_style: str = "spool"
 
     def __init__(self, size: int = 32, show_feed: bool = False) -> None:
         super().__init__()
@@ -314,6 +324,160 @@ class _SpoolSwatch(Gtk.DrawingArea):
         cr.arc(x + rr, y + rr, rr, math.pi, 1.5 * math.pi)
         cr.close_path()
 
+    @staticmethod
+    def _trace_poly(cr, points, ox: float, oy: float, scale: float) -> None:
+        cr.move_to(ox + points[0][0] * scale, oy + points[0][1] * scale)
+        for px, py in points[1:]:
+            cr.line_to(ox + px * scale, oy + py * scale)
+        cr.close_path()
+
+    def _draw_toolhead(self, cr, w: float, h: float) -> None:
+        """Draw a stylised StealthBurner-inspired toolhead showing filament color."""
+        empty = self._dimmed
+        phase = self._rotation if (self._spinning and not empty) else 0.0
+        scale = min(w / TOOLHEAD_VIEW_W, h / TOOLHEAD_VIEW_H)
+        ox = (w - TOOLHEAD_VIEW_W * scale) / 2.0
+        oy = (h - TOOLHEAD_VIEW_H * scale) / 2.0
+        base_rgb = self._base_rgb
+        r, g, b = base_rgb
+        lw = max(1.0, 1.8 * scale)
+
+        def sx(x: float) -> float:
+            return ox + x * scale
+
+        def sy(y: float) -> float:
+            return oy + y * scale
+
+        # Active loaded halo around the shroud silhouette.
+        if self._active and not empty:
+            self._trace_poly(cr, TOOLHEAD_SHROUD_POLY, ox, oy, scale)
+            cr.set_source_rgba(0.13, 0.77, 0.37, 0.90)
+            cr.set_line_width(max(2.2, 5.0 * scale))
+            cr.set_line_join(1)  # ROUND
+            cr.stroke()
+
+        # 1. Top PTFE stub and filament strand.
+        tube_w = 8.0 * scale
+        self._rounded_rect(cr, sx(46.0), sy(2.0), tube_w, 16.0 * scale, tube_w / 2.0)
+        cr.set_source_rgba(0.60, 0.65, 0.72, 0.16 if empty else 0.28)
+        cr.fill_preserve()
+        cr.set_source_rgba(0.72, 0.76, 0.82, 0.32 if empty else 0.55)
+        cr.set_line_width(max(0.8, 1.2 * scale))
+        cr.stroke()
+
+        if not empty:
+            cr.move_to(sx(50.0), sy(3.0))
+            cr.line_to(sx(50.0), sy(39.0))
+            cr.set_source_rgba(r, g, b, 0.96)
+            cr.set_line_width(max(1.8, 4.2 * scale))
+            cr.stroke()
+            if self._spinning and _SpoolSwatch.animations_enabled:
+                cr.set_dash([3.5, 4.5], -phase * 8.0)
+                cr.move_to(sx(50.0), sy(3.0))
+                cr.line_to(sx(50.0), sy(38.0))
+                cr.set_source_rgba(1.0, 1.0, 1.0, 0.78)
+                cr.set_line_width(max(1.0, 2.2 * scale))
+                cr.stroke()
+                cr.set_dash([], 0)
+
+        # 2. CW2-style upper extruder cap.
+        self._trace_poly(cr, TOOLHEAD_CAP_POLY, ox, oy, scale)
+        cr.set_source_rgba(0.20, 0.23, 0.28, 0.30 if empty else 0.95)
+        cr.fill_preserve()
+        if empty:
+            cr.set_dash([3.0, 2.5], 0)
+        cr.set_source_rgba(0.55, 0.60, 0.68, 0.45 if empty else 0.80)
+        cr.set_line_width(lw)
+        cr.stroke()
+        if empty:
+            cr.set_dash([], 0)
+
+        # 3. Pointed nozzle cone peeking out between the cooling ducts.
+        self._trace_poly(cr, TOOLHEAD_NOZZLE_POLY, ox, oy, scale)
+        if empty:
+            cr.set_source_rgba(0.32, 0.35, 0.40, 0.30)
+        else:
+            cr.set_source_rgba(0.76, 0.63, 0.34, 0.95)
+        cr.fill_preserve()
+        cr.set_source_rgba(0.58, 0.62, 0.70, 0.45 if empty else 0.82)
+        cr.set_line_width(max(0.8, 1.3 * scale))
+        cr.stroke()
+        if not empty:
+            cr.arc(sx(50.0), sy(109.0), max(1.6, 3.0 * scale), 0.0, 2.0 * math.pi)
+            cr.set_source_rgba(r, g, b, 0.98)
+            cr.fill()
+
+        # 4. Main StealthBurner faceted shroud body.
+        self._trace_poly(cr, TOOLHEAD_SHROUD_POLY, ox, oy, scale)
+        cr.set_source_rgba(0.18, 0.20, 0.25, 0.26 if empty else 0.96)
+        cr.fill_preserve()
+        if empty:
+            cr.set_dash([3.5, 2.5], 0)
+        cr.set_source_rgba(0.60, 0.65, 0.73, 0.50 if empty else 0.88)
+        cr.set_line_width(lw)
+        cr.stroke()
+        if empty:
+            cr.set_dash([], 0)
+
+        # 5. Twin angled part-cooling duct vents.
+        for vent in (TOOLHEAD_VENT_LEFT_POLY, TOOLHEAD_VENT_RIGHT_POLY):
+            self._trace_poly(cr, vent, ox, oy, scale)
+            cr.set_source_rgba(0.08, 0.09, 0.12, 0.35 if empty else 0.82)
+            cr.fill_preserve()
+            cr.set_source_rgba(0.45, 0.50, 0.58, 0.25 if empty else 0.45)
+            cr.set_line_width(max(0.7, 1.0 * scale))
+            cr.stroke()
+
+        # 6. Central faceted StealthBurner color window (no fill-level gauge).
+        self._trace_poly(cr, TOOLHEAD_WINDOW_POLY, ox, oy, scale)
+        if empty:
+            cr.set_source_rgba(0.32, 0.35, 0.40, 0.20)
+            cr.fill_preserve()
+            cr.set_dash([3.0, 2.5], 0)
+            cr.set_source_rgba(0.55, 0.60, 0.66, 0.40)
+            cr.set_line_width(max(0.8, 1.2 * scale))
+            cr.stroke()
+            cr.set_dash([], 0)
+        else:
+            if cairo is not None:
+                top_c, hi_c, bot_c = self._grad_stops
+                pat = cairo.LinearGradient(0.0, sy(38.0), 0.0, sy(77.0))
+                pat.add_color_stop_rgba(0.0, *hi_c, 1.0)
+                pat.add_color_stop_rgba(0.55, *base_rgb, 1.0)
+                pat.add_color_stop_rgba(1.0, *bot_c, 1.0)
+                cr.set_source(pat)
+            else:
+                cr.set_source_rgba(r, g, b, 1.0)
+            cr.fill_preserve()
+            cr.set_source_rgba(*self._outline_rgba)
+            cr.set_line_width(max(0.9, 1.4 * scale))
+            cr.stroke()
+
+            # Subtle internal filament feed line linking window to nozzle.
+            cr.move_to(sx(50.0), sy(77.0))
+            cr.line_to(sx(50.0), sy(90.0))
+            cr.set_source_rgba(r, g, b, 0.92)
+            cr.set_line_width(max(1.5, 3.6 * scale))
+            cr.stroke()
+
+            # Subtle central StealthBurner fan-hub ring inside the window (adaptive contrast).
+            cr.arc(sx(50.0), sy(54.0), max(2.2, 6.2 * scale), 0.0, 2.0 * math.pi)
+            cr.set_source_rgba(*self._outline_rgba)
+            cr.set_line_width(max(1.0, 1.8 * scale))
+            cr.stroke()
+
+        # 7. Upper brow LED bar (status indicator).
+        self._rounded_rect(cr, sx(37.0), sy(29.0), 26.0 * scale, 4.2 * scale, 2.1 * scale)
+        if empty:
+            cr.set_source_rgba(0.45, 0.48, 0.54, 0.50)
+        elif self._spinning:
+            cr.set_source_rgba(0.22, 0.68, 0.98, 0.98)
+        elif self._active:
+            cr.set_source_rgba(0.18, 0.85, 0.44, 0.98)
+        else:
+            cr.set_source_rgba(0.90, 0.93, 0.98, 0.88)
+        cr.fill()
+
     def _on_draw(self, widget: Gtk.Widget, cr) -> bool:
         alloc = widget.get_allocation()
         w, h = float(alloc.width), float(alloc.height)
@@ -321,6 +485,9 @@ class _SpoolSwatch(Gtk.DrawingArea):
         full_circle = 2.0 * math.pi
         phase = self._rotation if (self._spinning and not empty) else 0.0
         show_feed = getattr(self, "_show_feed", False)
+        if show_feed and _SpoolSwatch.icon_style == "toolhead":
+            self._draw_toolhead(cr, w, h)
+            return False
         geo_key = (round(w, 1), round(h, 1), round(self._fill, 3), empty, show_feed, round(phase, 3))
         if geo_key != self._cached_geo_key or self._cached_geo is None:
             self._cached_geo = ams_spool_geometry(
@@ -942,6 +1109,7 @@ class _LaneCard(Gtk.Button):
             show_w,
             show_u,
             _SpoolSwatch.animations_enabled,
+            _SpoolSwatch.icon_style,
         )
         if render_key == self._last_render_key:
             return
@@ -2063,6 +2231,8 @@ class Panel(ScreenPanel):
         self._size_hdr = self._settings_rows[-1][1]
         self._layout_btns = choices(display, "Lane layout", [("auto", "Auto"), ("vertical", "Lanes"),
                                                             ("grid", "Grid")], self._on_set_layout_mode)
+        self._icon_style_btns = choices(display, "Icon style", [("spool", "Spool"), ("toolhead", "Toolhead")],
+                                        self._on_set_icon_style)
         self._contrast_btns = choices(display, "Contrast", [(False, "Standard"), (True, "High")],
                                       self._on_set_high_contrast)
         self._anim_btns = choices(display, "Animations", [("off", "Off"), ("auto", "System"), ("on", "On")],
@@ -4061,6 +4231,9 @@ class Panel(ScreenPanel):
         animations_on = self._resolve_animations_enabled()
         # The spool reel only spins when the user allows animations.
         _SpoolSwatch.animations_enabled = animations_on
+        _SpoolSwatch.icon_style = (
+            self._settings.icon_style if self._settings.icon_style in VALID_ICON_STYLES else "spool"
+        )
         if animations_on:
             self._stack.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT_RIGHT)
             self._stack.set_transition_duration(160)
@@ -4073,6 +4246,15 @@ class Panel(ScreenPanel):
             return
         self._settings = replace(self._settings, layout_mode=mode)
         save_settings(self._settings)
+        self._render()
+
+    def _on_set_icon_style(self, style: str) -> None:
+        if style not in VALID_ICON_STYLES:
+            return
+        self._settings = replace(self._settings, icon_style=style)
+        _SpoolSwatch.icon_style = style
+        save_settings(self._settings)
+        self._detail_swatch.queue_draw()
         self._render()
 
     def _on_set_high_contrast(self, enabled: bool) -> None:
@@ -4122,6 +4304,7 @@ class Panel(ScreenPanel):
                 btn.set_sensitive(pt <= max_pt)
             self._mark_choice(self._scale_btns, self._layout.font_size)
             self._mark_choice(self._layout_btns, self._settings.layout_mode)
+            self._mark_choice(self._icon_style_btns, self._settings.icon_style)
             self._mark_choice(self._contrast_btns, self._settings.high_contrast)
             self._mark_choice(self._anim_btns, self._settings.animations)
         elif tab == "filament":

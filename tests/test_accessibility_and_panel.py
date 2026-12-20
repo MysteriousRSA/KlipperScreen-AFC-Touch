@@ -1000,6 +1000,20 @@ class TestPanelWithGtkStub(PanelFixture):
         self.panel._on_set_layout_mode("auto")
         self.assertEqual(load_settings().layout_mode, "auto")
 
+    def test_settings_icon_style_switch_persists_and_updates_swatch(self) -> None:
+        from panels.afc_lite import _SpoolSwatch
+        self.assertEqual(load_settings().icon_style, "spool")
+        self.panel._on_open_settings(self.panel._settings_btn)
+        self.panel._on_set_icon_style("toolhead")
+        self.assertEqual(load_settings().icon_style, "toolhead")
+        self.assertEqual(_SpoolSwatch.icon_style, "toolhead")
+        # Invalid style is ignored safely.
+        self.panel._on_set_icon_style("invalid")
+        self.assertEqual(load_settings().icon_style, "toolhead")
+        self.panel._on_set_icon_style("spool")
+        self.assertEqual(load_settings().icon_style, "spool")
+        self.assertEqual(_SpoolSwatch.icon_style, "spool")
+
     def test_refresh_button_resyncs_spools_and_moonraker_ws(self) -> None:
         ws_calls = []
         connect_calls = []
