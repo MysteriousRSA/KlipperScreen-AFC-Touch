@@ -889,15 +889,20 @@
 
   <div class="control-group" id="resControls">
     <span class="control-label">Screen</span>
-    <button class="chip-btn" data-w="320" data-h="480">320×480</button>
-    <button class="chip-btn active" data-w="480" data-h="272">480×272</button>
+    <button class="chip-btn" data-w="320" data-h="480" title="3.5in Portrait">320×480</button>
+    <button class="chip-btn" data-w="480" data-h="272" title="K1 / small 4.3in">480×272</button>
+    <button class="chip-btn" data-w="480" data-h="320" title="BTT TFT35 / 3.5in">480×320</button>
     <button class="chip-btn" data-w="480" data-h="400">480×400</button>
-    <button class="chip-btn" data-w="800" data-h="320">800×320</button>
+    <button class="chip-btn" data-w="480" data-h="480" title="Square 4in (HyperPixel)">480×480</button>
     <button class="chip-btn" data-w="720" data-h="720">720×720</button>
-    <button class="chip-btn" data-w="800" data-h="480">800×480</button>
-    <button class="chip-btn" data-w="480" data-h="800">480×800</button>
-    <button class="chip-btn" data-w="1024" data-h="600">1024×600</button>
-    <button class="chip-btn" data-w="1280" data-h="800">1280×800</button>
+    <button class="chip-btn" data-w="800" data-h="320" title="Wide bar">800×320</button>
+    <button class="chip-btn" data-w="1280" data-h="400" title="Wide bar">1280×400</button>
+    <button class="chip-btn active" data-w="800" data-h="480" title="BTT HDMI 4.3 / 5 / Pi 7in">800×480</button>
+    <button class="chip-btn" data-w="480" data-h="800" title="Portrait HDMI 5">480×800</button>
+    <button class="chip-btn" data-w="1024" data-h="600" title="BTT HDMI 7 / Pad 7">1024×600</button>
+    <button class="chip-btn" data-w="600" data-h="1024" title="Portrait HDMI 7">600×1024</button>
+    <button class="chip-btn" data-w="1280" data-h="720" title="720p">1280×720</button>
+    <button class="chip-btn" data-w="1280" data-h="800" title="8–10in tablet">1280×800</button>
   </div>
 
   <div class="control-group" id="scaleControls">
@@ -1164,7 +1169,8 @@ function computeLayout(width, height, laneCount, fontSize = 12, layoutMode = "au
   let normMode = typeof layoutMode === "string" ? layoutMode.trim().toLowerCase() : "auto";
   if (!["auto", "vertical", "grid"].includes(normMode)) normMode = "auto";
   const isPortrait = h > w + 20;
-  const effectiveMode = normMode === "auto" ? (isPortrait ? "grid" : "vertical") : normMode;
+  const isSquareSmall = Math.abs(w - h) <= 40 && Math.max(w, h) <= 560;
+  const effectiveMode = normMode === "auto" ? ((isPortrait || isSquareSmall) ? "grid" : "vertical") : normMode;
 
   let tier, cssClass, columns, lanesPerPage, swatchSize, cardSpacing, outerMargin,
       showWeight, showUnitLabel, compactHeader, stackDetailActions;
@@ -1185,7 +1191,7 @@ function computeLayout(width, height, laneCount, fontSize = 12, layoutMode = "au
     tier = "ultra_compact"; cssClass = "afc-tier-xs";
     cardSpacing = 4; outerMargin = 4;
     showUnitLabel = false; compactHeader = true; stackDetailActions = false;
-  } else if (h <= 340 && w > 560) {
+  } else if ((h <= 340 && w > 560) || (h <= 420 && w >= h * 2.5)) {
     tier = "compact"; cssClass = "afc-tier-sm";
     cardSpacing = 8; outerMargin = 8;
     showUnitLabel = false; compactHeader = true; stackDetailActions = false;
@@ -1207,7 +1213,7 @@ function computeLayout(width, height, laneCount, fontSize = 12, layoutMode = "au
     showUnitLabel = true; compactHeader = false; stackDetailActions = false;
   }
 
-  const panelWidth = isPortrait ? w : w - (compactHeader ? 42 : 52);
+  const panelWidth = isPortrait ? w : w - Math.max(compactHeader ? 42 : 52, Math.floor(w * 0.10));
   if (effectiveMode === "grid") {
     columns = Math.min(count, 2);
     lanesPerPage = isPortrait && h >= 680 && count > 4 && pt === 12 ? 8 : 4;
@@ -1223,12 +1229,14 @@ function computeLayout(width, height, laneCount, fontSize = 12, layoutMode = "au
     }
   }
   if (columns === 4 && panelWidth < 430) outerMargin = cardSpacing = 4;
-  if (h - 44 < 220) lanesPerPage = columns;
-  showWeight = (tier !== "ultra_compact") && !(h <= 340 && w < 720) && (w >= 540 || columns <= 2);
+  if (h - 36 < 220) lanesPerPage = columns;
+  const estCardW = (panelWidth - 2 * outerMargin - (columns - 1) * cardSpacing) / Math.max(1, columns);
+  showWeight = (columns <= 2 && estCardW >= 170 && h >= 220)
+    || (tier !== "ultra_compact" && !(h <= 340 && w < 720) && (w >= 540 || columns <= 2));
 
-  const effW = Math.max(200, w - (2 * outerMargin));
+  const effW = Math.max(200, panelWidth - (2 * outerMargin));
   let spoolColumns = 1;
-  if (tier === "xlarge" && pt === 12 && effW >= 1120) spoolColumns = 3;
+  if (tier === "xlarge" && pt === 12 && effW >= 1100) spoolColumns = 3;
   else if (!isPortrait && effW >= Math.floor(640 * (pt >= 18 ? 1.12 : 1))) spoolColumns = 2;
   else if (isPortrait && effW >= Math.floor(660 * scaleFactor)) spoolColumns = 2;
 
@@ -1274,7 +1282,7 @@ function computeLayout(width, height, laneCount, fontSize = 12, layoutMode = "au
       : titleH + matH + 2 + badgeH + bodySpacing + chrome;
   };
   const availCardH = (fpt) => {
-    const usableH = Math.max(160, h - (isPortrait ? 84 : 44));
+    const usableH = Math.max(160, h - (isPortrait ? 76 : 36));
     const ratio = fontScaleRatio(fpt);
     const extra = ratio >= 1.30 ? 4 : (ratio >= 1.12 ? 2 : 0);
     const btnH = (tier === "ultra_compact" ? 40 : (tier === "xlarge" ? 52 : 44)) + extra;
@@ -1306,7 +1314,7 @@ function computeLayout(width, height, laneCount, fontSize = 12, layoutMode = "au
   if (pt > maxFontPt) {
     pt = maxFontPt;
     scaleFactor = pt / 12.0;
-    effSpoolCols = (tier === "xlarge" && pt === 12 && effW >= 1120) ? 3
+    effSpoolCols = (tier === "xlarge" && pt === 12 && effW >= 1100) ? 3
       : (!isPortrait && effW >= Math.floor(640 * (pt >= 18 ? 1.12 : 1))) ? 2
       : (isPortrait && effW >= Math.floor(660 * scaleFactor)) ? 2 : 1;
     const mbc = effW < Math.floor(360 * scaleFactor) ? 1 : 2;
@@ -1345,7 +1353,8 @@ function computeLayout(width, height, laneCount, fontSize = 12, layoutMode = "au
     swatchSize, cardSpacing, outerMargin, showWeight, showUnitLabel,
     compactHeader, stackDetailActions, textScale: pt, spoolColumns: effSpoolCols, editColumns: effEditCols,
     brandColumns: effBrandCols, materialColumns: effMatCols, colorColumns: effColorCols, weightColumns: effWeightCols,
-    verticalCards, colorSwatchSize, layoutMode: normMode, maxFontPt, stackUnit, titleUnit, tightCard: cardWidth < 125
+    verticalCards, colorSwatchSize, layoutMode: normMode, maxFontPt, stackUnit, titleUnit,
+    narrowHeader: panelWidth < 390, tightCard: cardWidth < 125
   };
 }
 
@@ -1553,8 +1562,8 @@ function makeSampleLanes(count) {
 
 const sim = {
   theme: "material-dark",
-  width: 480,
-  height: 272,
+  width: 800,
+  height: 480,
   textScale: 12,
   highContrast: false,
   layoutMode: "auto",
@@ -1918,6 +1927,11 @@ function renderSettings(root, layout, inline, small) {
     body = '<div class="tool-grid">' + Object.entries(toolSections).map(([key,label]) =>
       button(key+"Tools", label, false, () => openTools(key))).join("") + "</div>";
   } else if (tab === "display") {
+    if (layout.narrowHeader) {
+      body += `<div class="afc-choice-row">${button("settingsRefreshBtn", "Refresh printer status", false, () => {
+        logGcode("WS printer.objects.query", "Refresh Moonraker connection & AFC state");
+      })}</div>`;
+    }
     body += row(!inline && layout.maxFontPt < 18 ? `Text size (max ${layout.maxFontPt}pt)` : "Text size",
       [12, 14, 16, 18].map(pt => button("size" + pt, pt + "pt", layout.textScale === pt,
         () => { sim.textScale = pt; }, pt > layout.maxFontPt)).join(""));
@@ -1931,6 +1945,7 @@ function renderSettings(root, layout, inline, small) {
         sim.animationMode = key;
         sim.animations = key === "on" || (key === "auto" && !globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
       })).join(""));
+    body += hint("Built on KlipperScreen, AFC, Klipper, Moonraker, Kalico, Spoolman, GTK and Cairo.");
   } else if (tab === "filament") {
     if (sim.smart !== null) {
       const reason = sim.smartPending !== null ? "Waiting for Kalico…" :
@@ -3011,7 +3026,7 @@ function render() {
         <div class="afc-overview-actions">
           ${showBypass ? `<button class="afc-quick-btn ${bypassStyle} ${sim.bypassActive ? "bypass-on" : ""}" id="bypassBtn" aria-label="${bypassLabel}" title="${bypassLabel} — ${bypassHint}" ${bypassLocked() ? "disabled" : ""}>${enabling || returning ? bypassLabel : pending ? "…" : bypassIcon}</button>` : ""}
           ${showQuick ? `<button class="afc-quick-btn ${qCls}${quickHint ? " afc-header-icon" : ""}" id="quickActionBtn"${qDis ? " disabled" : ""}${quickAttrs}>${quickContent}</button>` : ""}
-          <button class="afc-pager-btn" id="refreshOverviewBtn" title="Refresh Moonraker &amp; Loaded Spools">↻</button>
+          ${layout.narrowHeader ? "" : `<button class="afc-pager-btn" id="refreshOverviewBtn" title="Refresh Moonraker &amp; Loaded Spools">↻</button>`}
           <button class="afc-pager-btn" id="openSettingsBtn" title="Display Settings">⚙</button>
         </div>
       </div>
@@ -3049,7 +3064,8 @@ function render() {
     document.getElementById("nextPageBtn").onclick = () => { if (sim.currentPage < layout.totalPages - 1) { clearConfirmation(); sim.currentPage++; render(); } };
   }
 
-  document.getElementById("refreshOverviewBtn").onclick = () => {
+  const refreshOverviewBtn = document.getElementById("refreshOverviewBtn");
+  if (refreshOverviewBtn) refreshOverviewBtn.onclick = () => {
     clearConfirmation();
     render();
     logGcode("WS printer.objects.query", "Refresh Moonraker connection & AFC state");

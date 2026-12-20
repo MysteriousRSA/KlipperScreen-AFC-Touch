@@ -2,9 +2,9 @@
 
 AFC Touch adds an **AFC** (Automated Filament Control) panel to KlipperScreen. Use the touchscreen to change filament, edit spools, check sensors or switch to manual feed.
 
-**[Try it without a printer](https://mysteriousrsa.github.io/KlipperScreen-AFC-Touch/preview/?w=480&h=272&lanes=8&scenario=normal)** · [Install](#install) · [Update](#update) · [First steps](#usage) · [Manual feed](#manual-feed-with-virtual-bypass) · [Settings](#settings) · [Tools](#maintenance-tools) · [Screenshots](#screenshots) · [Troubleshooting](#troubleshooting)
+**[Try it without a printer](https://mysteriousrsa.github.io/KlipperScreen-AFC-Touch/preview/?w=800&h=480&lanes=4&scenario=normal)** · [Install](#install) · [Update](#update) · [First steps](#usage) · [Manual feed](#manual-feed-with-virtual-bypass) · [Settings](#settings) · [Tools](#maintenance-tools) · [Screenshots](#screenshots) · [Troubleshooting](#troubleshooting)
 
-![AFC Touch showing Lane 2 loaded and four of eight lanes on a 480×272 display](docs/screenshots/unload-480x272.png)
+![AFC Touch showing Lane 2 loaded on a BTT HDMI 4.3 (800×480) display](docs/screenshots/overview-800x480-ams.png)
 
 ## Requirements
 
@@ -167,17 +167,35 @@ Editing spool details keeps cooling scheduled. Starting a new lane action, switc
 
 ## Screenshots
 
-These examples use the [interactive simulator](https://mysteriousrsa.github.io/KlipperScreen-AFC-Touch/preview/). Tap a screenshot to enlarge it. On the touchscreen, swipe up in long lists to see more options.
+These examples use the [interactive simulator](https://mysteriousrsa.github.io/KlipperScreen-AFC-Touch/preview/?w=800&h=480&lanes=4&scenario=normal) with a **BTT HDMI 4.3 (`800×480`)** as the primary reference display. Tap a screenshot to enlarge it. On the touchscreen, swipe up in long lists to see more options.
 
-### Main Layouts
+### Main Layouts (`800×480` BTT HDMI 4.3 / 5 / Pi 7")
 
 | Lanes — 4 vertical bays (`800×480`) | Grid — 2×2 layout (`800×480`, `16pt`) |
 |---|---|
 | ![Lanes overview 800x480](docs/screenshots/overview-800x480-ams.png) | ![Grid overview 800x480](docs/screenshots/overview-800x480-grid.png) |
 
-| Compact screen (`480×272`) | 8 lanes with paging, Z-Bolt theme (`800×480`) |
+| 8 lanes with paging, Z-Bolt theme (`800×480`) | Tool change progress (`800×480`) |
 |---|---|
-| ![Overview 480x272](docs/screenshots/overview-480x272.png) | ![8 lanes Z-Bolt 800x480](docs/screenshots/overview-800x480-zbolt.png) |
+| ![8 lanes Z-Bolt 800x480](docs/screenshots/overview-800x480-zbolt.png) | ![Printing from Lane 2 at tool change 12 of 48](docs/screenshots/printing-800x480.png) |
+
+### Common DIY Display Sizes
+
+| K1 / small 4.3" (`480×272`) | BTT TFT35 / 3.5" (`480×320`) |
+|---|---|
+| ![Overview 480x272](docs/screenshots/overview-480x272.png) | ![Overview 480x320](docs/screenshots/overview-480x320.png) |
+
+| BTT TFT35 `18pt` auto 2×1 (`480×320`) | Square 4" HyperPixel auto 2×2 (`480×480`) |
+|---|---|
+| ![Overview 480x320 at 18pt](docs/screenshots/overview-480x320-18pt.png) | ![Square overview 480x480](docs/screenshots/overview-480x480.png) |
+
+| BTT HDMI 7 / Pad 7 (`1024×600`) | BTT HDMI 7 Grid `18pt` (`1024×600`) |
+|---|---|
+| ![Overview 1024x600](docs/screenshots/overview-1024x600.png) | ![Grid overview 1024x600 at 18pt](docs/screenshots/overview-1024x600-grid.png) |
+
+| Wide bar display `18pt` (`1280×400`) | Portrait HDMI 5 (`480×800`) |
+|---|---|
+| ![Wide bar overview 1280x400](docs/screenshots/overview-1280x400.png) | <img src="docs/screenshots/overview-480x800-portrait.png" alt="Portrait mode 480x800" width="260" /> |
 
 ### Virtual Bypass
 
@@ -189,37 +207,37 @@ These examples use the [interactive simulator](https://mysteriousrsa.github.io/K
 | **3. Wait for Bypass On** | **4. Remove the filament, tap the arrow, then Use AFC** |
 | ![Bypass active with dimmed lanes and the Edit spools button](docs/screenshots/bypass-480x272.png) | ![Remove filament first reminder with the Use AFC button](docs/screenshots/return-afc-480x272.png) |
 
-### Lane Controls, Settings & Themes
+### Lane Controls, Settings & Themes (`800×480`)
 
-| Lane actions with toolhead/spool icons (`480×400`) | Font size, layout and contrast settings (`800×480`) |
+| Lane actions with toolhead/spool icons (`800×480`) | Font size, layout, contrast & credits (`800×480`) |
 |---|---|
-| ![Lane detail 480x400](docs/screenshots/lane-detail-480x400.png) | ![Display settings 800x480](docs/screenshots/settings-800x480.png) |
+| ![Lane detail 800x480](docs/screenshots/lane-detail-800x480.png) | ![Display settings 800x480](docs/screenshots/settings-800x480.png) |
 
-| Filament and Kalico Smart Mode (`480×272`) | Nozzle standby after unload (`480×272`) |
+| Filament and Kalico Smart Mode (`800×480`) | Nozzle standby after unload (`800×480`) |
 |---|---|
-| ![Filament settings with Toolhead Smart Mode on](docs/screenshots/settings-filament-480x272.png) | ![Nozzle settings with standby set to 150 degrees](docs/screenshots/settings-nozzle-480x272.png) |
+| ![Filament settings with Toolhead Smart Mode on](docs/screenshots/settings-filament-800x480.png) | ![Nozzle settings with standby set to 150 degrees](docs/screenshots/settings-nozzle-800x480.png) |
 
-| Diagnostics with sample readings (`480×400`) | Lane control and tool mapping (`480×400`) |
+| Diagnostics with sample readings (`800×480`) | Lane control and tool mapping (`800×480`) |
 |---|---|
-| ![Diagnostics with four lanes, hub, buffer and extruder readings](docs/screenshots/diagnostics-480x400.png) | ![Manual movement, spooler test and tool assignments for eight lanes](docs/screenshots/lane-control-480x400.png) |
+| ![Diagnostics with four lanes, hub, buffer and extruder readings](docs/screenshots/diagnostics-800x480.png) | ![Manual movement, spooler test and tool assignments for eight lanes](docs/screenshots/lane-control-800x480.png) |
 
-| Tool change progress (`480×272`) | RGB color editor (`480×272`) |
+| High Contrast (`800×480`) | Error state — Light theme (`800×480`) |
 |---|---|
-| ![Printing from Lane 2 at tool change 12 of 48](docs/screenshots/printing-480x272.png) | ![Color entry with a live swatch and three RGB sliders](docs/screenshots/color-480x272.png) |
+| ![High contrast 800x480](docs/screenshots/high-contrast-800x480.png) | ![Error state light theme 800x480](docs/screenshots/error-800x480-light.png) |
 
-| High Contrast + `14pt` (`480×272`) | Error state — Light theme (`480×400`) |
+| RGB color editor (`800×480`) | Narrow portrait settings (`320×480`) |
 |---|---|
-| ![High contrast 480x272](docs/screenshots/high-contrast-480x272.png) | ![Error state light theme 480x400](docs/screenshots/error-480x400-light.png) |
+| ![Color entry with a live swatch and three RGB sliders](docs/screenshots/color-800x480.png) | <img src="docs/screenshots/settings-320x480-narrow.png" alt="Narrow settings with Refresh button 320x480" width="220" /> |
 
-### Spoolman & Filament Editing
+### Spoolman & Filament Editing (`800×480`)
 
-| Spoolman picker filtered to ASA (`480×272`) | New spool brand and material selection (`800×480`) |
+| Spoolman picker (`800×480`) | New spool brand and material selection (`800×480`) |
 |---|---|
-| ![Spoolman picker 480x272](docs/screenshots/spoolman-480x272.png) | ![New spool creator 800x480](docs/screenshots/new-spool-800x480.png) |
+| ![Spoolman picker 800x480](docs/screenshots/spoolman-800x480.png) | ![New spool creator 800x480](docs/screenshots/new-spool-800x480.png) |
 
-| Edit material and color (`480×400`, `14pt`) | Portrait mode (`480×800`) |
+| Edit material and color (`800×480`) | Bypass active (`800×480`) |
 |---|---|
-| ![Edit lane 480x400](docs/screenshots/edit-480x400.png) | <img src="docs/screenshots/overview-480x800-portrait.png" alt="Portrait mode 480x800" width="260" /> |
+| ![Edit lane 800x480](docs/screenshots/edit-800x480.png) | ![Bypass active 800x480](docs/screenshots/bypass-800x480.png) |
 
 ---
 
