@@ -584,26 +584,42 @@ class TestVirtualBypass(PanelFixture):
         self.assertTrue(p._send_gcode(None, "PREP", track=True))
         self.assertTrue(p._actions_locked())
 
-        # Reopening on the same socket preserves the in-flight lock.
+        # Reopening on the same socket preserves the in-flight lock and shows waiting status.
         p.deactivate()
         p.activate()
         self.report()
         self.assertTrue(p._actions_locked())
+        self.assertIn("Waiting", p._header_label.get_text())
 
         # Failed reply clears the lock and surfaces feedback.
         acks.pop()({"error": {"message": "boom"}})
         self.assertIsNone(p._afc_command)
         self.assertIn("failed", p._refresh_banner.lower())
 
-        # Switching to a new socket clears any pending command from the old socket.
+        # Starting a new tracked command clears a stale failure banner, and timeout clears lock with notice.
+        self.assertTrue(p._send_gcode(None, "PREP", track=True))
+        self.assertEqual(p._refresh_banner, "")
+        with patch("panels.afc_lite.time.monotonic", return_value=p._afc_command.deadline + 1):
+            p._on_poll_timer()
+        self.assertIsNone(p._afc_command)
+        self.assertIn("timed out", p._refresh_banner.lower())
+
+        # Switching to a new socket clears any pending command from the old socket immediately.
         self.assertTrue(p._send_gcode(None, "PREP", track=True))
         stale_ack = acks.pop()
         p._screen._ws = SimpleNamespace(connected=True, send_method=send)
-        p.deactivate()
-        p.activate()
+        self.assertFalse(p._afc_command_active())
         self.assertIsNone(p._afc_command)
         stale_ack({"error": {"message": "stale"}})
         self.assertIsNone(p._afc_command)
+        p.deactivate()
+        p.activate()
+        self.report()
+        self.assertFalse(p._actions_locked())
+
+        # Disconnected socket with on_complete returns False cleanly.
+        p._screen._ws = None
+        self.assertFalse(p._send_gcode(None, "PREP", on_complete=lambda _r: None))
 
     def test_settings_refresh_button_visible_only_on_narrow_headers(self):
         p = self.panel
@@ -612,9 +628,15 @@ class TestVirtualBypass(PanelFixture):
         p._on_root_size_allocate(p._root, SimpleNamespace(width=360, height=480))
         p._render_settings_view()
         self.assertTrue(p._settings_refresh._visible)
+        self.assertFalse(p._refresh_btn._visible)
+        p._settings_refresh.click()
+        self.assertEqual(p._settings_refresh.get_children()[0].get_text(), "Refreshing…")
+        p._clear_refresh_banner()
+        self.assertEqual(p._settings_refresh.get_children()[0].get_text(), "Refresh printer status")
         p._on_root_size_allocate(p._root, SimpleNamespace(width=800, height=480))
         p._render_settings_view()
         self.assertFalse(p._settings_refresh._visible)
+        self.assertTrue(p._refresh_btn._visible)
 
 
 class TestSpoolData(PanelFixture):

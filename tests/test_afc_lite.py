@@ -190,18 +190,17 @@ class TestAfcData(unittest.TestCase):
         self.assertIn("moonraker", stale.message.lower())
         self.assertEqual(stale.lanes[0].status, STATUS_READY)
 
-        # Legacy payload omitting error_state still infers error_state from message.type == 'error'.
-        inferred = parse_afc_state(
-            {
-                "AFC": {
-                    "current_state": "Idle",
-                    "message": {"type": "error", "message": "Fault without explicit flag"},
-                    "lanes": ["lane1"],
-                },
-                "AFC_lane lane1": {"prep": True},
+        # Legacy payload omitting error_state (or empty string) still infers error_state from message.type == 'error'.
+        for missing_val in (None, ""):
+            payload_afc = {
+                "current_state": "Idle",
+                "message": {"type": "error", "message": "Fault without explicit flag"},
+                "lanes": ["lane1"],
             }
-        )
-        self.assertTrue(inferred.error_state)
+            if missing_val == "":
+                payload_afc["error_state"] = ""
+            inferred = parse_afc_state({"AFC": payload_afc, "AFC_lane lane1": {"prep": True}})
+            self.assertTrue(inferred.error_state)
 
     def test_parse_unavailable(self) -> None:
         state = parse_afc_state({"toolhead": {"homed_axes": "xyz"}})

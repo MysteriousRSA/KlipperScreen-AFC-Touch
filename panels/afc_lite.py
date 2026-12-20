@@ -2056,7 +2056,7 @@ class Panel(ScreenPanel):
 
         display = section("display", "Display")
         self._settings_refresh = self._make_choice_button("Refresh printer status")
-        self._settings_refresh.connect("clicked", self._on_refresh_all)
+        self._settings_refresh.connect("clicked", self._on_settings_refresh_clicked)
         display.pack_start(self._settings_refresh, False, False, 0)
         self._scale_btns = choices(display, "Text size", [(pt, f"{pt}pt") for pt in VALID_FONT_PTS],
                                    self._on_set_text_scale)
@@ -2362,11 +2362,21 @@ class Panel(ScreenPanel):
         stats = self._afc_live_data.get("print_stats", host.get("print_stats")) or {}
         return stats.get("state") in ("standby", "complete", "cancelled", "error", "paused", "printing")
 
+    def _afc_command_active(self) -> bool:
+        cmd = self._afc_command
+        if cmd is None:
+            return False
+        cur_ws = getattr(self._screen, "_ws", None)
+        if cmd.socket is not cur_ws or cmd.printer is not self._printer:
+            self._afc_command = None
+            return False
+        return True
+
     def _actions_locked(self) -> bool:
         # Check live print/busy flags again at dispatch, even between GTK renders.
         host = getattr(self._printer, "data", None) or {}
         return (not self._status_current() or not self._state.available
-                or self._tools.pending is not None or self._afc_command is not None
+                or self._tools.pending is not None or self._afc_command_active()
                 or self._state.is_printing or self._notified_printing or self._host_printing()
                 or bool(self._state.busy_stage)
                 or afc_data.is_busy((host.get("AFC") or {}).get("current_state"))
@@ -2406,6 +2416,10 @@ class Panel(ScreenPanel):
             return False
         if self._afc_command and time.monotonic() >= self._afc_command.deadline:
             self._afc_command = None
+            self._set_header_notice("AFC command timed out")
+            self._poll_afc_status()
+            if self._state.available:
+                self._render_header()
         if self._unload_request and (not self._job_idle() or time.monotonic() >= self._unload_request.deadline):
             self._unload_request = None
         self._tools.tick()
@@ -2747,6 +2761,7 @@ class Panel(ScreenPanel):
         else:
             header_ctx.remove_class("afc-narrow")
         self._set_visible(self._header_dot, not layout.narrow_header)
+        self._set_visible(self._refresh_btn, not layout.narrow_header)
         self._bypass_content.set_orientation(
             Gtk.Orientation.VERTICAL if layout.narrow_header else Gtk.Orientation.HORIZONTAL
         )
@@ -3139,6 +3154,8 @@ class Panel(ScreenPanel):
         elif confirming:
             prompt = "Remove filament" if short_status and self._layout.font_size >= 16 else "Remove filament first"
             self._header_label.set_text("Path clear?" if narrow else prompt)
+        elif self._afc_command_active():
+            self._header_label.set_text("Waiting…" if narrow else "Waiting for AFC…")
         elif self._refresh_banner:
             self._header_label.set_text(self._refresh_banner)
 
@@ -3482,9 +3499,22 @@ class Panel(ScreenPanel):
     def _clear_refresh_banner(self) -> bool:
         self._refresh_timer_id = None
         self._refresh_banner = ""
+        self._set_choice_button_label(self._settings_refresh, "Refresh printer status")
         if self._state.available:
             self._render_header()
         return False
+
+    @staticmethod
+    def _set_choice_button_label(btn: Gtk.Button, text: str) -> None:
+        children = btn.get_children()
+        if children and hasattr(children[0], "set_text"):
+            children[0].set_text(text)
+        else:
+            btn.set_label(text)
+
+    def _on_settings_refresh_clicked(self, widget: Gtk.Widget) -> None:
+        self._set_choice_button_label(self._settings_refresh, "Refreshing…")
+        self._on_refresh_all(widget)
 
     def _on_refresh_follow_poll(self) -> bool:
         self._refresh_follow_timer_id = None
@@ -3645,6 +3675,8 @@ class Panel(ScreenPanel):
         # on the same socket preserves it. Menu session owns optional follow-ups only.
         ws, session = self._screen._ws, self._session
         request = self._afc_command = _AFCCommand(ws, self._printer, time.monotonic() + 300)
+        if self._refresh_banner in ("Command failed", "AFC command timed out"):
+            self._refresh_banner = ""
 
         def ack(response, *_):
             if (self._afc_command is not request or request.acknowledged
@@ -3653,14 +3685,14 @@ class Panel(ScreenPanel):
                 return
             request.acknowledged = True
             self._afc_command = None
-            self._accepted_serial = self._poll_serial
             if not self._panel_active:
                 return
+            self._accepted_serial = self._poll_serial
             if on_complete is not None and self._session is session:
                 on_complete(response)
             else:
                 if not isinstance(response, dict) or response.get("result") != "ok" or "error" in response:
-                    self._bypass_feedback("Command failed")
+                    self._set_header_notice("Command failed")
                     self._render_header()
                 self._poll_afc_status()
 
@@ -3681,6 +3713,9 @@ class Panel(ScreenPanel):
             if track and ws is not None and hasattr(ws, "send_method"):
                 return self._send_tracked_afc(script, on_complete)
             if on_complete is not None:
+                if ws is None or not hasattr(ws, "send_method"):
+                    logging.warning("AFC Lite cannot send tracked G-code '%s': Moonraker disconnected", script)
+                    return False
                 printer, session = self._printer, self._session
                 called = False
 
@@ -3716,11 +3751,11 @@ class Panel(ScreenPanel):
         self._reset_confirmation()
         self._render_header()
 
-    def _bypass_feedback(self, message: str) -> None:
+    def _set_header_notice(self, message: str, duration_ms: int = 4000) -> None:
         if self._refresh_timer_id is not None:
             GLib.source_remove(self._refresh_timer_id)
         self._refresh_banner = message
-        self._refresh_timer_id = GLib.timeout_add(4000, self._clear_refresh_banner)
+        self._refresh_timer_id = GLib.timeout_add(duration_ms, self._clear_refresh_banner)
 
     def _on_bypass_clicked(self, _widget: Gtk.Widget) -> None:
         if self._stack.get_visible_child_name() != "overview" or not self._can_toggle_bypass():
@@ -3736,7 +3771,7 @@ class Panel(ScreenPanel):
         # KlipperScreen's automatic busy callback can re-enable a button on
         # command acknowledgement. Only the following object poll can do that.
         if not self._send_gcode(None, script):
-            self._bypass_feedback("Bypass failed")
+            self._set_header_notice("Bypass failed")
             self._render_header()
             return
         self._unload_request = None
@@ -3753,7 +3788,7 @@ class Panel(ScreenPanel):
             self._bypass_target = None
         elif time.monotonic() >= self._bypass_deadline:
             self._bypass_target = None
-            self._bypass_feedback("Bypass unconfirmed")
+            self._set_header_notice("Bypass unconfirmed")
 
     def _on_prev_page(self, _widget: Gtk.Widget) -> None:
         self._reset_confirmation()
@@ -4079,6 +4114,8 @@ class Panel(ScreenPanel):
                                     if inline else -1, -1)
         if tab == "display":
             self._set_visible(self._settings_refresh, self._layout.narrow_header)
+            if not self._refresh_banner:
+                self._set_choice_button_label(self._settings_refresh, "Refresh printer status")
             max_pt = self._layout.max_font_pt
             self._size_hdr.set_text("Text size" if compact or max_pt == 18 else f"Text size (max {max_pt}pt)")
             for pt, btn in self._scale_btns.items():
@@ -4232,7 +4269,6 @@ class Panel(ScreenPanel):
         grid: Gtk.Grid,
         active_hex: Optional[str],
         on_pick: Any,
-        row_offset: int = 0,
     ) -> None:
         """Populate a color-swatch choice grid cleanly without duplicating button code."""
         col_cols = self._layout.color_columns
@@ -4262,7 +4298,7 @@ class Panel(ScreenPanel):
 
             btn.add(row)
             btn.connect("clicked", lambda w, c=chex, n=cname, cb=on_pick: cb(w, c, n))
-            grid.attach(btn, idx % col_cols, row_offset + idx // col_cols, 1, 1)
+            grid.attach(btn, idx % col_cols, idx // col_cols, 1, 1)
 
     def _render_edit_materials(self, current: str) -> None:
         for child in self._edit_material_grid.get_children():

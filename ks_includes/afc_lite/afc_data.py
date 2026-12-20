@@ -519,7 +519,7 @@ def parse_afc_state(printer_data: Optional[Dict[str, Any]]) -> AFCState:
     msg_val = afc_obj.get("message")
     if isinstance(msg_val, dict):
         message = _clean_optional_str(msg_val.get("message"))
-        if explicit_error is None and _clean_optional_str(msg_val.get("type")).lower() == "error":
+        if explicit_error in (None, "") and _clean_optional_str(msg_val.get("type")).lower() == "error":
             error_state = True
     else:
         message = _clean_optional_str(msg_val)
