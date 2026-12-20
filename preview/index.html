@@ -3154,7 +3154,7 @@ function render() {
   const hybridFilterHtml = showHybrid ? `
     <div class="afc-filter-bar" style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px; padding:0;">
       ${[["all", "All"], ["units", "Units"], ["toolheads", "Toolheads"]].map(([k, lbl]) =>
-        `<button class="afc-choice-btn ${sim.hybridFilter === k ? "afc-choice-current active" : ""}" data-hybrid-filter="${k}" style="min-height:32px; padding:2px 8px;">${lbl}</button>`
+        `<button class="afc-choice-btn ${sim.hybridFilter === k ? "afc-choice-current active" : ""}" data-hybrid-filter="${k}">${lbl}</button>`
       ).join("")}
     </div>` : "";
 
