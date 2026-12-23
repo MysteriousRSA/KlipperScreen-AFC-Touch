@@ -1269,6 +1269,24 @@ function actionIconSvg(kind, size, accent) {
       <line x1="7.5" y1="17.7" x2="16.5" y2="17.7" stroke="${accent}" stroke-width="1"/>
       <line x1="12" y1="12.4" x2="12" y2="4.2" stroke="${accent}" stroke-width="2.4" stroke-linecap="round"/>
       <polygon points="8,6.2 12,1.8 16,6.2" fill="${accent}"/>`;
+  } else if (kind === "refresh") {
+    body = `
+      <path d="M18.8,8.5 A7.6,7.6 0 1,1 11.5,4.4" fill="none" stroke="${accent}" stroke-width="2.3" stroke-linecap="round"/>
+      <polyline points="17.5,4.2 18.8,9 14,8.2" fill="none" stroke="${accent}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>`;
+  } else if (kind === "settings") {
+    body = `
+      <circle cx="12" cy="12" r="3.2" fill="none" stroke="${accent}" stroke-width="2.1"/>
+      <circle cx="12" cy="12" r="6.2" fill="none" stroke="${accent}" stroke-width="2.1"/>
+      <g stroke="${accent}" stroke-width="2.8" stroke-linecap="round">
+        <line x1="12" y1="5.6" x2="12" y2="2.8"/>
+        <line x1="12" y1="18.4" x2="12" y2="21.2"/>
+        <line x1="5.6" y1="12" x2="2.8" y2="12"/>
+        <line x1="18.4" y1="12" x2="21.2" y2="12"/>
+        <line x1="7.5" y1="7.5" x2="5.5" y2="5.5"/>
+        <line x1="16.5" y1="16.5" x2="18.5" y2="18.5"/>
+        <line x1="16.5" y1="7.5" x2="18.5" y2="5.5"/>
+        <line x1="7.5" y1="16.5" x2="5.5" y2="18.5"/>
+      </g>`;
   } else if (kind === "reset") {
     body = `
       <path d="M18.3,8.5 A6.8,6.8 0 1,1 12,5.7" fill="none" stroke="${accent}" stroke-width="2.4" stroke-linecap="round"/>
@@ -3578,8 +3596,8 @@ function render() {
         <div class="afc-overview-actions">
           ${showBypass ? `<button class="afc-quick-btn ${bypassStyle} ${sim.bypassActive ? "bypass-on" : ""}" id="bypassBtn" aria-label="${bypassLabel}" title="${bypassLabel} — ${bypassHint}" ${bypassLocked() ? "disabled" : ""}>${enabling || returning ? bypassLabel : pending ? "…" : bypassIcon}</button>` : ""}
           ${showQuick ? `<button class="afc-quick-btn ${qCls}${quickHint ? " afc-header-icon" : ""}" id="quickActionBtn"${qDis ? " disabled" : ""}${quickAttrs}>${quickContent}</button>` : ""}
-          ${layout.narrowHeader ? "" : `<button class="afc-pager-btn" id="refreshOverviewBtn" title="Refresh Moonraker &amp; Loaded Spools">↻</button>`}
-          <button class="afc-pager-btn" id="openSettingsBtn" title="Display Settings">⚙</button>
+          ${layout.narrowHeader ? "" : `<button class="afc-pager-btn afc-header-icon" id="refreshOverviewBtn" aria-label="Refresh" title="Refresh Moonraker &amp; Loaded Spools">${actionIconSvg("refresh", 24, "currentColor")}</button>`}
+          <button class="afc-pager-btn afc-header-icon" id="openSettingsBtn" aria-label="Settings" title="Display Settings">${actionIconSvg("settings", 24, "currentColor")}</button>
         </div>
       </div>
       ${hybridFilterHtml}

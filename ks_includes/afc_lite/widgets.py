@@ -786,6 +786,28 @@ class _ActionIcon(Gtk.DrawingArea):
             cr.line_to(16.0, 6.2)
             cr.close_path()
             cr.fill()
+        elif self.kind == "refresh":
+            cr.set_source_rgba(r, g, b, 1.0)
+            cr.set_line_width(2.3)
+            cr.arc(12.0, 12.0, 7.6, -math.pi * 0.15, math.pi * 1.48)
+            cr.stroke()
+            cr.move_to(17.5, 4.2)
+            cr.line_to(18.8, 9.0)
+            cr.line_to(14.0, 8.2)
+            cr.stroke()
+        elif self.kind == "settings":
+            cr.set_source_rgba(r, g, b, 1.0)
+            cr.set_line_width(2.1)
+            cr.arc(12.0, 12.0, 3.2, 0.0, 2.0 * math.pi)
+            cr.stroke()
+            cr.arc(12.0, 12.0, 6.2, 0.0, 2.0 * math.pi)
+            cr.stroke()
+            cr.set_line_width(2.8)
+            for i in range(8):
+                ang = i * (math.pi / 4.0)
+                cr.move_to(12.0 + 6.4 * math.cos(ang), 12.0 + 6.4 * math.sin(ang))
+                cr.line_to(12.0 + 9.2 * math.cos(ang), 12.0 + 9.2 * math.sin(ang))
+                cr.stroke()
         elif self.kind == "reset":
             cr.set_source_rgba(r, g, b, 1.0)
             cr.set_line_width(2.4)
