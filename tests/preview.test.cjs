@@ -244,15 +244,13 @@ test("bypass requires two taps each way and waits for status before dimming lane
   assert.match(root.innerHTML, /Enable bypass\?/);
   assert.match(root.innerHTML, />Tap Again<\/button>/);
   assert.doesNotMatch(root.innerHTML, /id="quickActionBtn"/);
-  click("quickActionBtn");
-  assert.deepEqual(commands, []);
   fire(sim.confirmTimer);
-  assert.match(root.innerHTML, /aria-label="Prep"/);
+  assert.doesNotMatch(root.innerHTML, /aria-label="Prep"/);
+  assert.doesNotMatch(root.innerHTML, /id="quickActionBtn"/);
   click("bypassBtn");
   assert.deepEqual(commands, []);
   click("bypassBtn");
   click("bypassBtn");
-  click("quickActionBtn");
   assert.equal(sim.bypassActive, false);
   assert.match(root.innerHTML, /Waiting…/);
   fire(sim.bypassPending);
@@ -335,20 +333,18 @@ test("changing scenario cancels pending switch updates", () => {
   assert.equal(sim.lanes[1].active, true);
 });
 
-test("Prep and Unload share the icon slot and Unload still needs confirmation", () => {
+test("overview hides Prep when unloaded and Unload needs confirmation", () => {
   const {root, commands, click, applyScenario} = preview("?scenario=unloaded&lanes=8");
-  assert.match(root.innerHTML, /id="quickActionBtn"[^>]*aria-label="Prep"[^>]*><svg/);
-  click("quickActionBtn");
-  assert.deepEqual(commands, ["PREP"]);
+  assert.doesNotMatch(root.innerHTML, /id="quickActionBtn"/);
+  assert.doesNotMatch(root.innerHTML, /aria-label="Prep"/);
   applyScenario("normal");
   assert.match(root.innerHTML, /id="quickActionBtn"[^>]*aria-label="Unload" title="Unload Toolhead"><svg/);
-  assert.doesNotMatch(root.innerHTML, /aria-label="Prep"/);
   click("quickActionBtn");
   assert.match(root.innerHTML, /Unload Lane 2\?/);
   assert.match(root.innerHTML, /id="quickActionBtn"[^>]*>Tap Again<\/button>/);
-  assert.deepEqual(commands, ["PREP"]);
+  assert.deepEqual(commands, []);
   click("quickActionBtn");
-  assert.deepEqual(commands, ["PREP", "TOOL_UNLOAD"]);
+  assert.deepEqual(commands, ["TOOL_UNLOAD"]);
 });
 
 test("large text on small screens keeps the lane number in the unload prompt", () => {

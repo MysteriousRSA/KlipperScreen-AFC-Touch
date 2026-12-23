@@ -72,8 +72,7 @@ During a print, **Print L2** with **12/48** means Lane 2 is active and AFC repor
 
 | Control | What it does |
 |---|---|
-| Up arrow above a toolhead | **Unload** the active lane. Tap twice to confirm. |
-| Circled checkmark | **Prep** runs AFC's `PREP` command on one tap when no lane is loaded. |
+| Up arrow above a toolhead | **Unload** the active lane (or **Dock** on a toolchanger head). Tap twice to confirm. |
 | Branching arrow | **Bypass** switches to [manual feed](#manual-feed-with-virtual-bypass). Amber means bypass is on. |
 | ↻ | **Refresh** printer status and loaded spool information. |
 | ⚙ | **[Settings](#settings)** opens Display, Filament, Nozzle and [Tools](#maintenance-tools). |
@@ -95,10 +94,10 @@ During a print, **Print L2** with **12/48** means Lane 2 is active and AFC repor
 The branching arrow controls the same `virtual_bypass` switch as Fluidd. **Toggling it never heats the hotend or moves filament.** You insert and remove filament by hand. A physical bypass sensor reports its own state, so the arrow is hidden on those printers.
 
 1. Start with the printer idle and the AFC path clear. If an AFC lane is loaded, [unload it first](#load-or-unload-filament).
-2. Tap the **branching arrow** beside the Prep checkmark, then press **Tap Again** within four seconds.
+2. Tap the **branching arrow** in the header, then press **Tap Again** within four seconds.
 3. Wait for **Bypass On** and the **BYPASS ACTIVE** banner before feeding filament manually.
 4. To edit a spool, tap **Edit spools** on the banner. Bypass stays on and lane motion and preheat stay locked. The banner returns when you reopen AFC or enable bypass again.
-5. **Remove the manual filament first.** Tap the branching arrow, then **Use AFC** within four seconds. Wait for the Prep checkmark to return.
+5. **Remove the manual filament first.** Tap the branching arrow, then **Use AFC** within four seconds.
 
 [Try bypass in the simulator](https://mysteriousrsa.github.io/KlipperScreen-AFC-Touch/preview/?w=480&h=272&lanes=8&scenario=unloaded) · [See the four screens](#virtual-bypass)
 
@@ -142,7 +141,7 @@ Open **⚙ Settings → Tools**. Start with **Diagnostics** to see what the prin
 | **Lane control** | Select a lane with **◀** or **▶**. With the toolhead unloaded, choose 5, 10, 25 or 50 mm, or enter **Custom mm** (1–50 whole mm). **Feed** moves forward and **Retract** moves backward. **Test spooler** spins the spooler motor. |
 | **Swap tool mapping** | Scroll down in **Lane control**. Select another tool to swap its lane assignment with the one shown at the top. Multiple mappings per lane are read-only. |
 | **Recovery** | Correct AFC's loaded-lane record or use **Reset AFC** to clear an error when no lane is loaded. See the recovery notes below. |
-| **Utilities** | Toggle AFC LEDs, open **Calibration** with the toolhead empty, or run Cut, Brush, Kick, Purge or Park. **Macros can heat the nozzle or move the printer.** Purge runs `AFC_POOP`. |
+| **Utilities** | Toggle AFC LEDs, run **Prep**, open **Calibration** with the toolhead empty, or run Cut, Brush, Kick, Purge or Park. **Macros can heat the nozzle or move the printer.** Purge runs `AFC_POOP`. |
 
 **Before using Recovery, check the physical filament path.** Use [Unload](#load-or-unload-filament) for a normal filament change. Both of these recovery actions can move a selector.
 
@@ -246,9 +245,9 @@ These examples use the [interactive simulator](https://mysteriousrsa.github.io/K
 
 [Follow the manual feed steps](#manual-feed-with-virtual-bypass) on a 480×272 display with eight lanes.
 
-| 1. Tap the branching arrow beside Prep | 2. Confirm with **Tap Again** |
+| 1. Tap the branching arrow in the header | 2. Confirm with **Tap Again** |
 |---|---|
-| ![Unloaded AFC overview with the branching arrow beside the circled Prep checkmark](docs/screenshots/unloaded-480x272.png) | ![Enable bypass prompt with a red Tap Again button](docs/screenshots/enable-bypass-480x272.png) |
+| ![Unloaded AFC overview with the branching arrow in the header](docs/screenshots/unloaded-480x272.png) | ![Enable bypass prompt with a red Tap Again button](docs/screenshots/enable-bypass-480x272.png) |
 | **3. Wait for Bypass On** | **4. Remove the filament, tap the arrow, then Use AFC** |
 | ![Bypass active with dimmed lanes and the Edit spools button](docs/screenshots/bypass-480x272.png) | ![Remove filament first reminder with the Use AFC button](docs/screenshots/return-afc-480x272.png) |
 

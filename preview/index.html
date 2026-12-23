@@ -1117,7 +1117,7 @@
 
     <div class="hint-box">
       <strong>Using the simulator</strong><br/>
-      • Choose <strong>Unloaded</strong>. Tap the branching arrow and then <strong>Tap Again</strong> within four seconds for manual feed. The circled checkmark runs <strong>Prep</strong>.<br/>
+      • Choose <strong>Unloaded</strong>. Tap the branching arrow and then <strong>Tap Again</strong> within four seconds for manual feed. Manual <strong>Prep</strong> lives under <strong>⚙ → Tools → Utilities</strong>.<br/>
       • Tap <strong>Edit spools</strong> to dismiss the banner. To return, remove the manual filament, tap the arrow, then <strong>Use AFC</strong> within four seconds.<br/>
       • Tap <strong>⚙</strong> for display options, the spool prompt and Smart Mode. Choose <strong>Nozzle</strong> to try cooling after an unload.<br/>
       • Tap a lane, then <strong>Edit Details</strong> or <strong>Edit Color / Material</strong> to change filament, temperatures or the backup lane.<br/>
@@ -2563,6 +2563,7 @@ function renderTools(root, layout, narrow) {
       action("led", sim.leds ? "LEDs off" : "LEDs on", sim.leds ? "TURN_OFF_AFC_LED" : "TURN_ON_AFC_LED",
         () => { sim.leds = !sim.leds; }) +
       action("calibrate", "Calibration", "AFC_CALIBRATION", null, loaded) +
+      action("prep", "Prep", "PREP", null, loaded, "Run AFC startup prep") +
       (sim.lanes.some(l => l.isStandalone)
         ? action("tool_led_on", "Tool LED on", `AFC_SET_TOOLHEAD_LED MAP=${lane.tool} TURN_ON=1`, null, false) +
           action("tool_led_off", "Tool LED off", `AFC_SET_TOOLHEAD_LED MAP=${lane.tool} TURN_ON=0`, null, false)
@@ -3394,7 +3395,7 @@ function render() {
   const nextObj = sim.nextLane ? sim.lanes.find(l => l.name === sim.nextLane) : null;
   const nextSuffix = (nextObj && !nextObj.active) ? ` · Next: ${nextObj.display}` : "";
 
-  let dotColor = "#78909C", headerText = `No Filament Loaded${nextSuffix}`, qLabel = "Prep", qCls = "", qDis = actionsLocked() || sim.bypassActive;
+  let dotColor = "#78909C", headerText = `No Filament Loaded${nextSuffix}`, qLabel = "", qCls = "", qDis = actionsLocked() || sim.bypassActive;
   const standaloneActive = !!(active && active.isStandalone && active.status === "on_shuttle");
   const action = active ? (standaloneActive ? "dock" : "unload") : "reset";
   const headerArmed = sim.confirmation?.action === action;
@@ -3450,7 +3451,7 @@ function render() {
   if (enabling) headerText = narrow ? "Bypass?" : "Enable bypass?";
   if (returning) headerText = narrow ? "Path clear?" : shortStatus && layout.textScale >= 16 ? "Remove filament" : "Remove filament first";
   if (pending) headerText = narrow ? "Waiting…" : sim.bypassActive ? "Returning to AFC…" : "Enabling bypass…";
-  const quickHint = {Prep: "Run AFC Prep", Unload: "Unload Toolhead", Dock: "Dock Toolhead"}[qLabel];
+  const quickHint = {Unload: "Unload Toolhead", Dock: "Dock Toolhead"}[qLabel];
   const quickContent = quickHint ? actionIconSvg(qLabel === "Dock" ? "unload" : qLabel.toLowerCase(), 26, "currentColor") : qLabel;
   const quickAttrs = quickHint ? ` aria-label="${qLabel}" title="${quickHint}"` : "";
   const counter = sim.isPrinting && !sim.errorState && !sim.busyStage && !sim.bypassActive;
@@ -3459,7 +3460,7 @@ function render() {
     headerText = (stacked ? "Print" : "Printing") + (laneId ? " " + laneId : "") +
       (stacked ? "\n" : " · ") + (limited ? "" : "Tool changes ") + "12/48";
   }
-  const showQuick = !counter && !sim.bypassActive && !pending && !enabling;
+  const showQuick = !!qLabel && !counter && !sim.bypassActive && !pending && !enabling;
   const showBypass = !counter && sim.scenario !== "physical" && !(headerArmed && active);
   const bypassLabel = pending ? "Waiting…" : enabling ? "Tap Again" : returning ? "Use AFC" : sim.bypassActive ? "Bypass On" : "Bypass Off";
   const bypassStyle = enabling ? "afc-armed" : returning ? "" : "afc-header-icon";
@@ -3656,8 +3657,6 @@ function render() {
         if (standaloneActive) simulateDock();
         else simulateUnload();
       } else simulateReset();
-    } else {
-      simulatePrep(null);
     }
   };
 

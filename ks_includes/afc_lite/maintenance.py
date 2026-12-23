@@ -297,7 +297,7 @@ class Maintenance:
             if lane and lane.is_standalone and ext and ext.tool_start_type == "virtual":
                 self._choices([("vstart_on", "Filament present"), ("vstart_off", "Filament absent")])
         else:
-            self._choices([("led", "AFC LEDs"), ("calibrate", "Calibration")])
+            self._choices([("led", "AFC LEDs"), ("calibrate", "Calibration"), ("prep", "Prep")])
             cmds = getattr(self.panel._printer, "available_commands", None) or {}
             if "AFC_SET_TOOLHEAD_LED" in cmds:
                 self._choices([("tool_led_on", "Tool LED on"), ("tool_led_off", "Tool LED off")])
@@ -411,6 +411,8 @@ class Maintenance:
                     script = ""
             elif key == "calibrate" and not current and not self._toolhead_occupied():
                 script = "AFC_CALIBRATION"
+            elif key == "prep" and not current and not self._toolhead_occupied():
+                script = afc_data.gcode_prep()
             elif key in p._settings.macro_shortcuts:
                 script = MACRO_SHORTCUTS.get(key, "")
         commands = getattr(p._printer, "available_commands", None) or {}
@@ -481,7 +483,8 @@ class Maintenance:
         p._mark_choice(self.buttons, selected)
         if armed:
             warning = {"set": "Engage motor and select lane", "unset": "Clear lane (selector may move)",
-                       "test": "Spin spooler", "calibrate": "Open calibration"}.get(armed)
+                       "test": "Spin spooler", "calibrate": "Open calibration",
+                       "prep": "Run AFC startup prep"}.get(armed)
             if armed in maps:
                 warning = (
                     f"Assign {armed} to {lane.display_name}"

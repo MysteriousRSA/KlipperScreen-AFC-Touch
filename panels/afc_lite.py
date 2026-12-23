@@ -2240,7 +2240,7 @@ class Panel(ScreenPanel):
         btn_ctx = self._quick_action_btn.get_style_context()
         for cls in ("afc-quick-danger", "afc-quick-warn", "afc-armed", "afc-header-icon", "color2", "color4"):
             btn_ctx.remove_class(cls)
-        quick_label = "Prep"
+        quick_label = ""
 
         next_lane_obj = (
             self._state.get_lane(self._state.next_lane)
@@ -2352,7 +2352,7 @@ class Panel(ScreenPanel):
             else:
                 self._header_label.set_text("Idle" if narrow else "Unloaded" if short_status else f"No Filament Loaded{next_suffix}")
 
-        hint = {"Prep": "Run AFC Prep", "Unload": "Unload Toolhead", "Dock": "Dock Toolhead"}.get(quick_label)
+        hint = {"Unload": "Unload Toolhead", "Dock": "Dock Toolhead"}.get(quick_label)
         if hint:
             self._quick_icon.set_kind("unload" if quick_label == "Dock" else quick_label.lower())
             btn_ctx.add_class("afc-header-icon")
@@ -2363,7 +2363,7 @@ class Panel(ScreenPanel):
         # Give the unload prompt the disabled arrow's space, keeping the second tap in place.
         show_bypass = (self._bypass_seen or self._bypass_target is not None) and not show_progress
         self._set_visible(self._bypass_btn, show_bypass and not (armed and active is not None))
-        self._render_bypass_controls(confirming_bypass, short_status)
+        self._render_bypass_controls(confirming_bypass, short_status, has_quick=bool(quick_label))
 
         hide_pager = compact and (confirming_bypass or armed or self._bypass_target is not None)
         self._set_visible(self._pager_box, self._layout.total_pages > 1 and not hide_pager)
@@ -2385,7 +2385,7 @@ class Panel(ScreenPanel):
                     and not state.busy_stage and not state.bypass_active and self._status_current()
                     and self._bypass_target is None and (not self._bypass_seen or self._bypass_current()))
 
-    def _render_bypass_controls(self, confirming: bool, short_status: bool) -> None:
+    def _render_bypass_controls(self, confirming: bool, short_status: bool, has_quick: bool = True) -> None:
         narrow = self._layout.narrow_header
         enabling = confirming and not self._state.bypass_active
         pending = self._bypass_target is not None
@@ -2415,7 +2415,7 @@ class Panel(ScreenPanel):
         self._bypass_btn.set_image(None if caption else self._bypass_icon)
         self._bypass_btn.get_accessible().set_name(name)
         self._bypass_btn.set_tooltip_text(f"{name} — {hint}" if name != hint else name)
-        show_quick = not (self._state.bypass_active or enabling or pending or uncertain or self._show_print_progress())
+        show_quick = has_quick and not (self._state.bypass_active or enabling or pending or uncertain or self._show_print_progress())
         self._set_visible(self._quick_action_btn, show_quick)
         self._quick_action_btn.set_sensitive(show_quick and not self._actions_locked())
 
@@ -3443,8 +3443,6 @@ class Panel(ScreenPanel):
                 self._run_motion(widget, gcode_unload_tool(), active, confirm=True)
         elif self._state.error_state:
             self._run_motion(widget, gcode_reset(), confirm=True)
-        else:
-            self._run_motion(widget, gcode_prep())
 
     def _on_primary_lane_action(self, widget: Gtk.Widget) -> None:
         lane = self._state.get_lane(self._selected_lane)
