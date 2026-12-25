@@ -60,6 +60,12 @@ from ks_includes.afc_lite.config_csv import (  # noqa: E402
     load_materials_csv,
 )
 from ks_includes.afc_lite.css_builder import build_css  # noqa: E402
+from ks_includes.afc_lite.gcode_lookahead import (  # noqa: E402
+    ToolchangeEvent,
+    predict_next_lane,
+    scan_gcode_toolchanges,
+    with_predicted_next_lane,
+)
 from ks_includes.afc_lite.layout_math import LayoutSpec, compute_layout  # noqa: E402
 from ks_includes.afc_lite.maintenance import Maintenance  # noqa: E402
 from ks_includes.afc_lite.print_match_ui import PrintMatchController  # noqa: E402
@@ -224,6 +230,12 @@ class Panel(_SpoolmanMixin, ScreenPanel):
         self._afc_objects: List[str] = []
         self._afc_live_data: Dict[str, Any] = {}
         self._host_afc_at_poll: Dict[str, Any] = {}
+        self._lookahead_key: Optional[Tuple[str, int]] = None
+        self._lookahead_events: Tuple[ToolchangeEvent, ...] = ()
+        self._lookahead_offsets: Tuple[int, ...] = ()
+        self._lookahead_token: int = 0
+        self._lookahead_scanning_key: Optional[Tuple[str, int]] = None
+        self._lookahead_predicted: Optional[str] = None
         self._force_sync_once: bool = False
         self._fallback_spools: Dict[str, int] = {}
         self._fallback_poll: Optional[int] = None
@@ -1397,6 +1409,8 @@ class Panel(_SpoolmanMixin, ScreenPanel):
     def deactivate(self) -> None:
         self._panel_active = False
         self._spool_chunk_token += 1
+        self._lookahead_token += 1
+        self._lookahead_scanning_key = None
         self._print_match.clear_session()
         self._edit_pending.clear()
         self._tools.clear_session()
@@ -1450,9 +1464,28 @@ class Panel(_SpoolmanMixin, ScreenPanel):
             self._accepted_serial = self._poll_serial
             self._force_sync_once = True
             settings_changed = True
+        lookahead_changed = False
         for key in (TOOLHEAD_SWITCH, "pause_resume", "virtual_sdcard"):
             delta = data.get(key)
-            if not isinstance(delta, dict) or not delta.keys() & {"smart", "enabled", "is_paused", "is_active"}:
+            if not isinstance(delta, dict):
+                continue
+            has_control = bool(delta.keys() & {"smart", "enabled", "is_paused", "is_active"})
+            if key == "virtual_sdcard" and not has_control:
+                if delta.keys() & {"file_position", "file_path", "file_size"}:
+                    prev_sd = self._afc_live_data.get("virtual_sdcard")
+                    next_sd = dict(prev_sd) if isinstance(prev_sd, dict) else {}
+                    if "file_path" not in next_sd or "file_size" not in next_sd:
+                        host_sd = (getattr(self._printer, "data", None) or {}).get("virtual_sdcard")
+                        if isinstance(host_sd, dict):
+                            for field in ("file_path", "file_size", "file_position"):
+                                if field not in next_sd and field in host_sd:
+                                    next_sd[field] = host_sd[field]
+                    next_sd.update(delta)
+                    self._afc_live_data["virtual_sdcard"] = next_sd
+                    if self._lookahead_needs_sync(next_sd):
+                        lookahead_changed = True
+                continue
+            if not has_control:
                 continue
             self._accepted_serial = self._poll_serial
             self._force_sync_once = True
@@ -1473,7 +1506,7 @@ class Panel(_SpoolmanMixin, ScreenPanel):
                     self._afc_live_data[key].update(val)
                 # An outstanding query predates this notification.
                 self._accepted_serial = self._poll_serial
-        afc_or_print = settings_changed or print_state_changed or any(
+        afc_or_print = settings_changed or print_state_changed or lookahead_changed or any(
             key in ("AFC", VIRTUAL_BYPASS, PHYSICAL_BYPASS) or key.startswith("AFC_")
             for key in data.keys()
         )
@@ -1739,7 +1772,7 @@ class Panel(_SpoolmanMixin, ScreenPanel):
         query_objs[TOOLHEAD_SWITCH] = ["enabled", "smart", "filament_detected"]
         self._tools.add_switch_queries(query_objs)
         query_objs["pause_resume"] = ["is_paused"]
-        query_objs["virtual_sdcard"] = ["is_active"]
+        query_objs["virtual_sdcard"] = ["is_active", "file_path", "file_position", "file_size"]
         query_objs["toolhead"] = ["extruder"]
         query_objs["print_stats"] = ["state"]
         query_objs["extruder"] = ["temperature", "target"]
@@ -1822,6 +1855,12 @@ class Panel(_SpoolmanMixin, ScreenPanel):
                 self._smart_seen = False
                 self._smart_target = None
                 self._smart_notice = ""
+                self._lookahead_token += 1
+                self._lookahead_scanning_key = None
+                self._lookahead_key = None
+                self._lookahead_events = ()
+                self._lookahead_offsets = ()
+                self._lookahead_predicted = None
             if not was_current or self._poll_ws is not ws:
                 self._observed_lane = self._load_target = None
                 self._unload_request = None
@@ -1872,6 +1911,18 @@ class Panel(_SpoolmanMixin, ScreenPanel):
                 self._afc_live_data[key] = val
                 bed_payload = val
                 continue
+            if key == "virtual_sdcard" and isinstance(val, dict):
+                prev_sd = self._afc_live_data.get(key)
+                self._afc_live_data[key] = val
+                if not isinstance(prev_sd, dict) or (
+                    prev_sd.get("is_active") != val.get("is_active")
+                    or prev_sd.get("file_path") != val.get("file_path")
+                    or prev_sd.get("file_size") != val.get("file_size")
+                ):
+                    changed = True
+                elif self._lookahead_needs_sync(val):
+                    changed = True
+                continue
             if self._afc_live_data.get(key) != val:
                 self._afc_live_data[key] = val
                 changed = True
@@ -1902,10 +1953,106 @@ class Panel(_SpoolmanMixin, ScreenPanel):
         elif not was_current and not checking_bypass and self._status_current():
             self._resync_incomplete_spool_lanes()
 
+    @staticmethod
+    def _lookahead_file_key(sd: Dict[str, Any]) -> Optional[Tuple[str, int]]:
+        file_path = str(sd.get("file_path") or "").strip()
+        if not file_path:
+            return None
+        raw_size = sd.get("file_size")
+        file_size = int(raw_size) if type(raw_size) is int and raw_size >= 0 else 0
+        return (file_path, file_size)
+
+    def _lookahead_needs_sync(self, sd: Dict[str, Any]) -> bool:
+        if not (self._state.is_printing or self._state.is_paused):
+            return False
+        key = self._lookahead_file_key(sd)
+        if key is None:
+            return self._lookahead_predicted is not None
+        if key != self._lookahead_key:
+            return key != self._lookahead_scanning_key
+        if not self._lookahead_events:
+            return False
+        predicted = predict_next_lane(
+            self._lookahead_events,
+            self._lookahead_offsets,
+            sd.get("file_position"),
+            self._state.lanes,
+            self._state.current_load,
+            is_toolchanger=self._state.is_toolchanger,
+        )
+        return predicted != self._lookahead_predicted
+
+    def _update_gcode_lookahead(self, merged: Dict[str, Any]) -> None:
+        if not (self._state.is_printing or self._state.is_paused):
+            return
+        sd = merged.get("virtual_sdcard")
+        if not isinstance(sd, dict):
+            return
+        key = self._lookahead_file_key(sd)
+        if key is None or key == self._lookahead_key or key == self._lookahead_scanning_key:
+            return
+        file_path = key[0]
+        if not os.path.isfile(file_path):
+            self._lookahead_key = key
+            self._lookahead_events = ()
+            self._lookahead_offsets = ()
+            self._lookahead_predicted = None
+            return
+        self._lookahead_token += 1
+        token = self._lookahead_token
+        self._lookahead_scanning_key = key
+
+        def worker() -> None:
+            events = scan_gcode_toolchanges(
+                file_path,
+                cancel_check=lambda: token != self._lookahead_token,
+            )
+            GLib.idle_add(self._on_lookahead_ready, token, key, events)
+
+        threading.Thread(target=worker, daemon=True, name="afc-gcode-lookahead").start()
+
+    def _on_lookahead_ready(
+        self,
+        token: int,
+        key: Tuple[str, int],
+        events: Tuple[ToolchangeEvent, ...],
+    ) -> bool:
+        if token != self._lookahead_token:
+            return False
+        self._lookahead_scanning_key = None
+        self._lookahead_key = key
+        self._lookahead_events = events
+        self._lookahead_offsets = tuple(ev[0] for ev in events)
+        if self._panel_active:
+            self._sync_from_printer()
+        return False
+
     def _sync_from_printer(self) -> None:
         previous = self._state
         was_printing = previous.is_printing
-        self._state = parse_afc_state(self._merged_printer_data())
+        merged = self._merged_printer_data()
+        self._state = parse_afc_state(merged)
+        self._update_gcode_lookahead(merged)
+        sd = merged.get("virtual_sdcard")
+        sd_key = self._lookahead_file_key(sd) if isinstance(sd, dict) else None
+        if (
+            (self._state.is_printing or self._state.is_paused)
+            and self._lookahead_events
+            and self._lookahead_key is not None
+            and sd_key == self._lookahead_key
+        ):
+            predicted = predict_next_lane(
+                self._lookahead_events,
+                self._lookahead_offsets,
+                sd.get("file_position"),
+                self._state.lanes,
+                self._state.current_load,
+                is_toolchanger=self._state.is_toolchanger,
+            )
+            self._lookahead_predicted = predicted
+            self._state = with_predicted_next_lane(self._state, predicted)
+        else:
+            self._lookahead_predicted = None
         if self._unload_request is not None and (
             not self._job_idle() or self._state.error_state or self._state.bypass_active
         ):
@@ -2396,8 +2543,13 @@ class Panel(_SpoolmanMixin, ScreenPanel):
             caption = "Print" if stacked else "Printing"
             counter = self._state.toolchange_progress
             changes = counter if limited else f"Tool changes {counter}"
-            self._header_label.set_text(f"{caption}{lane_text}" + ("\n" if stacked else " · ") + changes)
-            self._header_label.set_tooltip_text(f"Tool changes {counter}")
+            next_short = ""
+            if not limited and not stacked and next_lane_obj is not None and not next_lane_obj.is_active:
+                next_short = f" · Next: {next_lane_obj.display_name.replace('Lane ', 'L', 1)}"
+            self._header_label.set_text(
+                f"{caption}{lane_text}" + ("\n" if stacked else " · ") + changes + next_short
+            )
+            self._header_label.set_tooltip_text(f"Tool changes {counter}{next_short}")
         elif active is not None:
             self._header_dot.set_color(active.color_hex)
             mat = f" · {active.material}" if active.material else ""
