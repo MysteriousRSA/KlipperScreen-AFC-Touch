@@ -703,6 +703,12 @@
     border-color: #42A5F5;
     color: #FFFFFF;
   }
+  .afc-pill-active { border-bottom: 3px solid #2E7D32; }
+  .afc-pill-next { border-bottom: 3px solid #00796B; }
+  .afc-pill-error { border-bottom: 3px solid #E53935; }
+  .afc-lite-root.afc-hc .afc-pill-active { border-bottom: 3px solid #00E676; }
+  .afc-lite-root.afc-hc .afc-pill-next { border-bottom: 3px solid #40C4FF; }
+  .afc-lite-root.afc-hc .afc-pill-error { border-bottom: 3px solid #FF5252; }
 
   .afc-spool-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: 2px; }
   .afc-spool-grid { display: grid; gap: 6px; }
@@ -859,6 +865,133 @@
   .console-entry .ts { color: #757575; margin-right: 6px; }
   .console-entry .cmd { color: #66BB6A; font-weight: 700; }
   .hint-box { font-size: 12px; color: var(--text-muted); line-height: 1.45; background: #121214; border: 1px solid #26262B; border-radius: 6px; padding: 10px; }
+
+  /* --- Interactive Topology / Pipe Builder --- */
+  .pipe-builder {
+    width: min(1160px, 100%);
+    margin-top: 14px;
+    background: #14161B;
+    border: 1px solid #282D35;
+    border-radius: 10px;
+    padding: 14px 16px;
+    display: none;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .pipe-builder.open { display: flex; }
+  .pb-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .pb-title-wrap { display: flex; flex-direction: column; gap: 2px; }
+  .pb-title { font-size: 14px; font-weight: 700; color: #F0F3F8; }
+  .pb-sub { font-size: 12px; color: var(--text-muted); }
+  .pb-controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .pb-board {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(220px, 1fr) minmax(96px, 1fr) minmax(220px, 1fr);
+    gap: 0;
+    align-items: start;
+    background: #0D0F13;
+    border: 1px solid #23272E;
+    border-radius: 8px;
+    padding: 16px;
+    min-height: 220px;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+  }
+  .pb-col { display: flex; flex-direction: column; gap: 10px; position: relative; z-index: 2; }
+  .pb-col-left { grid-column: 1; }
+  .pb-col-right { grid-column: 3; }
+  .pb-col-hdr {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    margin-bottom: 2px;
+  }
+  .pb-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+    pointer-events: none;
+    overflow: visible;
+  }
+  .pb-pipe-hit { pointer-events: stroke; cursor: pointer; fill: none; stroke: transparent; stroke-width: 18; }
+  .pb-pipe { fill: none; stroke-linecap: round; pointer-events: none; transition: stroke-width 120ms ease, opacity 120ms ease; }
+  .pb-pipe-del {
+    font-size: 11px; font-weight: 700; fill: #FFFFFF; text-anchor: middle; dominant-baseline: central;
+    pointer-events: none; opacity: 0; transition: opacity 120ms ease;
+  }
+  .pb-pipe-del-bg { fill: #C62828; stroke: #0D0F13; stroke-width: 2; pointer-events: none; opacity: 0; transition: opacity 120ms ease; }
+  .pb-pipe-group:hover .pb-pipe-del,
+  .pb-pipe-group:hover .pb-pipe-del-bg { opacity: 1; }
+  .pb-pipe-group:hover .pb-pipe { stroke-width: 6; }
+  .pb-node {
+    position: relative;
+    background: #1A1D24;
+    border: 1px solid #2E343E;
+    border-radius: 8px;
+    padding: 8px 14px 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .pb-node.unpiped { opacity: 0.72; border-style: dashed; }
+  .pb-node.tool-node { padding: 8px 10px 8px 14px; }
+  .pb-node.tool-node.shuttle { border-color: #2E7D32; background: #142217; }
+  .pb-node-top { display: flex; align-items: center; gap: 6px; }
+  .pb-swatch { width: 11px; height: 11px; border-radius: 50%; flex: 0 0 11px; border: 1px solid rgba(255,255,255,0.28); }
+  .pb-name-input {
+    flex: 1 1 auto; min-width: 0;
+    background: #111318; color: #F0F3F8;
+    border: 1px solid #2E343E; border-radius: 5px;
+    padding: 3px 6px; font-size: 12.5px; font-weight: 700;
+  }
+  .pb-name-input:focus { outline: none; border-color: #42A5F5; }
+  .pb-tool-title { flex: 1 1 auto; font-size: 13px; font-weight: 700; color: #F0F3F8; }
+  .pb-node-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11.5px; color: var(--text-muted); }
+  .pb-step { display: inline-flex; align-items: center; gap: 4px; }
+  .pb-mini-btn {
+    appearance: none; background: #242933; color: #E2E8F0;
+    border: 1px solid #353C49; border-radius: 5px;
+    min-width: 24px; height: 22px; padding: 0 6px;
+    font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  .pb-mini-btn:hover { background: #313847; }
+  .pb-mini-btn.active { background: #2E7D32; border-color: #4CAF50; color: #FFFFFF; }
+  .pb-mini-btn.danger:hover { background: #B71C1C; border-color: #E53935; }
+  .pb-port {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: #111318;
+    border: 3px solid #90A4AE;
+    cursor: crosshair;
+    padding: 0;
+    transition: transform 120ms ease, box-shadow 120ms ease, border-color 120ms ease;
+    z-index: 3;
+  }
+  .pb-port:hover, .pb-port.armed, .pb-port.drop-hover {
+    transform: translateY(-50%) scale(1.25);
+    border-color: #42A5F5;
+    box-shadow: 0 0 0 4px rgba(66, 165, 245, 0.28);
+  }
+  .pb-port-out { right: -10px; }
+  .pb-port-in { left: -10px; }
+  @media (max-width: 720px) {
+    .pb-board { grid-template-columns: minmax(140px, 1fr) 48px minmax(140px, 1fr); padding: 10px; }
+  }
 </style>
 <style id="dynamicScaleCss"></style>
 </head>
@@ -920,7 +1053,13 @@
 
   <div class="control-group" id="laneCountControls">
     <span class="control-label">Lanes</span>
+    <button class="chip-btn" data-lanes="1">1</button>
+    <button class="chip-btn" data-lanes="2">2</button>
+    <button class="chip-btn" data-lanes="3">3</button>
     <button class="chip-btn active" data-lanes="4">4</button>
+    <button class="chip-btn" data-lanes="5">5</button>
+    <button class="chip-btn" data-lanes="6">6</button>
+    <button class="chip-btn" data-lanes="7">7</button>
     <button class="chip-btn" data-lanes="8">8</button>
   </div>
 
@@ -933,6 +1072,10 @@
     <button class="chip-btn" data-scenario="error">Error</button>
     <button class="chip-btn" data-scenario="bypass">Bypass</button>
     <button class="chip-btn" data-scenario="physical">Physical bypass</button>
+    <button class="chip-btn" data-scenario="toolchanger">Toolchanger</button>
+    <button class="chip-btn" data-scenario="hybrid">Hybrid</button>
+    <button class="chip-btn" data-scenario="multi_mmu">Multi-MMU</button>
+    <button class="chip-btn" data-scenario="mega">18-Lane</button>
     <button class="chip-btn" data-scenario="offline">Offline</button>
   </div>
 
@@ -940,6 +1083,7 @@
     <span class="control-label">Spool</span>
     <button class="chip-btn" id="simInsertSpoolBtn">+ Insert Spool</button>
     <button class="chip-btn" id="simRemoveSpoolBtn">− Remove Spool</button>
+    <button class="chip-btn" id="toggleBuilderBtn" title="Configure MMUs, toolheads, and filament pipes">Pipe Builder</button>
   </div>
 </div>
 
@@ -973,7 +1117,7 @@
 
     <div class="hint-box">
       <strong>Using the simulator</strong><br/>
-      • Choose <strong>Unloaded</strong>. Tap the branching arrow and then <strong>Tap Again</strong> within four seconds for manual feed. The circled checkmark runs <strong>Prep</strong>.<br/>
+      • Choose <strong>Unloaded</strong>. Tap the branching arrow and then <strong>Tap Again</strong> within four seconds for manual feed. Manual <strong>Prep</strong> lives under <strong>⚙ → Tools → Utilities</strong>.<br/>
       • Tap <strong>Edit spools</strong> to dismiss the banner. To return, remove the manual filament, tap the arrow, then <strong>Use AFC</strong> within four seconds.<br/>
       • Tap <strong>⚙</strong> for display options, the spool prompt and Smart Mode. Choose <strong>Nozzle</strong> to try cooling after an unload.<br/>
       • Tap a lane, then <strong>Edit Details</strong> or <strong>Edit Color / Material</strong> to change filament, temperatures or the backup lane.<br/>
@@ -982,6 +1126,31 @@
     </div>
   </aside>
 </div>
+
+<section class="pipe-builder" id="pipeBuilder" aria-label="Interactive MMU and Toolhead Pipe Builder">
+  <div class="pb-head">
+    <div class="pb-title-wrap">
+      <div class="pb-title">Topology &amp; Pipe Builder</div>
+      <div class="pb-sub">Drag from an MMU's right port to a toolhead's left port (or click both) to pipe filament. Click a pipe to disconnect. Unpiped toolheads act as standalone heads.</div>
+    </div>
+    <div class="pb-controls">
+      <span class="control-label">Presets</span>
+      <button class="chip-btn" data-topo-preset="single">4-Lane MMU</button>
+      <button class="chip-btn" data-topo-preset="tc5">5-Head TC</button>
+      <button class="chip-btn" data-topo-preset="dual2x4">2×4 Dual</button>
+      <button class="chip-btn" data-topo-preset="mixed">4+2+1 Mixed</button>
+      <button class="chip-btn" data-topo-preset="mega">18-Lane Mega</button>
+      <button class="chip-btn" id="pbAddMmuBtn">+ MMU</button>
+      <button class="chip-btn" id="pbAddToolBtn">+ Toolhead</button>
+      <button class="chip-btn" id="pbClearPipesBtn">Clear Pipes</button>
+    </div>
+  </div>
+  <div class="pb-board" id="pbBoard">
+    <svg class="pb-svg" id="pbSvg"></svg>
+    <div class="pb-col pb-col-left" id="pbMmuCol"></div>
+    <div class="pb-col pb-col-right" id="pbToolCol"></div>
+  </div>
+</section>
 
 <script>
 const TIER_ORDER = ["ultra_compact", "compact", "standard", "portrait", "large", "xlarge"];
@@ -1100,6 +1269,24 @@ function actionIconSvg(kind, size, accent) {
       <line x1="7.5" y1="17.7" x2="16.5" y2="17.7" stroke="${accent}" stroke-width="1"/>
       <line x1="12" y1="12.4" x2="12" y2="4.2" stroke="${accent}" stroke-width="2.4" stroke-linecap="round"/>
       <polygon points="8,6.2 12,1.8 16,6.2" fill="${accent}"/>`;
+  } else if (kind === "refresh") {
+    body = `
+      <path d="M18.8,8.5 A7.6,7.6 0 1,1 11.5,4.4" fill="none" stroke="${accent}" stroke-width="2.3" stroke-linecap="round"/>
+      <polyline points="17.5,4.2 18.8,9 14,8.2" fill="none" stroke="${accent}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>`;
+  } else if (kind === "settings") {
+    body = `
+      <circle cx="12" cy="12" r="3.2" fill="none" stroke="${accent}" stroke-width="2.1"/>
+      <circle cx="12" cy="12" r="6.2" fill="none" stroke="${accent}" stroke-width="2.1"/>
+      <g stroke="${accent}" stroke-width="2.8" stroke-linecap="round">
+        <line x1="12" y1="5.6" x2="12" y2="2.8"/>
+        <line x1="12" y1="18.4" x2="12" y2="21.2"/>
+        <line x1="5.6" y1="12" x2="2.8" y2="12"/>
+        <line x1="18.4" y1="12" x2="21.2" y2="12"/>
+        <line x1="7.5" y1="7.5" x2="5.5" y2="5.5"/>
+        <line x1="16.5" y1="16.5" x2="18.5" y2="18.5"/>
+        <line x1="16.5" y1="7.5" x2="18.5" y2="5.5"/>
+        <line x1="7.5" y1="16.5" x2="5.5" y2="18.5"/>
+      </g>`;
   } else if (kind === "reset") {
     body = `
       <path d="M18.3,8.5 A6.8,6.8 0 1,1 12,5.7" fill="none" stroke="${accent}" stroke-width="2.4" stroke-linecap="round"/>
@@ -1214,12 +1401,27 @@ function computeLayout(width, height, laneCount, fontSize = 12, layoutMode = "au
   }
 
   const panelWidth = isPortrait ? w : w - Math.max(compactHeader ? 42 : 52, Math.floor(w * 0.10));
+  const canPack2Rows = (h - 36) >= 340;
   if (effectiveMode === "grid") {
-    columns = Math.min(count, 2);
-    lanesPerPage = isPortrait && h >= 680 && count > 4 && pt === 12 ? 8 : 4;
+    if ((count === 5 || count === 6) && !isPortrait && panelWidth >= 680 && canPack2Rows) {
+      columns = 3;
+      lanesPerPage = count;
+    } else if (count === 7 && !isPortrait && panelWidth >= 680 && canPack2Rows) {
+      columns = 4;
+      lanesPerPage = 7;
+    } else {
+      columns = Math.min(count, 2);
+      lanesPerPage = isPortrait && h >= 680 && count > 4 && pt === 12 ? 8 : 4;
+    }
   } else {
     if (panelWidth < 420) {
       columns = Math.min(count, 2); lanesPerPage = h <= 340 ? 2 : 4;
+    } else if (count === 5 && panelWidth >= 680) {
+      columns = 5; lanesPerPage = 5;
+    } else if (count === 6 && panelWidth >= 680 && canPack2Rows) {
+      columns = 3; lanesPerPage = 6;
+    } else if (count === 7 && panelWidth >= 680 && canPack2Rows) {
+      columns = 4; lanesPerPage = 7;
     } else {
       columns = Math.min(count, 4); lanesPerPage = 4;
     }
@@ -1399,7 +1601,56 @@ function shadeHex(hex, targetRgb, amt) {
   return `rgb(${out[0]},${out[1]},${out[2]})`;
 }
 
+function toolheadSvg(size, hex, opts = {}) {
+  const dimmed = !!opts.dimmed;
+  const active = !!opts.active;
+  const spinning = !!opts.spinning;
+  const w = Math.round(size * 0.96);
+  const h = Math.round(size * 1.18);
+  const lum = hexLuminance(hex);
+  const veryLight = lum > 0.78;
+  const dark = lum < 0.14;
+  const edge = dark ? "rgba(217,224,240,0.65)" : (veryLight ? "rgba(38,46,61,0.55)" : "rgba(255,255,255,0.22)");
+  const anim = spinning && !dimmed && sim.animations;
+  const gid = `tg${++_svgGradSeq}`;
+  const cHi = shadeHex(hex, [255, 255, 255], 0.24);
+  const cBot = shadeHex(hex, [0, 0, 0], 0.34);
+  const defs = dimmed ? "" : `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${cHi}"/><stop offset="55%" stop-color="${hex}"/><stop offset="100%" stop-color="${cBot}"/></linearGradient></defs>`;
+  const ledCol = dimmed ? "rgba(115,122,138,0.5)" : (spinning ? "rgba(56,173,250,0.98)" : (active ? "rgba(46,217,112,0.98)" : "rgba(230,237,250,0.88)"));
+  const dash = dimmed ? ' stroke-dasharray="3.5 2.5"' : "";
+  let out = `<svg class="afc-reel" width="${w}" height="${h}" viewBox="0 0 100 118" aria-hidden="true">${defs}`;
+  // Active open-front green U-bracket wrap
+  if (active && !dimmed) {
+    out += `<path d="M16,28 L16,80 Q16,95 31,95 L69,95 Q84,95 84,80 L84,28" fill="none" stroke="rgba(33,196,94,0.92)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`;
+  }
+  // 1. Top PTFE stub + filament strand
+  out += `<rect x="46" y="2" width="8" height="16" rx="4" fill="rgba(153,166,184,${dimmed ? 0.16 : 0.28})" stroke="rgba(184,194,209,${dimmed ? 0.32 : 0.55})" stroke-width="1.2"/>`;
+  if (!dimmed) {
+    out += `<line x1="50" y1="3" x2="50" y2="28" stroke="${hex}" stroke-width="4.2" stroke-opacity="0.96"/>`;
+    if (anim) {
+      out += `<line class="feed-pulse-anim" x1="50" y1="3" x2="50" y2="28" stroke="rgba(255,255,255,0.78)" stroke-width="2.2" stroke-dasharray="3.5 4.5"/>`;
+    }
+  }
+  // 2. Rounded rectangular toolhead body
+  out += `<rect x="22" y="18" width="56" height="71" rx="9" fill="rgba(44,49,61,${dimmed ? 0.26 : 0.96})" stroke="rgba(153,166,186,${dimmed ? 0.5 : 0.88})" stroke-width="1.8"${dash}/>`;
+  // 3. Brow status LED bar
+  out += `<rect x="37" y="24" width="26" height="4" rx="2" fill="${ledCol}"/>`;
+  // 4. Large clean rectangular filament window (no fill-level gauge)
+  if (dimmed) {
+    out += `<rect x="29" y="34" width="42" height="46" rx="6" fill="rgba(82,89,102,0.18)" stroke="rgba(140,153,168,0.4)" stroke-width="1.3" stroke-dasharray="3 2.5"/>`;
+  } else {
+    out += `<rect x="29" y="34" width="42" height="46" rx="6" fill="url(#${gid})" stroke="${edge}" stroke-width="1.4"/>`;
+  }
+  // 5. Minimal tapered brass nozzle + filament tip bead
+  out += `<polygon points="43,89 57,89 52,106 48,106" fill="${dimmed ? "rgba(82,89,102,0.3)" : "rgba(194,161,87,0.96)"}" stroke="rgba(148,158,179,${dimmed ? 0.45 : 0.82})" stroke-width="1.3"/>`;
+  if (!dimmed) out += `<circle cx="50" cy="109" r="3" fill="${hex}" fill-opacity="0.98"/>`;
+  return out + `</svg>`;
+}
+
 function spoolSvg(size, hex, opts = {}) {
+  if (opts.showFeed && (sim.iconStyle === "toolhead" || (sim.iconStyle === "auto" && opts.isStandalone))) {
+    return toolheadSvg(size, hex, opts);
+  }
   const { dimmed = false, active = false, fill = 1, spinning = false, showFeed = false } = opts;
   const w = (showFeed && size >= 34) ? Math.round(size * 0.96) : size;
   const h = (showFeed && size >= 34) ? Math.round(size * 1.18) : size;
@@ -1567,6 +1818,8 @@ const sim = {
   textScale: 12,
   highContrast: false,
   layoutMode: "auto",
+  iconStyle: "spool",
+  hybridFilter: "all",
   animations: false,
   animationMode: "off",
   settingsTab: "display",
@@ -1666,6 +1919,80 @@ function showFeedback(text) {
   }, 2600);
 }
 
+function filterGroups() {
+  const lanes = sim.lanes;
+  if (!lanes.length) return [];
+  const hasStandalone = lanes.some(l => l.isStandalone);
+  const mmuLanes = lanes.filter(l => !l.isStandalone);
+  if (!mmuLanes.length) return [];
+  const mmuGroups = new Map();
+  for (const l of mmuLanes) {
+    const extK = l.extruder || "";
+    const unitK = l.unit || "";
+    const key = (extK && unitK) ? `eu:${extK}|${unitK}` : extK ? `ext:${extK}` : unitK ? `unit:${unitK}` : "units";
+    if (!mmuGroups.has(key)) mmuGroups.set(key, []);
+    mmuGroups.get(key).push(l);
+  }
+  if (hasStandalone && mmuGroups.size === 1) {
+    return [["all", "All"], ["units", "Units"], ["toolheads", "Toolheads"]];
+  }
+  const isTc = sim.scenario === "toolchanger" || sim.scenario === "hybrid" || sim.scenario === "multi_mmu" || sim.scenario === "mega" || sim.scenario === "custom_topology" || new Set(lanes.map(l => l.extruder).filter(Boolean)).size > 1;
+  if (!isTc || (mmuGroups.size <= 1 && !hasStandalone)) return [];
+  const unitCounts = new Map();
+  for (const gl of mmuGroups.values()) {
+    const u = gl[0].unit || "";
+    if (u) unitCounts.set(u, (unitCounts.get(u) || 0) + 1);
+  }
+  const groups = [["all", `All (${lanes.length})`]];
+  for (const [key, gl] of mmuGroups.entries()) {
+    const u = gl[0].unit || "";
+    const e = gl[0].extruder || "";
+    const base = (u && unitCounts.get(u) === 1) ? u.replace(/_/g, " ") : (u && e) ? `${u.replace(/_/g, " ")} · ${e}` : (e || "Units");
+    groups.push([key, `${base} (${gl.length})`]);
+  }
+  if (hasStandalone) {
+    groups.push(["toolheads", `Toolheads (${lanes.filter(l => l.isStandalone).length})`]);
+  }
+  return groups;
+}
+
+function isHybridSetup() {
+  return filterGroups().length > 0;
+}
+
+function lanesForFilter(mode) {
+  if (mode === "all") return sim.lanes;
+  if (mode === "units") return sim.lanes.filter(l => !l.isStandalone);
+  if (mode === "toolheads") return sim.lanes.filter(l => l.isStandalone);
+  if (mode.startsWith("eu:")) {
+    const [extK, unitK] = mode.slice(3).split("|");
+    return sim.lanes.filter(l => !l.isStandalone && (l.extruder || "") === extK && (l.unit || "") === unitK);
+  }
+  if (mode.startsWith("ext:")) {
+    const extK = mode.slice(4);
+    return sim.lanes.filter(l => !l.isStandalone && (l.extruder || "") === extK);
+  }
+  if (mode.startsWith("unit:")) {
+    const unitK = mode.slice(5);
+    return sim.lanes.filter(l => !l.isStandalone && (l.unit || "") === unitK);
+  }
+  return sim.lanes;
+}
+
+function filterPillStatus(key) {
+  if (key === "all") return ["", ""];
+  const gl = lanesForFilter(key);
+  if (gl.some(l => l.status === "error")) return ["afc-pill-error", "! "];
+  if (gl.some(l => l.status === "on_shuttle" || (l.active && l.status !== "docked"))) return ["afc-pill-active", "● "];
+  if (gl.some(l => sim.nextLane && l.name === sim.nextLane)) return ["afc-pill-next", "→ "];
+  return ["", ""];
+}
+
+function visibleLanes() {
+  if (!filterGroups().length) return sim.lanes;
+  return lanesForFilter(sim.hybridFilter);
+}
+
 function applyScenario(scenario) {
   clearTimeout(sim.smartPending);
   sim.smartPending = null;
@@ -1676,6 +2003,7 @@ function applyScenario(scenario) {
   clearTimeout(sim.refreshTimer);
   sim.motionTimer = sim.refreshTimer = null;
   sim.scenario = scenario;
+  sim.hybridFilter = "all";
   sim.currentPage = 0;
   sim.lanes = makeSampleLanes(sim.laneCount);
   sim.leds = true;
@@ -1709,6 +2037,122 @@ function applyScenario(scenario) {
   } else if (scenario === "bypass" || scenario === "physical") {
     sim.bypassActive = true;
     sim.lanes.forEach(l => { if (l.active) { l.active = false; l.status = "ready"; } });
+  } else if (scenario === "toolchanger") {
+    sim.iconStyle = "auto";
+    sim.lanes = makeSampleLanes(sim.laneCount).map((l, i) => ({
+      ...l,
+      material: l.material || "ASA",
+      weight: l.weight || 480,
+      status: i === 1 ? "on_shuttle" : "docked",
+      active: i === 1,
+      isStandalone: true,
+      virtualToolStart: true,
+      extruder: i === 0 ? "extruder" : `extruder${i}`,
+      unit: `T${i}`,
+    }));
+    sim.nextLane = sim.lanes.length > 2 ? sim.lanes[2].name : null;
+  } else if (scenario === "hybrid") {
+    sim.iconStyle = "auto";
+    const base = makeSampleLanes(6);
+    const mmu = base.slice(0, 4).map((l, i) => ({
+      ...l,
+      status: i === 0 ? "docked" : (i === 3 ? "empty" : "ready"),
+      active: false,
+      isStandalone: false,
+      extruder: "extruder",
+      unit: "BoxTurtle",
+    }));
+    const heads = base.slice(4, 6).map((l, i) => ({
+      ...l,
+      name: `lane${5 + i}`,
+      display: `Lane ${5 + i}`,
+      tool: `T${4 + i}`,
+      status: i === 0 ? "on_shuttle" : "docked",
+      active: i === 0,
+      isStandalone: true,
+      virtualToolStart: true,
+      extruder: `extruder${i + 1}`,
+      unit: `T${4 + i}`,
+    }));
+    sim.lanes = [...mmu, ...heads];
+    sim.nextLane = "lane2";
+  } else if (scenario === "multi_mmu") {
+    sim.iconStyle = "auto";
+    const base = makeSampleLanes(7);
+    const t1 = base.slice(0, 4).map((l, i) => ({
+      ...l,
+      status: i === 0 ? "docked" : (i === 3 ? "empty" : "ready"),
+      active: false,
+      isStandalone: false,
+      extruder: "extruder",
+      unit: "Turtle 1",
+    }));
+    const n1 = base.slice(4, 6).map((l, i) => ({
+      ...l,
+      status: i === 0 ? "on_shuttle" : "ready",
+      active: i === 0,
+      isStandalone: false,
+      extruder: "extruder1",
+      unit: "NightOwl",
+    }));
+    const s1 = base.slice(6, 7).map(l => ({
+      ...l,
+      material: l.material || "ASA",
+      weight: l.weight || 880,
+      status: "docked",
+      active: false,
+      isStandalone: true,
+      virtualToolStart: true,
+      extruder: "extruder2",
+      unit: "T6",
+    }));
+    sim.lanes = [...t1, ...n1, ...s1];
+    sim.nextLane = "lane2";
+  } else if (scenario === "mega") {
+    sim.iconStyle = "auto";
+    const palette = ["#1A1A1A", "#FB8C00", "#FFFFFF", "#43A047", "#E53935", "#1E88E5", "#FDD835", "#8E24AA", "#00ACC1", "#808080"];
+    const mats = ["PLA", "PETG", "PLA", "ABS", "ASA", "PLA+", "PETG", "TPU"];
+    const units = [["BT-554", "extruder"], ["AMS", "extruder1"], ["ViViD", "extruder2"], ["ACE", "extruder3"]];
+    const lanes = [];
+    let n = 1;
+    for (const [unit, ext] of units) {
+      for (let i = 0; i < 4; i++, n++) {
+        const empty = (unit === "BT-554" && i === 3) || (unit === "ACE" && i === 3);
+        const onShuttle = (unit === "ViViD" && i === 0);
+        const docked = (unit === "ACE" && i === 0);
+        lanes.push({
+          name: `lane${n}`, display: `Lane ${n}`, tool: `T${n - 1}`, unit,
+          color: empty ? "#78909C" : palette[(n - 1) % palette.length],
+          material: empty ? "" : mats[(n - 1) % mats.length],
+          weight: empty ? null : 420 + ((n * 73) % 580),
+          spoolId: empty ? null : n,
+          status: onShuttle ? "on_shuttle" : docked ? "docked" : empty ? "empty" : "ready",
+          active: onShuttle,
+          isStandalone: false,
+          extruder: ext,
+          temp: 210 + ((n % 3) * 20),
+          prep: !empty, hub: onShuttle || docked, runout: null,
+        });
+      }
+    }
+    for (let i = 0; i < 2; i++, n++) {
+      lanes.push({
+        name: `lane${n}`, display: `Lane ${n}`, tool: `T${n - 1}`, unit: `T${n - 1}`,
+        color: i === 0 ? "#E53935" : "#F48FB1",
+        material: i === 0 ? "ASA" : "PLA",
+        weight: 650 + i * 120,
+        spoolId: n,
+        status: "docked",
+        active: false,
+        isStandalone: true,
+        virtualToolStart: true,
+        extruder: `extruder${4 + i}`,
+        temp: i === 0 ? 260 : 210,
+        prep: true, hub: true, runout: null,
+      });
+    }
+    sim.lanes = lanes;
+    sim.nextLane = "lane2";
   } else if (scenario === "offline") {
     sim.available = false;
   }
@@ -1751,21 +2195,31 @@ function finishMotion(delay, update) {
   }, delay);
 }
 
+function isMultiHeadScenario() {
+  return ["toolchanger", "hybrid", "multi_mmu", "mega", "custom_topology"].includes(sim.scenario);
+}
+
 function simulateLoad(lane) {
   logGcode(`CHANGE_TOOL LANE=${lane.name}`, "Load to toolhead");
   showFeedback(`Loading ${lane.display}...`);
-  sim.lanes.forEach(l => { if (l.active) { l.active = false; l.status = "ready"; } });
+  const multiHead = isMultiHeadScenario();
+  sim.lanes.forEach(l => {
+    if (l.active) {
+      l.active = false;
+      l.status = (multiHead && (l.isStandalone || (l.extruder && l.extruder !== lane.extruder))) ? "docked" : "ready";
+    }
+  });
   lane.status = "busy";
   sim.busyStage = `Loading ${lane.display}`;
   if (!lane.material) lane.material = "PLA";
   render();
   finishMotion(750, () => {
-    lane.status = "loaded";
+    lane.status = multiHead ? "on_shuttle" : "loaded";
     lane.active = true;
     sim.loadTarget = sim.nozzleTarget = sim.nozzleTemp = lane.temp || defaultTempsForMaterial(lane.material)[0];
     sim.nozzleCold = false;
     sim.busyStage = "";
-    sim.scenario = "normal";
+    if (!multiHead) sim.scenario = "normal";
   });
 }
 
@@ -1773,6 +2227,8 @@ function simulateUnload() {
   const active = sim.lanes.find(l => l.active);
   const target = {last: sim.loadTarget, standby: sim.standbyTemp, off: 0}[sim.afterUnload];
   const mode = sim.afterUnload;
+  const multiHead = isMultiHeadScenario();
+  const heater = (multiHead && active?.extruder) ? active.extruder : "extruder";
   logGcode("TOOL_UNLOAD", active ? `Unload ${active.display}` : "Unload toolhead");
   if (active) {
     showFeedback(`Unloading ${active.display}...`);
@@ -1783,16 +2239,45 @@ function simulateUnload() {
       active.active = false;
       active.status = "ready";
       sim.busyStage = "";
-      if (!sim.errorState) sim.scenario = "unloaded";
+      if (!sim.errorState && !multiHead) sim.scenario = "unloaded";
       if (mode === sim.afterUnload && (mode !== "standby" || target === sim.standbyTemp)
           && !actionsLocked() && !sim.errorState && !sim.bypassActive && !sim.lanes.some(l => l.active)
           && Number.isFinite(target) && target < sim.nozzleTarget && target < sim.nozzleTemp) {
         sim.nozzleTarget = target;
-        logGcode(`SET_HEATER_TEMPERATURE HEATER=extruder TARGET=${target}`, "After manual unload");
+        logGcode(`SET_HEATER_TEMPERATURE HEATER=${heater} TARGET=${target}`, "After manual unload");
       }
       sim.loadTarget = null;
     });
   }
+}
+
+function simulateDock() {
+  const active = sim.lanes.find(l => l.active);
+  logGcode("AFC_UNSELECT_TOOL", active ? `Dock ${active.display}` : "Dock toolhead");
+  if (!active) return;
+  showFeedback(`Docking ${active.display}...`);
+  active.status = "busy";
+  sim.busyStage = `Docking ${active.display}`;
+  render();
+  finishMotion(600, () => {
+    active.active = false;
+    active.status = "docked";
+    sim.busyStage = "";
+  });
+}
+
+function simulatePickup(lane) {
+  logGcode(`AFC_SELECT_TOOL TOOL=${lane.extruder || lane.name}`, `Pick up ${lane.display}`);
+  showFeedback(`Picking up ${lane.extruder || lane.display}...`);
+  sim.lanes.forEach(l => { if (l.active) { l.active = false; l.status = l.isStandalone ? "docked" : "ready"; } });
+  lane.status = "busy";
+  sim.busyStage = `Picking up ${lane.extruder || lane.display}`;
+  render();
+  finishMotion(600, () => {
+    lane.active = true;
+    lane.status = "on_shuttle";
+    sim.busyStage = "";
+  });
 }
 
 function simulateEject(lane) {
@@ -1858,6 +2343,8 @@ function simulateClearSpool(lane) {
 }
 
 function visualStateFor(lane) {
+  if (lane.status === "on_shuttle") return "loaded";
+  if (lane.status === "docked") return sim.nextLane === lane.name ? "next" : "ready";
   if (sim.nextLane === lane.name && !lane.active && lane.status === "ready") {
     return "next";
   }
@@ -1865,6 +2352,8 @@ function visualStateFor(lane) {
 }
 
 function badgeTextFor(lane) {
+  if (lane.status === "on_shuttle") return "✓ ACTIVE";
+  if (lane.status === "docked") return sim.nextLane === lane.name ? "→ UP NEXT" : "● DOCKED";
   if (visualStateFor(lane) === "next") {
     return "→ UP NEXT";
   }
@@ -1937,6 +2426,8 @@ function renderSettings(root, layout, inline, small) {
         () => { sim.textScale = pt; }, pt > layout.maxFontPt)).join(""));
     body += row("Lane layout", [["auto", "Auto"], ["vertical", "Lanes"], ["grid", "Grid"]].map(([key, label]) =>
       button("layout" + key, label, sim.layoutMode === key, () => { sim.layoutMode = key; })).join(""));
+    body += row("Icon style", [["auto", "Auto"], ["spool", "Spool"], ["toolhead", "Toolhead"]].map(([key, label]) =>
+      button("icon" + key, label, sim.iconStyle === key, () => { sim.iconStyle = key; })).join(""));
     body += row("Contrast",
       button("hcOffBtn", "Standard", !sim.highContrast, () => { sim.highContrast = false; }) +
       button("hcOnBtn", "High", sim.highContrast, () => { sim.highContrast = true; }));
@@ -2047,6 +2538,10 @@ function renderTools(root, layout, narrow) {
     if (!sim.available) {
       message = "Waiting for printer status…";
       body = "";
+    } else if (sim.lanes.some(l => l.isStandalone)) {
+      body += sim.lanes.filter(l => l.isStandalone).map(l =>
+        `<div>${l.extruder || l.unit} · ${l.status === "on_shuttle" ? "On shuttle" : "Docked"} · Start ${l.virtualToolStart ? "(virtual) " : ""}${l.prep ? "Yes" : "No"}</div>`
+      ).join("");
     }
   } else if (section === "lane") {
     if (!sim.confirmation && !sim.toolMessage && !locked()) message = loaded ? "Unload before moving." : "Distance in mm";
@@ -2073,11 +2568,24 @@ function renderTools(root, layout, narrow) {
       action("reset", "Reset AFC", "RESET_FAILURE", () => {
         sim.errorState = false; sim.message = "";
       }, !sim.errorState || loaded);
+    if (lane.isStandalone && lane.virtualToolStart) {
+      const present = !!lane.prep;
+      const sensor = `${lane.extruder || lane.unit}_tool_start`;
+      body += `<div class="tool-grid">` +
+        action("vstart_on", "Filament present", `SET_FILAMENT_SENSOR SENSOR=${sensor} ENABLE=1`, () => { lane.prep = true; }, present) +
+        action("vstart_off", "Filament absent", `SET_FILAMENT_SENSOR SENSOR=${sensor} ENABLE=0`, () => { lane.prep = false; }, !present) +
+        `</div>`;
+    }
   } else {
     body = `<div class="tool-grid">` +
       action("led", sim.leds ? "LEDs off" : "LEDs on", sim.leds ? "TURN_OFF_AFC_LED" : "TURN_ON_AFC_LED",
         () => { sim.leds = !sim.leds; }) +
       action("calibrate", "Calibration", "AFC_CALIBRATION", null, loaded) +
+      action("prep", "Prep", "PREP", null, loaded, "Run AFC startup prep") +
+      (sim.lanes.some(l => l.isStandalone)
+        ? action("tool_led_on", "Tool LED on", `AFC_SET_TOOLHEAD_LED MAP=${lane.tool} TURN_ON=1`, null, false) +
+          action("tool_led_off", "Tool LED off", `AFC_SET_TOOLHEAD_LED MAP=${lane.tool} TURN_ON=0`, null, false)
+        : "") +
       ["Cut", "Brush", "Kick", "Purge", "Park"].map(name => action(name.toLowerCase(), name,
         "AFC_" + (name === "Purge" ? "POOP" : name.toUpperCase()), null, false, "Macro may move or heat")).join("") + "</div>";
   }
@@ -2196,7 +2704,10 @@ function render() {
   screen.style.width = `${sim.width}px`;
   screen.style.height = `${sim.height}px`;
 
-  const layout = computeLayout(sim.width, sim.height, sim.lanes.length, sim.textScale, sim.layoutMode);
+  const validFilterKeys = new Set(filterGroups().map(([k]) => k));
+  if (sim.hybridFilter !== "all" && !validFilterKeys.has(sim.hybridFilter)) sim.hybridFilter = "all";
+  const visLanes = visibleLanes();
+  const layout = computeLayout(sim.width, sim.height, visLanes.length || sim.lanes.length, sim.textScale, sim.layoutMode);
   const isPortrait = sim.height > sim.width;
 
   const dynKey = `${layout.tier}:${layout.textScale}`;
@@ -2726,14 +3237,16 @@ function render() {
       const b = sim.lanes.find(l => l.name === lane.runout);
       subParts.push(`Backup: ${b ? b.display : lane.runout}`);
     }
-    if (showUnit) subParts.push(lane.unit);
+    if (showUnit && lane.unit !== lane.tool) subParts.push(lane.unit);
 
     const locked = actionsLocked() || sim.bypassActive;
     const armed = sim.confirmation?.action;
-    const showPreheat = !locked && sim.nozzleCold && (lane.active || lane.status === "ready");
+    const heaterLbl = (lane.isStandalone && lane.extruder) ? lane.extruder : "Nozzle";
+    const isLoadable = lane.active || lane.status === "ready" || lane.status === "docked" || lane.status === "on_shuttle";
+    const showPreheat = !locked && sim.nozzleCold && isLoadable;
     const preheatTemp = lane.temp >= 170 ? Math.min(lane.temp, 320) : 200;
     const preheatBedTemp = Math.min(160, lane.bedTemp || 0);
-    const showPreheatBed = !locked && sim.bedCold !== false && preheatBedTemp > 0 && (lane.active || lane.status === "ready");
+    const showPreheatBed = !locked && sim.bedCold !== false && preheatBedTemp > 0 && isLoadable;
 
     let noticeHtml = "";
     if (sim.feedbackText) {
@@ -2748,7 +3261,7 @@ function render() {
     } else if (sim.busyStage) {
       noticeHtml = `<div class="afc-notice-banner afc-notice-info">AFC working: ${sim.busyStage}</div>`;
     } else if (showPreheat) {
-      noticeHtml = `<div class="afc-notice-banner afc-notice-warn">Nozzle is cold (24°C) — heat before swapping.</div>`;
+      noticeHtml = `<div class="afc-notice-banner afc-notice-warn">${heaterLbl} is cold (24°C) — heat before swapping.</div>`;
     } else if (lane.status === "empty") {
       noticeHtml = `<div class="afc-notice-banner afc-notice-info">Insert filament into ${lane.display} to auto-prep.</div>`;
     } else if (armed === "eject") {
@@ -2756,10 +3269,24 @@ function render() {
     }
 
     let pLabel, pCls, pDis, pIcon, pHex, sLabel, sCls, sDis, sIcon, sHex;
-    if (lane.active) {
+    const standaloneShuttle = lane.isStandalone && lane.status === "on_shuttle";
+    const standaloneDocked = lane.isStandalone && lane.status === "docked";
+    if (standaloneShuttle) {
+      pLabel = armed === "dock" ? "Tap Again to Dock" : "Dock Tool"; pCls = "afc-btn-warn"; pDis = locked; pIcon = "unload"; pHex = "#FB8C00";
+      if (lane.status === "error" || sim.errorState) {
+        sLabel = armed === "reset" ? "Tap Again to Reset" : "Reset AFC"; sCls = "afc-btn-danger"; sDis = locked; sIcon = "reset"; sHex = "#FFFFFF";
+      } else {
+        sLabel = "On Shuttle"; sCls = "afc-btn-secondary"; sDis = true; sIcon = "unload"; sHex = "#2196F3";
+      }
+    } else if (standaloneDocked) {
+      pLabel = armed === "pickup" ? "Tap Again to Pick Up" : "Pick Up Tool"; pCls = "afc-btn-primary"; pDis = locked; pIcon = "load"; pHex = "#4CAF50";
+      sLabel = "Docked"; sCls = "afc-btn-secondary"; sDis = true; sIcon = "load"; sHex = "#2196F3";
+    } else if (lane.active) {
       pLabel = armed === "unload" ? "Tap Again to Unload" : "Unload Toolhead"; pCls = "afc-btn-warn"; pDis = locked; pIcon = "unload"; pHex = "#FB8C00";
       if (lane.status === "error" || sim.errorState) {
         sLabel = armed === "reset" ? "Tap Again to Reset" : "Reset AFC"; sCls = "afc-btn-danger"; sDis = locked; sIcon = "reset"; sHex = "#FFFFFF";
+      } else if (lane.status === "on_shuttle" && (sim.scenario === "multi_mmu" || sim.scenario === "hybrid" || sim.scenario === "mega" || sim.scenario === "custom_topology")) {
+        sLabel = armed === "dock" ? "Tap Again to Dock" : "Dock Tool"; sCls = "afc-btn-warn"; sDis = locked; sIcon = "unload"; sHex = "#FB8C00";
       } else {
         sLabel = "Unload First"; sCls = "afc-btn-secondary"; sDis = true;
         sIcon = "eject"; sHex = "#2196F3";
@@ -2788,7 +3315,7 @@ function render() {
       <div class="afc-page" style="padding:${layout.outerMargin}px; gap:${layout.cardSpacing}px;">
         <div class="afc-detail-header">
           <div class="afc-detail-identity">
-            <div class="afc-spool-swatch">${spoolSvg(swatchDia, lane.color, { dimmed, active: lane.active, fill: fillFraction(lane.weight), spinning: lane.status === "busy", showFeed: true })}</div>
+            <div class="afc-spool-swatch">${spoolSvg(swatchDia, lane.color, { dimmed, active: lane.active, fill: fillFraction(lane.weight), spinning: lane.status === "busy", showFeed: true, isStandalone: lane.isStandalone })}</div>
             <div class="afc-detail-text">
               <div class="afc-detail-title">${lane.display} · ${lane.tool}</div>
               <div class="afc-detail-subtitle">${subParts.join(" · ")}</div>
@@ -2798,7 +3325,7 @@ function render() {
         </div>
         <div class="afc-detail-scroll" style="gap:${layout.cardSpacing}px;">
         ${noticeHtml}
-        ${(showPreheat || showPreheatBed) ? `<div class="afc-choice-row">${showPreheat ? `<button class="afc-edit-btn afc-btn-warn" id="preheatBtn">Heat Nozzle to ${preheatTemp}°C</button>` : ""}${showPreheatBed ? `<button class="afc-edit-btn afc-btn-warn" id="preheatBedBtn">Heat Bed to ${preheatBedTemp}°C</button>` : ""}</div>` : ""}
+        ${(showPreheat || showPreheatBed) ? `<div class="afc-choice-row">${showPreheat ? `<button class="afc-edit-btn afc-btn-warn" id="preheatBtn">Heat ${heaterLbl} to ${preheatTemp}°C</button>` : ""}${showPreheatBed ? `<button class="afc-edit-btn afc-btn-warn" id="preheatBedBtn">Heat Bed to ${preheatBedTemp}°C</button>` : ""}</div>` : ""}
         <div class="afc-action-box ${shortDetail ? "short" : layout.stackDetailActions ? "vertical" : ""}" style="gap:${layout.cardSpacing}px;">
           <button class="afc-action-btn ${inlineCls} ${pCls}" id="primaryBtn" ${pDis ? "disabled" : ""}>${actionIconSvg(pIcon, iconPx, pHex)}<span>${pLabel}</span></button>
           <button class="afc-action-btn ${inlineCls} ${sCls}" id="secondaryBtn" ${sDis ? "disabled" : ""}>${actionIconSvg(sIcon, iconPx, sHex)}<span>${sLabel}</span></button>
@@ -2814,10 +3341,13 @@ function render() {
 
     if (showPreheat) {
       document.getElementById("preheatBtn").onclick = () => {
-        logGcode(`M104 S${preheatTemp}`, "Preheat nozzle");
+        const cmd = (lane.isStandalone && lane.extruder)
+          ? `SET_HEATER_TEMPERATURE HEATER=${lane.extruder} TARGET=${preheatTemp}`
+          : `M104 S${preheatTemp}`;
+        logGcode(cmd, "Preheat nozzle");
         sim.nozzleTarget = sim.nozzleTemp = preheatTemp;
         sim.nozzleCold = false;
-        showFeedback(`Heating nozzle to ${preheatTemp}°C...`);
+        showFeedback(`Heating ${heaterLbl.toLowerCase()} to ${preheatTemp}°C...`);
         render();
       };
     }
@@ -2831,7 +3361,11 @@ function render() {
     }
     document.getElementById("primaryBtn").onclick = () => {
       if (locked) return;
-      if (lane.active) {
+      if (standaloneShuttle) {
+        if (confirmed("dock", lane)) simulateDock();
+      } else if (standaloneDocked) {
+        if (confirmed("pickup", lane)) simulatePickup(lane);
+      } else if (lane.active) {
         if (confirmed("unload", lane)) simulateUnload();
       } else if (lane.status === "error" || sim.errorState) {
         if (confirmed("reset", lane)) simulateReset();
@@ -2843,8 +3377,16 @@ function render() {
     };
     document.getElementById("secondaryBtn").onclick = () => {
       if (locked || sDis) return;
-      if (lane.active) {
-        if (confirmed("reset", lane)) simulateReset();
+      if (standaloneShuttle) {
+        if (lane.status === "error" || sim.errorState) {
+          if (confirmed("reset", lane)) simulateReset();
+        }
+      } else if (lane.active) {
+        if (lane.status === "error" || sim.errorState) {
+          if (confirmed("reset", lane)) simulateReset();
+        } else if (lane.status === "on_shuttle" && (sim.scenario === "multi_mmu" || sim.scenario === "hybrid" || sim.scenario === "mega" || sim.scenario === "custom_topology")) {
+          if (confirmed("dock", lane)) simulateDock();
+        }
       } else if (lane.status === "empty" && !sim.errorState) {
         clearConfirmation();
         simulateLoad(lane);
@@ -2871,8 +3413,9 @@ function render() {
   const nextObj = sim.nextLane ? sim.lanes.find(l => l.name === sim.nextLane) : null;
   const nextSuffix = (nextObj && !nextObj.active) ? ` · Next: ${nextObj.display}` : "";
 
-  let dotColor = "#78909C", headerText = `No Filament Loaded${nextSuffix}`, qLabel = "Prep", qCls = "", qDis = actionsLocked() || sim.bypassActive;
-  const action = active ? "unload" : "reset";
+  let dotColor = "#78909C", headerText = `No Filament Loaded${nextSuffix}`, qLabel = "", qCls = "", qDis = actionsLocked() || sim.bypassActive;
+  const standaloneActive = !!(active && active.isStandalone && active.status === "on_shuttle");
+  const action = active ? (standaloneActive ? "dock" : "unload") : "reset";
   const headerArmed = sim.confirmation?.action === action;
   if (sim.errorState) {
     dotColor = "#E53935";
@@ -2890,8 +3433,8 @@ function render() {
     headerText = sim.scenario === "physical" ? "Physical bypass active" : "Bypass On";
   } else if (active) {
     dotColor = active.color;
-    headerText = `${sim.isPrinting ? "Printing" : "Loaded"}: ${active.display}${active.material ? " · " + active.material : ""}${nextSuffix}`;
-    qLabel = headerArmed ? "Tap Again" : "Unload";
+    headerText = `${sim.isPrinting ? "Printing" : (active.status === "on_shuttle" ? "On Shuttle" : "Loaded")}: ${active.display}${active.material ? " · " + active.material : ""}${nextSuffix}`;
+    qLabel = headerArmed ? "Tap Again" : (standaloneActive ? "Dock" : "Unload");
     qCls = headerArmed ? "afc-quick-warn afc-armed" : "afc-quick-warn";
   }
 
@@ -2921,13 +3464,13 @@ function render() {
     } else if (narrow) headerText = laneId || "Idle";
     else if (shortStatus && !active) headerText = "Unloaded";
     else if (active && compact && layout.textScale >= 14) headerText = active.display;
-    else if (active && (compact || (shortStatus && layout.textScale >= 14))) headerText = `Loaded: ${active.display}`;
+    else if (active && (compact || (shortStatus && layout.textScale >= 14))) headerText = `${active.status === "on_shuttle" ? "On Shuttle" : "Loaded"}: ${active.display}`;
   }
   if (enabling) headerText = narrow ? "Bypass?" : "Enable bypass?";
   if (returning) headerText = narrow ? "Path clear?" : shortStatus && layout.textScale >= 16 ? "Remove filament" : "Remove filament first";
   if (pending) headerText = narrow ? "Waiting…" : sim.bypassActive ? "Returning to AFC…" : "Enabling bypass…";
-  const quickHint = {Prep: "Run AFC Prep", Unload: "Unload Toolhead"}[qLabel];
-  const quickContent = quickHint ? actionIconSvg(qLabel.toLowerCase(), 26, "currentColor") : qLabel;
+  const quickHint = {Unload: "Unload Toolhead", Dock: "Dock Toolhead"}[qLabel];
+  const quickContent = quickHint ? actionIconSvg(qLabel === "Dock" ? "unload" : qLabel.toLowerCase(), 26, "currentColor") : qLabel;
   const quickAttrs = quickHint ? ` aria-label="${qLabel}" title="${quickHint}"` : "";
   const counter = sim.isPrinting && !sim.errorState && !sim.busyStage && !sim.bypassActive;
   if (counter) {
@@ -2935,7 +3478,7 @@ function render() {
     headerText = (stacked ? "Print" : "Printing") + (laneId ? " " + laneId : "") +
       (stacked ? "\n" : " · ") + (limited ? "" : "Tool changes ") + "12/48";
   }
-  const showQuick = !counter && !sim.bypassActive && !pending && !enabling;
+  const showQuick = !!qLabel && !counter && !sim.bypassActive && !pending && !enabling;
   const showBypass = !counter && sim.scenario !== "physical" && !(headerArmed && active);
   const bypassLabel = pending ? "Waiting…" : enabling ? "Tap Again" : returning ? "Use AFC" : sim.bypassActive ? "Bypass On" : "Bypass Off";
   const bypassStyle = enabling ? "afc-armed" : returning ? "" : "afc-header-icon";
@@ -2945,7 +3488,17 @@ function render() {
     <path d="M7 21v-4c0-3 1-4 3-6l9-8m-7 0h7v7"/>
   </svg>`;
   const start = sim.currentPage * layout.lanesPerPage;
-  const pageLanes = sim.lanes.slice(start, start + layout.lanesPerPage);
+  const pageLanes = visLanes.slice(start, start + layout.lanesPerPage);
+  const groups = filterGroups();
+  const showHybrid = groups.length > 0;
+  const scrollFilters = groups.length > 4 || (groups.length > 3 && layout.panelWidth < 560);
+  const hybridFilterHtml = showHybrid ? `
+    <div class="afc-filter-bar" style="${!scrollFilters ? `display:grid; grid-template-columns:repeat(${groups.length}, minmax(0, 1fr));` : "display:flex; overflow-x:auto;"} gap:6px; padding:0;">
+      ${groups.map(([k, lbl]) => {
+        const [pCls, pfx] = filterPillStatus(k);
+        return `<button class="afc-choice-btn ${pCls} ${sim.hybridFilter === k ? "afc-choice-current active" : ""}" data-hybrid-filter="${k}" style="${scrollFilters ? "flex:0 0 auto; white-space:nowrap; padding:4px 12px;" : ""}">${pfx}${lbl}</button>`;
+      }).join("")}
+    </div>` : "";
 
   const pagerHtml = (enabling || returning || pending || headerArmed) && compact ? "" : compact ? `
     <button class="afc-pager-btn afc-page-cycle" id="nextPageBtn" title="Next page (wraps to first)">${sim.currentPage + 1}/${layout.totalPages} ▶</button>` : layout.totalPages > 1 ? `
@@ -2958,19 +3511,36 @@ function render() {
   const stackMeta = layout.verticalCards && layout.rows === 1;
   const hasWeight = lane => layout.showWeight && lane.weight && lane.status !== "empty";
   const reserveWeight = stackMeta && pageLanes.some(hasWeight);
-  const cardsHtml = pageLanes.map(lane => {
+  const cols = layout.columns;
+  const totalOnPage = pageLanes.length;
+  const useHalfCols = Array.from({ length: layout.rows }, (_, r) => Math.min(cols, totalOnPage - r * cols) < cols).some(Boolean);
+  const singleCard = totalOnPage === 1 && layout.panelWidth > 360;
+  const placementStyle = idx => {
+    const row = Math.floor(idx / cols);
+    const col = idx % cols;
+    const parts = [];
+    if (singleCard) parts.push("max-width:340px", "width:100%", "justify-self:center");
+    if (useHalfCols) {
+      const inRow = Math.min(cols, totalOnPage - row * cols);
+      const offset = inRow < cols ? (cols - inRow) : 0;
+      parts.push(`grid-column:${offset + col * 2 + 1} / span 2`, `grid-row:${row + 1}`);
+    }
+    return parts.join(";");
+  };
+  const cardsHtml = pageLanes.map((lane, idx) => {
     const dimmed = lane.status === "empty";
     const weightHtml = hasWeight(lane)
       ? `<span class="afc-lane-weight">${stackMeta ? "" : "· "}${lane.weight}g</span>`
       : reserveWeight ? '<span class="afc-lane-weight" aria-hidden="true">&nbsp;</span>' : "";
     const unitHtml = (showUnit && layout.showUnitLabel)
       ? `<span class="afc-lane-unit">${lane.unit}</span>` : "";
-    const svgHtml = spoolSvg(layout.swatchSize, lane.color, { dimmed, active: lane.active, fill: fillFraction(lane.weight), spinning: lane.status === "busy", showFeed: true });
+    const svgHtml = spoolSvg(layout.swatchSize, lane.color, { dimmed, active: lane.active, fill: fillFraction(lane.weight), spinning: lane.status === "busy", showFeed: true, isStandalone: lane.isStandalone });
     const vState = visualStateFor(lane);
     const barW = (layout.tier === "ultra_compact" || layout.tier === "compact" || layout.tier === "portrait") ? 3 : 5;
+    const pos = placementStyle(idx);
     if (layout.verticalCards) {
       return `
-      <button class="afc-lane-card afc-card-vertical${stackMeta ? " afc-card-lanes" : ""}${layout.stackUnit ? " afc-stack-unit" : ""}${layout.titleUnit && unitHtml ? " afc-title-unit" : ""}${layout.tightCard ? " afc-tight-card" : ""} afc-card-${vState}" data-lane="${lane.name}" style="gap:${barW === 3 ? 3 : 6}px;">
+      <button class="afc-lane-card afc-card-vertical${stackMeta ? " afc-card-lanes" : ""}${layout.stackUnit ? " afc-stack-unit" : ""}${layout.titleUnit && unitHtml ? " afc-title-unit" : ""}${layout.tightCard ? " afc-tight-card" : ""} afc-card-${vState}" data-lane="${lane.name}" style="gap:${barW === 3 ? 3 : 6}px;${pos}">
         <div class="afc-accent-bar" style="flex:0 0 ${barW}px;background:${lane.color};opacity:${dimmed ? 0.32 : 0.95};"></div>
         <div class="afc-card-body">
           <div class="afc-spool-swatch">${svgHtml}</div>
@@ -2990,7 +3560,7 @@ function render() {
       </button>`;
     }
     return `
-      <button class="afc-lane-card afc-card-${vState}" data-lane="${lane.name}">
+      <button class="afc-lane-card afc-card-${vState}" data-lane="${lane.name}"${pos ? ` style="${pos}"` : ""}>
         <div class="afc-accent-bar" style="background:${lane.color};opacity:${dimmed ? 0.32 : 0.95};"></div>
         <div class="afc-card-body">
           <div class="afc-card-top">
@@ -3026,12 +3596,13 @@ function render() {
         <div class="afc-overview-actions">
           ${showBypass ? `<button class="afc-quick-btn ${bypassStyle} ${sim.bypassActive ? "bypass-on" : ""}" id="bypassBtn" aria-label="${bypassLabel}" title="${bypassLabel} — ${bypassHint}" ${bypassLocked() ? "disabled" : ""}>${enabling || returning ? bypassLabel : pending ? "…" : bypassIcon}</button>` : ""}
           ${showQuick ? `<button class="afc-quick-btn ${qCls}${quickHint ? " afc-header-icon" : ""}" id="quickActionBtn"${qDis ? " disabled" : ""}${quickAttrs}>${quickContent}</button>` : ""}
-          ${layout.narrowHeader ? "" : `<button class="afc-pager-btn" id="refreshOverviewBtn" title="Refresh Moonraker &amp; Loaded Spools">↻</button>`}
-          <button class="afc-pager-btn" id="openSettingsBtn" title="Display Settings">⚙</button>
+          ${layout.narrowHeader ? "" : `<button class="afc-pager-btn afc-header-icon" id="refreshOverviewBtn" aria-label="Refresh" title="Refresh Moonraker &amp; Loaded Spools">${actionIconSvg("refresh", 24, "currentColor")}</button>`}
+          <button class="afc-pager-btn afc-header-icon" id="openSettingsBtn" aria-label="Settings" title="Display Settings">${actionIconSvg("settings", 24, "currentColor")}</button>
         </div>
       </div>
+      ${hybridFilterHtml}
       <div class="afc-lane-area ${banner ? "dimmed" : ""}">
-        <div class="afc-grid" ${banner ? "inert" : ""} style="grid-template-columns:repeat(${layout.columns}, minmax(0, 1fr)); grid-template-rows:repeat(${layout.rows}, minmax(0, 1fr)); gap:${layout.cardSpacing}px;">
+        <div class="afc-grid" ${banner ? "inert" : ""} style="grid-template-columns:repeat(${useHalfCols ? layout.columns * 2 : layout.columns}, minmax(0, 1fr)); grid-template-rows:repeat(${layout.rows}, minmax(0, 1fr)); gap:${layout.cardSpacing}px;">
           ${cardsHtml}
         </div>
         ${banner ? `
@@ -3100,12 +3671,25 @@ function render() {
     if (qDis || actionsLocked() || sim.bypassActive || sim.confirmation?.action === "enable") return;
     if (sim.errorState || (active && !sim.bypassActive)) {
       if (!confirmed(action, active)) return;
-      if (active) simulateUnload();
-      else simulateReset();
-    } else {
-      simulatePrep(null);
+      if (active) {
+        if (standaloneActive) simulateDock();
+        else simulateUnload();
+      } else simulateReset();
     }
   };
+
+  root.querySelectorAll("[data-hybrid-filter]").forEach(btn => {
+    btn.onclick = () => {
+      clearConfirmation();
+      sim.hybridFilter = btn.dataset.hybridFilter;
+      sim.currentPage = 0;
+      render();
+      const activePill = root.querySelector(`[data-hybrid-filter="${sim.hybridFilter}"]`);
+      if (activePill && typeof activePill.scrollIntoView === "function") {
+        activePill.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
+    };
+  });
 
   root.querySelectorAll(".afc-lane-card").forEach(btn => {
     btn.onclick = () => {
@@ -3247,6 +3831,430 @@ document.getElementById("ksEstopBtn").onclick = () => {
 
 logGcode("# Ready", "Accessible KlipperScreen theme simulator initialized");
 
+// --- Interactive Topology / Pipe Builder ---
+const PB_PALETTE = ["#1A1A1A", "#FB8C00", "#FFFFFF", "#43A047", "#E53935", "#1E88E5", "#FDD835", "#8E24AA", "#00ACC1", "#F48FB1"];
+const PB_MATS = ["PLA", "PETG", "PLA", "ABS", "ASA", "PLA+", "PETG", "TPU"];
+let pbSeq = 100;
+let pbArmedMmu = null;
+let pbDrag = null;
+
+function topoPreset(name) {
+  if (name === "single") {
+    return {
+      mmus: [{ id: "m1", name: "BoxTurtle", lanes: 4, color: "#FB8C00" }],
+      tools: [{ id: "t0", extruder: "extruder" }],
+      pipes: [{ mmuId: "m1", toolId: "t0" }],
+      shuttleToolId: "t0",
+    };
+  }
+  if (name === "tc5") {
+    return {
+      mmus: [],
+      tools: Array.from({ length: 5 }, (_, i) => ({ id: `t${i}`, extruder: i === 0 ? "extruder" : `extruder${i}` })),
+      pipes: [],
+      shuttleToolId: "t1",
+    };
+  }
+  if (name === "dual2x4") {
+    return {
+      mmus: [
+        { id: "m1", name: "Turtle 1", lanes: 4, color: "#FB8C00" },
+        { id: "m2", name: "Turtle 2", lanes: 4, color: "#00ACC1" },
+      ],
+      tools: [
+        { id: "t0", extruder: "extruder" },
+        { id: "t1", extruder: "extruder1" },
+      ],
+      pipes: [{ mmuId: "m1", toolId: "t0" }, { mmuId: "m2", toolId: "t1" }],
+      shuttleToolId: "t1",
+    };
+  }
+  if (name === "mixed") {
+    return {
+      mmus: [
+        { id: "m1", name: "Turtle 1", lanes: 4, color: "#FB8C00" },
+        { id: "m2", name: "NightOwl", lanes: 2, color: "#00ACC1" },
+      ],
+      tools: [
+        { id: "t0", extruder: "extruder" },
+        { id: "t1", extruder: "extruder1" },
+        { id: "t2", extruder: "extruder2" },
+      ],
+      pipes: [{ mmuId: "m1", toolId: "t0" }, { mmuId: "m2", toolId: "t1" }],
+      shuttleToolId: "t1",
+    };
+  }
+  // Default: 18-lane mega (4 MMUs + 2 standalone toolheads)
+  return {
+    mmus: [
+      { id: "m1", name: "BT-554", lanes: 4, color: "#E53935" },
+      { id: "m2", name: "AMS",    lanes: 4, color: "#1E88E5" },
+      { id: "m3", name: "ViViD",  lanes: 4, color: "#00ACC1" },
+      { id: "m4", name: "ACE",    lanes: 4, color: "#FDD835" },
+    ],
+    tools: [
+      { id: "t0", extruder: "extruder" },
+      { id: "t1", extruder: "extruder1" },
+      { id: "t2", extruder: "extruder2" },
+      { id: "t3", extruder: "extruder3" },
+      { id: "t4", extruder: "extruder4" },
+      { id: "t5", extruder: "extruder5" },
+    ],
+    pipes: [
+      { mmuId: "m1", toolId: "t0" },
+      { mmuId: "m2", toolId: "t1" },
+      { mmuId: "m3", toolId: "t2" },
+      { mmuId: "m4", toolId: "t3" },
+    ],
+    shuttleToolId: "t2",
+  };
+}
+
+let topology = topoPreset("mixed");
+
+function applyTopology(topo) {
+  if (!topo) return;
+  topology = topo;
+  const toolById = new Map(topo.tools.map(t => [t.id, t]));
+  const pipedToolIds = new Set(topo.pipes.filter(p => toolById.has(p.toolId)).map(p => p.toolId));
+  const lanes = [];
+  let n = 1;
+  const shuttleAssigned = new Set();
+
+  for (const tool of topo.tools) {
+    const tIdx = topo.tools.indexOf(tool);
+    const attachedMmus = topo.pipes
+      .filter(p => p.toolId === tool.id)
+      .map(p => topo.mmus.find(m => m.id === p.mmuId))
+      .filter(Boolean);
+    const isShuttleTool = tool.id === topo.shuttleToolId;
+    if (attachedMmus.length > 0) {
+      for (const mmu of attachedMmus) {
+        const count = Math.max(1, Math.min(8, mmu.lanes | 0));
+        for (let i = 0; i < count; i++, n++) {
+          const isFirstOnTool = !shuttleAssigned.has(tool.id);
+          const onShuttle = isShuttleTool && isFirstOnTool;
+          const docked = !isShuttleTool && isFirstOnTool && topo.tools.length > 1;
+          if (isFirstOnTool) shuttleAssigned.add(tool.id);
+          const empty = !onShuttle && !docked && count >= 4 && i === count - 1;
+          lanes.push({
+            name: `lane${n}`, display: `Lane ${n}`, tool: `T${n - 1}`, unit: mmu.name || `MMU`,
+            color: empty ? "#78909C" : (i === 0 && mmu.color ? mmu.color : PB_PALETTE[(n - 1) % PB_PALETTE.length]),
+            material: empty ? "" : PB_MATS[(n - 1) % PB_MATS.length],
+            weight: empty ? null : 430 + ((n * 71) % 560),
+            spoolId: empty ? null : n,
+            status: onShuttle ? (topo.tools.length > 1 ? "on_shuttle" : "loaded") : docked ? "docked" : empty ? "empty" : "ready",
+            active: onShuttle,
+            isStandalone: false,
+            extruder: tool.extruder,
+            temp: 210 + ((n % 3) * 20),
+            prep: !empty, hub: onShuttle || docked, runout: null,
+          });
+        }
+      }
+    } else if (!pipedToolIds.has(tool.id)) {
+      const onShuttle = isShuttleTool;
+      lanes.push({
+        name: `lane${n}`, display: `Lane ${n}`, tool: `T${n - 1}`, unit: `T${tIdx}`,
+        color: PB_PALETTE[(tIdx + 4) % PB_PALETTE.length],
+        material: PB_MATS[tIdx % PB_MATS.length],
+        weight: 640 + ((tIdx * 85) % 340),
+        spoolId: n,
+        status: onShuttle ? "on_shuttle" : "docked",
+        active: onShuttle,
+        isStandalone: true,
+        virtualToolStart: true,
+        extruder: tool.extruder,
+        temp: 220 + ((tIdx % 3) * 20),
+        prep: true, hub: true, runout: null,
+      });
+      n++;
+    }
+  }
+
+  sim.scenario = "custom_topology";
+  sim.available = lanes.length > 0;
+  sim.errorState = false;
+  sim.isPrinting = false;
+  sim.busyStage = "";
+  sim.bypassActive = false;
+  sim.selectedLane = null;
+  sim.subpage = "overview";
+  sim.currentPage = 0;
+  sim.hybridFilter = "all";
+  sim.iconStyle = "auto";
+  sim.lanes = lanes;
+  const next = lanes.find(l => l.status === "ready");
+  sim.nextLane = next ? next.name : null;
+  clearConfirmation();
+  clearFeedback();
+  render();
+  renderPipeBuilder();
+}
+
+function renderPipeBuilder() {
+  const board = document.getElementById("pbBoard");
+  const svg = document.getElementById("pbSvg");
+  const mmuCol = document.getElementById("pbMmuCol");
+  const toolCol = document.getElementById("pbToolCol");
+  if (!board || !svg || !mmuCol || !toolCol || typeof document.createElementNS !== "function") return;
+  if (!board.closest || !board.closest(".pipe-builder.open")) return;
+
+  const esc = s => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  mmuCol.innerHTML = `<div class="pb-col-hdr">MMU Units (${topology.mmus.length})</div>` + topology.mmus.map(m => {
+    const piped = topology.pipes.some(p => p.mmuId === m.id);
+    const armed = pbArmedMmu === m.id;
+    return `<div class="pb-node ${piped ? "" : "unpiped"}" data-mmu="${m.id}">
+      <div class="pb-node-top">
+        <span class="pb-swatch" style="background:${m.color};"></span>
+        <input class="pb-name-input" data-mmu-name="${m.id}" value="${esc(m.name)}" maxlength="16" aria-label="MMU name"/>
+        <button class="pb-mini-btn danger" data-mmu-del="${m.id}" title="Remove MMU">×</button>
+      </div>
+      <div class="pb-node-meta">
+        <div class="pb-step">
+          <button class="pb-mini-btn" data-mmu-dec="${m.id}">−</button>
+          <strong>${m.lanes} lane${m.lanes === 1 ? "" : "s"}</strong>
+          <button class="pb-mini-btn" data-mmu-inc="${m.id}">+</button>
+        </div>
+        <span>${piped ? "Piped" : "Unpiped"}</span>
+      </div>
+      <button class="pb-port pb-port-out ${armed ? "armed" : ""}" data-port-mmu="${m.id}" title="Drag or click to pipe ${esc(m.name)}" style="border-color:${m.color};"></button>
+    </div>`;
+  }).join("") + (topology.mmus.length ? "" : `<div class="pb-sub">No MMUs — click <strong>+ MMU</strong> to add one.</div>`);
+
+  toolCol.innerHTML = `<div class="pb-col-hdr">Toolheads (${topology.tools.length})</div>` + topology.tools.map((t, idx) => {
+    const mmusHere = topology.pipes.filter(p => p.toolId === t.id).map(p => topology.mmus.find(m => m.id === p.mmuId)).filter(Boolean);
+    const laneCount = mmusHere.reduce((sum, m) => sum + m.lanes, 0);
+    const isShuttle = t.id === topology.shuttleToolId;
+    const summary = mmusHere.length
+      ? `${laneCount} lane${laneCount === 1 ? "" : "s"} · ${mmusHere.length} MMU${mmusHere.length === 1 ? "" : "s"}`
+      : "Standalone (1 head)";
+    return `<div class="pb-node tool-node ${isShuttle ? "shuttle" : ""}" data-tool="${t.id}">
+      <button class="pb-port pb-port-in" data-port-tool="${t.id}" title="Drop filament pipe onto ${esc(t.extruder)}"></button>
+      <div class="pb-node-top">
+        <span class="pb-tool-title">T${idx} · ${esc(t.extruder)}</span>
+        <button class="pb-mini-btn ${isShuttle ? "active" : ""}" data-tool-shuttle="${t.id}" title="Set active on shuttle">${isShuttle ? "On Shuttle" : "Shuttle"}</button>
+        ${topology.tools.length > 1 ? `<button class="pb-mini-btn danger" data-tool-del="${t.id}" title="Remove toolhead">×</button>` : ""}
+      </div>
+      <div class="pb-node-meta"><span>${summary}</span></div>
+    </div>`;
+  }).join("");
+
+  // Bind MMU/Toolhead controls
+  mmuCol.querySelectorAll("[data-mmu-name]").forEach(inp => {
+    inp.onchange = () => {
+      const m = topology.mmus.find(x => x.id === inp.dataset.mmuName);
+      if (m) { m.name = inp.value.replace(/\|/g, " ").trim().slice(0, 16) || "MMU"; applyTopology(topology); }
+    };
+  });
+  mmuCol.querySelectorAll("[data-mmu-dec]").forEach(b => b.onclick = () => {
+    const m = topology.mmus.find(x => x.id === b.dataset.mmuDec);
+    if (m && m.lanes > 1) { m.lanes--; applyTopology(topology); }
+  });
+  mmuCol.querySelectorAll("[data-mmu-inc]").forEach(b => b.onclick = () => {
+    const m = topology.mmus.find(x => x.id === b.dataset.mmuInc);
+    if (m && m.lanes < 8) { m.lanes++; applyTopology(topology); }
+  });
+  mmuCol.querySelectorAll("[data-mmu-del]").forEach(b => b.onclick = () => {
+    const id = b.dataset.mmuDel;
+    topology.mmus = topology.mmus.filter(x => x.id !== id);
+    topology.pipes = topology.pipes.filter(p => p.mmuId !== id);
+    if (pbArmedMmu === id) pbArmedMmu = null;
+    applyTopology(topology);
+  });
+  toolCol.querySelectorAll("[data-tool-shuttle]").forEach(b => b.onclick = () => {
+    topology.shuttleToolId = b.dataset.toolShuttle;
+    applyTopology(topology);
+  });
+  toolCol.querySelectorAll("[data-tool-del]").forEach(b => b.onclick = () => {
+    const id = b.dataset.toolDel;
+    if (topology.tools.length <= 1) return;
+    topology.tools = topology.tools.filter(x => x.id !== id);
+    topology.pipes = topology.pipes.filter(p => p.toolId !== id);
+    if (topology.shuttleToolId === id) topology.shuttleToolId = topology.tools[0].id;
+    applyTopology(topology);
+  });
+
+  // Drag & click wiring on ports
+  const connectPipe = (mmuId, toolId) => {
+    // One MMU feeds one toolhead at a time; reconnect if already piped elsewhere.
+    topology.pipes = topology.pipes.filter(p => p.mmuId !== mmuId);
+    topology.pipes.push({ mmuId, toolId });
+    pbArmedMmu = null;
+    applyTopology(topology);
+  };
+  mmuCol.querySelectorAll("[data-port-mmu]").forEach(port => {
+    port.onclick = e => {
+      e.stopPropagation();
+      pbArmedMmu = pbArmedMmu === port.dataset.portMmu ? null : port.dataset.portMmu;
+      renderPipeBuilder();
+    };
+    port.onpointerdown = e => {
+      e.stopPropagation();
+      const bRect = board.getBoundingClientRect();
+      const pRect = port.getBoundingClientRect();
+      pbDrag = {
+        mmuId: port.dataset.portMmu,
+        x1: pRect.left + pRect.width / 2 - bRect.left,
+        y1: pRect.top + pRect.height / 2 - bRect.top,
+        x2: e.clientX - bRect.left,
+        y2: e.clientY - bRect.top,
+      };
+      drawPipes();
+    };
+  });
+  toolCol.querySelectorAll("[data-port-tool]").forEach(port => {
+    port.onclick = e => {
+      e.stopPropagation();
+      if (pbArmedMmu) connectPipe(pbArmedMmu, port.dataset.portTool);
+    };
+  });
+
+  const onMove = e => {
+    if (!pbDrag) return;
+    const bRect = board.getBoundingClientRect();
+    pbDrag.x2 = e.clientX - bRect.left;
+    pbDrag.y2 = e.clientY - bRect.top;
+    toolCol.querySelectorAll("[data-port-tool]").forEach(tp => {
+      const tr = tp.getBoundingClientRect();
+      const dist = Math.hypot(e.clientX - (tr.left + tr.width / 2), e.clientY - (tr.top + tr.height / 2));
+      tp.classList.toggle("drop-hover", dist < 34);
+    });
+    drawPipes();
+  };
+  const onUp = e => {
+    if (!pbDrag) return;
+    const drag = pbDrag;
+    pbDrag = null;
+    let targetTool = null;
+    toolCol.querySelectorAll("[data-port-tool]").forEach(tp => {
+      tp.classList.remove("drop-hover");
+      const tr = tp.getBoundingClientRect();
+      const dist = Math.hypot(e.clientX - (tr.left + tr.width / 2), e.clientY - (tr.top + tr.height / 2));
+      if (dist < 38) targetTool = tp.dataset.portTool;
+    });
+    if (targetTool) connectPipe(drag.mmuId, targetTool);
+    else drawPipes();
+  };
+  window.onpointermove = onMove;
+  window.onpointerup = onUp;
+  window.onpointercancel = () => {
+    if (!pbDrag) return;
+    pbDrag = null;
+    toolCol.querySelectorAll("[data-port-tool]").forEach(tp => tp.classList.remove("drop-hover"));
+    drawPipes();
+  };
+
+  function bezierPath(x1, y1, x2, y2) {
+    const dx = Math.max(40, Math.abs(x2 - x1) * 0.55);
+    return `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+  }
+
+  function drawPipes() {
+    const bRect = board.getBoundingClientRect();
+    svg.setAttribute("viewBox", `0 0 ${bRect.width} ${bRect.height}`);
+    const ns = "http://www.w3.org/2000/svg";
+    svg.innerHTML = "";
+    for (const pipe of topology.pipes) {
+      const mmu = topology.mmus.find(m => m.id === pipe.mmuId);
+      const mp = board.querySelector(`[data-port-mmu="${pipe.mmuId}"]`);
+      const tp = board.querySelector(`[data-port-tool="${pipe.toolId}"]`);
+      if (!mmu || !mp || !tp) continue;
+      const mr = mp.getBoundingClientRect();
+      const tr = tp.getBoundingClientRect();
+      const x1 = mr.left + mr.width / 2 - bRect.left;
+      const y1 = mr.top + mr.height / 2 - bRect.top;
+      const x2 = tr.left + tr.width / 2 - bRect.left;
+      const y2 = tr.top + tr.height / 2 - bRect.top;
+      const d = bezierPath(x1, y1, x2, y2);
+      const isShuttle = pipe.toolId === topology.shuttleToolId;
+      const g = document.createElementNS(ns, "g");
+      g.setAttribute("class", "pb-pipe-group");
+      const line = document.createElementNS(ns, "path");
+      line.setAttribute("class", "pb-pipe");
+      line.setAttribute("d", d);
+      line.setAttribute("stroke", mmu.color || "#42A5F5");
+      line.setAttribute("stroke-width", isShuttle ? "5" : "3.5");
+      line.setAttribute("opacity", isShuttle ? "0.95" : "0.75");
+      const hit = document.createElementNS(ns, "path");
+      hit.setAttribute("class", "pb-pipe-hit");
+      hit.setAttribute("d", d);
+      hit.onclick = e => {
+        e.stopPropagation();
+        topology.pipes = topology.pipes.filter(p => !(p.mmuId === pipe.mmuId && p.toolId === pipe.toolId));
+        applyTopology(topology);
+      };
+      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+      const bg = document.createElementNS(ns, "circle");
+      bg.setAttribute("class", "pb-pipe-del-bg");
+      bg.setAttribute("cx", mx); bg.setAttribute("cy", my); bg.setAttribute("r", "9");
+      const tx = document.createElementNS(ns, "text");
+      tx.setAttribute("class", "pb-pipe-del");
+      tx.setAttribute("x", mx); tx.setAttribute("y", my); tx.textContent = "×";
+      g.appendChild(line); g.appendChild(hit); g.appendChild(bg); g.appendChild(tx);
+      svg.appendChild(g);
+    }
+    if (pbDrag) {
+      const previewLine = document.createElementNS(ns, "path");
+      previewLine.setAttribute("class", "pb-pipe");
+      previewLine.setAttribute("d", bezierPath(pbDrag.x1, pbDrag.y1, pbDrag.x2, pbDrag.y2));
+      previewLine.setAttribute("stroke", "#42A5F5");
+      previewLine.setAttribute("stroke-width", "3.5");
+      previewLine.setAttribute("stroke-dasharray", "6 5");
+      svg.appendChild(previewLine);
+    }
+  }
+  drawPipes();
+}
+
+const toggleBuilderBtn = document.getElementById("toggleBuilderBtn");
+const pipeBuilderEl = document.getElementById("pipeBuilder");
+if (toggleBuilderBtn && pipeBuilderEl && pipeBuilderEl.classList && typeof pipeBuilderEl.classList.contains === "function") {
+  toggleBuilderBtn.onclick = () => {
+    const open = pipeBuilderEl.classList.toggle("open");
+    toggleBuilderBtn.classList.toggle("active", open);
+    if (open) {
+      applyTopology(topology);
+      pipeBuilderEl.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+    }
+  };
+  document.querySelectorAll("[data-topo-preset]").forEach(btn => {
+    btn.onclick = () => applyTopology(topoPreset(btn.dataset.topoPreset));
+  });
+  const addMmuBtn = document.getElementById("pbAddMmuBtn");
+  if (addMmuBtn) addMmuBtn.onclick = () => {
+    const id = `m${++pbSeq}`;
+    topology.mmus.push({
+      id,
+      name: `MMU ${topology.mmus.length + 1}`,
+      lanes: 4,
+      color: PB_PALETTE[(topology.mmus.length + 1) % PB_PALETTE.length],
+    });
+    applyTopology(topology);
+  };
+  const addToolBtn = document.getElementById("pbAddToolBtn");
+  if (addToolBtn) addToolBtn.onclick = () => {
+    const id = `t${++pbSeq}`;
+    const used = new Set(topology.tools.map(t => t.extruder));
+    let n = 0;
+    let extruder = "extruder";
+    while (used.has(extruder)) { n++; extruder = `extruder${n}`; }
+    topology.tools.push({ id, extruder });
+    applyTopology(topology);
+  };
+  const clearPipesBtn = document.getElementById("pbClearPipesBtn");
+  if (clearPipesBtn) clearPipesBtn.onclick = () => {
+    topology.pipes = [];
+    pbArmedMmu = null;
+    applyTopology(topology);
+  };
+  if (typeof window !== "undefined" && window.addEventListener) {
+    window.addEventListener("resize", () => {
+      if (pipeBuilderEl.classList.contains("open")) renderPipeBuilder();
+    });
+  }
+}
+
 (function applyUrlParams() {
   const q = new URLSearchParams(location.search);
   const setActive = (groupId, attr, val) => {
@@ -3264,6 +4272,7 @@ logGcode("# Ready", "Accessible KlipperScreen theme simulator initialized");
   else if (q.get("scale")) { sim.textScale = normalizeFontPt(q.get("scale")); }
   if (q.get("hc") === "1") { sim.highContrast = true; }
   if (q.get("layout")) { sim.layoutMode = q.get("layout"); }
+  if (["auto", "spool", "toolhead"].includes(q.get("icon"))) { sim.iconStyle = q.get("icon"); }
   sim.animations = q.get("anim") === "1";
   sim.animationMode = sim.animations ? "on" : "off";
   sim.smart = q.get("smart") === "unsupported" ? null : q.get("smart") === "1";
@@ -3271,6 +4280,7 @@ logGcode("# Ready", "Accessible KlipperScreen theme simulator initialized");
   if (q.get("lanes")) { sim.laneCount = parseInt(q.get("lanes"), 10); setActive("laneCountControls", "lanes", sim.laneCount); }
   const scenario = q.get("scenario") || sim.scenario;
   applyScenario(scenario);
+  if (q.get("filter")) { sim.hybridFilter = q.get("filter"); }
   if (["1", "display", "filament", "nozzle", "tools"].includes(q.get("settings"))) {
     sim.subpage = "settings";
     sim.settingsTab = q.get("settings") === "1" ? "display" : q.get("settings");
@@ -3284,6 +4294,11 @@ logGcode("# Ready", "Accessible KlipperScreen theme simulator initialized");
     if (["edit", "new_spool"].includes(sim.subpage) && customFields.includes(q.get("custom"))) {
       openValue(q.get("custom"));
     }
+  }
+  if (q.get("builder") === "1" && pipeBuilderEl && pipeBuilderEl.classList && typeof pipeBuilderEl.classList.add === "function") {
+    pipeBuilderEl.classList.add("open");
+    if (toggleBuilderBtn) toggleBuilderBtn.classList.add("active");
+    applyTopology(topoPreset(q.get("topo") || "mixed"));
   }
   if (q.get("shot") === "1") {
     document.querySelectorAll(".studio-header, .toolbar, .inspector, .meta-caption").forEach(e => e.style.display = "none");

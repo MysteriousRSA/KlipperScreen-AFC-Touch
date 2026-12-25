@@ -22,7 +22,7 @@ function preview(search) {
   const document = {
     getElementById: element, querySelectorAll: () => [], createElement: () => ({}),
   };
-  const {sim, render, applyScenario} = vm.runInNewContext(script + "\n;({sim, render, applyScenario})", {
+  const {sim, render, applyScenario, applyTopology, topoPreset} = vm.runInNewContext(script + "\n;({sim, render, applyScenario, applyTopology, topoPreset})", {
     document, location: {search}, URLSearchParams,
     setTimeout(fn) { timers.set(++timerId, fn); return timerId; },
     clearTimeout(id) { timers.delete(id); },
@@ -33,7 +33,7 @@ function preview(search) {
     timers.delete(id);
     if (cb) cb();
   }
-  return {sim, render, applyScenario, fire, commands, element, click: id => element(id).onclick(), root: element("afcRoot")};
+  return {sim, render, applyScenario, applyTopology, topoPreset, fire, commands, element, click: id => element(id).onclick(), root: element("afcRoot")};
 }
 
 test("maintenance navigates without dispatch and confirms only a matching action", () => {
@@ -136,6 +136,12 @@ test("RGB sliders preview color locally until Apply", () => {
 
 test("settings change the picker, insert prompt and animation controls without printer commands", () => {
   const {sim, click, commands, root} = preview("?settings=1&lanes=8");
+  click("iconauto");
+  assert.equal(sim.iconStyle, "auto");
+  click("icontoolhead");
+  assert.equal(sim.iconStyle, "toolhead");
+  click("iconspool");
+  assert.equal(sim.iconStyle, "spool");
   click("animauto");
   assert.equal(sim.animationMode, "auto");
   click("animoff");
@@ -238,15 +244,13 @@ test("bypass requires two taps each way and waits for status before dimming lane
   assert.match(root.innerHTML, /Enable bypass\?/);
   assert.match(root.innerHTML, />Tap Again<\/button>/);
   assert.doesNotMatch(root.innerHTML, /id="quickActionBtn"/);
-  click("quickActionBtn");
-  assert.deepEqual(commands, []);
   fire(sim.confirmTimer);
-  assert.match(root.innerHTML, /aria-label="Prep"/);
+  assert.doesNotMatch(root.innerHTML, /aria-label="Prep"/);
+  assert.doesNotMatch(root.innerHTML, /id="quickActionBtn"/);
   click("bypassBtn");
   assert.deepEqual(commands, []);
   click("bypassBtn");
   click("bypassBtn");
-  click("quickActionBtn");
   assert.equal(sim.bypassActive, false);
   assert.match(root.innerHTML, /Waiting…/);
   fire(sim.bypassPending);
@@ -329,20 +333,18 @@ test("changing scenario cancels pending switch updates", () => {
   assert.equal(sim.lanes[1].active, true);
 });
 
-test("Prep and Unload share the icon slot and Unload still needs confirmation", () => {
+test("overview hides Prep when unloaded and Unload needs confirmation", () => {
   const {root, commands, click, applyScenario} = preview("?scenario=unloaded&lanes=8");
-  assert.match(root.innerHTML, /id="quickActionBtn"[^>]*aria-label="Prep"[^>]*><svg/);
-  click("quickActionBtn");
-  assert.deepEqual(commands, ["PREP"]);
+  assert.doesNotMatch(root.innerHTML, /id="quickActionBtn"/);
+  assert.doesNotMatch(root.innerHTML, /aria-label="Prep"/);
   applyScenario("normal");
   assert.match(root.innerHTML, /id="quickActionBtn"[^>]*aria-label="Unload" title="Unload Toolhead"><svg/);
-  assert.doesNotMatch(root.innerHTML, /aria-label="Prep"/);
   click("quickActionBtn");
   assert.match(root.innerHTML, /Unload Lane 2\?/);
   assert.match(root.innerHTML, /id="quickActionBtn"[^>]*>Tap Again<\/button>/);
-  assert.deepEqual(commands, ["PREP"]);
+  assert.deepEqual(commands, []);
   click("quickActionBtn");
-  assert.deepEqual(commands, ["PREP", "TOOL_UNLOAD"]);
+  assert.deepEqual(commands, ["TOOL_UNLOAD"]);
 });
 
 test("large text on small screens keeps the lane number in the unload prompt", () => {
@@ -517,4 +519,144 @@ test("new spool preserves current material and weight, heat target stays capped"
   assert.match(root.innerHTML, /Heat Nozzle to 320°C/);
   click("preheatBtn");
   assert.deepEqual(commands, ["M104 S320"]);
+});
+
+test("hybrid scenario shows filter pills, standalone Dock/Pick Up, and virtual tool_start", () => {
+  const {root, sim, render, click, commands} = preview("?w=800&h=480&scenario=hybrid");
+  assert.match(root.innerHTML, /data-hybrid-filter="all"/);
+  assert.match(root.innerHTML, /data-hybrid-filter="units"/);
+  assert.match(root.innerHTML, /data-hybrid-filter="toolheads"/);
+  assert.match(root.innerHTML, /aria-label="Dock"/);
+  sim.hybridFilter = "toolheads";
+  render();
+  assert.match(root.innerHTML, /data-lane="lane5"/);
+  assert.doesNotMatch(root.innerHTML, /data-lane="lane1"/);
+  sim.selectedLane = "lane5";
+  sim.subpage = "detail";
+  render();
+  assert.match(root.innerHTML, /Dock Tool/);
+  sim.selectedLane = "lane1";
+  render();
+  assert.match(root.innerHTML, /Load to Toolhead/);
+  sim.subpage = "settings";
+  sim.settingsTab = "tools";
+  render();
+  click("recoveryTools");
+  sim.toolLane = 4; // lane5 (standalone virtual tool_start)
+  render();
+  assert.match(root.innerHTML, /Filament present/);
+  assert.match(root.innerHTML, /Filament absent/);
+  assert.deepEqual(commands, []);
+});
+
+test("multi_mmu scenario groups arbitrary lanes per unit/tool and offers Dock Tool", () => {
+  const {root, sim, render, click, commands} = preview("?w=800&h=480&scenario=multi_mmu");
+  assert.match(root.innerHTML, /All \(7\)/);
+  assert.match(root.innerHTML, /Turtle 1 \(4\)/);
+  assert.match(root.innerHTML, /NightOwl \(2\)/);
+  assert.match(root.innerHTML, /Toolheads \(1\)/);
+  sim.hybridFilter = "eu:extruder1|NightOwl";
+  render();
+  assert.match(root.innerHTML, /data-lane="lane5"/);
+  assert.doesNotMatch(root.innerHTML, /data-lane="lane1"/);
+  sim.selectedLane = "lane5";
+  sim.subpage = "detail";
+  render();
+  assert.match(root.innerHTML, /Unload Toolhead/);
+  assert.match(root.innerHTML, /Dock Tool/);
+  click("secondaryBtn");
+  assert.deepEqual(commands, []);
+  assert.match(root.innerHTML, /Tap Again to Dock/);
+  click("secondaryBtn");
+  assert.deepEqual(commands, ["AFC_UNSELECT_TOOL"]);
+});
+
+test("18-lane mega scenario shows 6 scrollable pills with active/next prefixes", () => {
+  const {root, sim, render} = preview("?w=800&h=480&scenario=mega");
+  assert.match(root.innerHTML, /All \(18\)/);
+  assert.match(root.innerHTML, /→ BT-554 \(4\)/);
+  assert.match(root.innerHTML, /● ViViD \(4\)/);
+  assert.match(root.innerHTML, /ACE \(4\)/);
+  assert.match(root.innerHTML, /AMS \(4\)/);
+  assert.match(root.innerHTML, /Toolheads \(2\)/);
+  sim.hybridFilter = "eu:extruder2|ViViD";
+  render();
+  assert.match(root.innerHTML, /data-lane="lane9"/);
+  assert.match(root.innerHTML, /data-lane="lane12"/);
+  assert.doesNotMatch(root.innerHTML, /data-lane="lane1"/);
+  assert.doesNotMatch(root.innerHTML, /id="prevPageBtn"/);
+});
+
+test("pipe builder applyTopology adapts screen for multiple MMUs per tool and unpiped heads", () => {
+  const {root, sim, applyTopology, topoPreset} = preview("?w=800&h=480");
+  // Two MMUs piped to extruder (4 + 2) + one unpiped standalone head (extruder1) = 7 lanes.
+  applyTopology({
+    mmus: [
+      { id: "m1", name: "BT-554", lanes: 4, color: "#E53935" },
+      { id: "m2", name: "NightOwl", lanes: 2, color: "#00ACC1" },
+    ],
+    tools: [
+      { id: "t0", extruder: "extruder" },
+      { id: "t1", extruder: "extruder1" },
+    ],
+    pipes: [
+      { mmuId: "m1", toolId: "t0" },
+      { mmuId: "m2", toolId: "t0" },
+    ],
+    shuttleToolId: "t0",
+  });
+  assert.equal(sim.lanes.length, 7);
+  assert.match(root.innerHTML, /All \(7\)/);
+  assert.match(root.innerHTML, /● BT-554 \(4\)/);
+  assert.match(root.innerHTML, /NightOwl \(2\)/);
+  assert.match(root.innerHTML, /Toolheads \(1\)/);
+
+  // Disconnecting both MMUs flips both tools to standalone (no filter bar).
+  applyTopology({
+    mmus: [{ id: "m1", name: "BT-554", lanes: 4, color: "#E53935" }],
+    tools: [{ id: "t0", extruder: "extruder" }, { id: "t1", extruder: "extruder1" }],
+    pipes: [],
+    shuttleToolId: "t1",
+  });
+  assert.equal(sim.lanes.length, 2);
+  assert.equal(sim.lanes.every(l => l.isStandalone), true);
+  assert.doesNotMatch(root.innerHTML, /data-hybrid-filter=/);
+
+  // Mega preset builds 18 lanes across 6 groups with active/next pill badges.
+  applyTopology(topoPreset("mega"));
+  assert.equal(sim.lanes.length, 18);
+  assert.match(root.innerHTML, /All \(18\)/);
+  assert.match(root.innerHTML, /● ViViD \(4\)/);
+  assert.match(root.innerHTML, /→ BT-554 \(4\)/);
+});
+
+test("loading and unloading in multi-MMU/custom_topology preserves scenario and targets lane heater", () => {
+  const {sim, fire, click, render, commands} = preview("?w=800&h=480&scenario=multi_mmu");
+  sim.afterUnload = "standby";
+  sim.standbyTemp = 150;
+  // Load lane2 (extruder) while lane5 (extruder1) is on shuttle -> preserves multi_mmu, docks lane5, sets lane2 on_shuttle.
+  sim.selectedLane = "lane2";
+  sim.subpage = "detail";
+  render();
+  click("primaryBtn");
+  fire(sim.motionTimer);
+  assert.equal(sim.scenario, "multi_mmu");
+  assert.equal(sim.lanes.find(l => l.name === "lane2").status, "on_shuttle");
+  assert.equal(sim.lanes.find(l => l.name === "lane5").status, "docked");
+
+  // Unload lane2 -> preserves multi_mmu and cools extruder. Switch to lane5 on extruder1 -> cools extruder1.
+  click("primaryBtn");
+  click("primaryBtn");
+  fire(sim.motionTimer);
+  assert.equal(sim.scenario, "multi_mmu");
+  assert.equal(commands.at(-1), "SET_HEATER_TEMPERATURE HEATER=extruder TARGET=150");
+  sim.selectedLane = "lane5";
+  render();
+  click("primaryBtn");
+  fire(sim.motionTimer);
+  click("primaryBtn");
+  click("primaryBtn");
+  fire(sim.motionTimer);
+  assert.equal(sim.scenario, "multi_mmu");
+  assert.equal(commands.at(-1), "SET_HEATER_TEMPERATURE HEATER=extruder1 TARGET=150");
 });

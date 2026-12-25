@@ -334,3 +334,9 @@
 }
 .afc-lite-root.afc-hc button:disabled label { color: #FFFFFF; }
 .afc-lite-root.afc-hc .afc-notice-banner { background-color: #000000; border-width: 2px; }
+.afc-lite-root button.afc-pill-active { border-bottom: 3px solid #2E7D32; }
+.afc-lite-root button.afc-pill-next { border-bottom: 3px solid #00796B; }
+.afc-lite-root button.afc-pill-error { border-bottom: 3px solid #E53935; }
+.afc-lite-root.afc-hc button.afc-pill-active { border-bottom: 3px solid #00E676; }
+.afc-lite-root.afc-hc button.afc-pill-next { border-bottom: 3px solid #40C4FF; }
+.afc-lite-root.afc-hc button.afc-pill-error { border-bottom: 3px solid #FF5252; }

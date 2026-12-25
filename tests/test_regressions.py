@@ -36,16 +36,18 @@ class TestGuards(PanelFixture):
         p._printer.data["AFC"].update(current_load=None)
         p._printer.data["AFC_stepper lane2"].update(tool_loaded=False, status="Ready")
         p._sync_from_printer()
+        # Idle unloaded overview hides the quick action button (Prep lives in Tools -> Utilities).
+        self.assertFalse(quick._visible)
         self.assertEqual(quick.get_text(), "")
-        self.assertEqual(quick._image.kind, "prep")
-        self.assertEqual(quick._accessible_name, "Prep")
-        self.assertEqual(quick._tooltip, "Run AFC Prep")
+        self.assertIsNone(quick._image)
+        self.assertIsNone(quick._tooltip)
         quick.click()
-        self.assertEqual(self.sent_gcodes, ["PREP"])
+        self.assertEqual(self.sent_gcodes, [])
 
         p._printer.data["AFC"].update(current_load="lane2")
         p._printer.data["AFC_stepper lane2"].update(tool_loaded=True, status="Tooled")
         p._sync_from_printer()
+        self.assertTrue(quick._visible)
         self.assertEqual(quick._image.kind, "unload")
         self.assertEqual(quick._tooltip, "Unload Toolhead")
         self.assertEqual(quick.get_text(), "")
@@ -302,7 +304,7 @@ class TestVirtualBypass(PanelFixture):
         self.report(True)
         self.assertFalse(p._quick_action_btn._sensitive)
         self.report()
-        self.assertTrue(p._quick_action_btn._sensitive)
+        self.assertFalse(p._quick_action_btn._visible)
         self.assertEqual(self.sent_gcodes, [self.enable, self.disable])
         self.report(True)
         self.assertTrue(p._bypass_banner._visible)
@@ -313,7 +315,7 @@ class TestVirtualBypass(PanelFixture):
         p._bypass_btn.click()
         p._on_confirmation_timeout()
         self.assertEqual(p._bypass_btn._image.kind, "bypass")
-        self.assertTrue(p._quick_action_btn._visible)
+        self.assertFalse(p._quick_action_btn._visible)
         p._bypass_btn.click()
         p._on_lane_selected("lane1")
         p.back()
@@ -360,7 +362,7 @@ class TestVirtualBypass(PanelFixture):
         p._quick_action_btn.click()
         self.report()
         self.assertEqual(p._bypass_btn._accessible_name, "Bypass Off")
-        self.assertTrue(p._quick_action_btn._sensitive)
+        self.assertFalse(p._quick_action_btn._visible)
         self.report(True)
         p._bypass_btn.click()
         self.assertEqual(p._bypass_btn.get_text(), "Use AFC")
@@ -386,7 +388,7 @@ class TestVirtualBypass(PanelFixture):
         p._quick_action_btn.click()
         self.assertEqual(self.sent_gcodes, [self.enable])
         self.report()
-        self.assertTrue(p._quick_action_btn._sensitive)
+        self.assertFalse(p._quick_action_btn._visible)
 
     def test_bypass_banner_stacks_on_narrow_screens_and_only_dismisses(self):
         p = self.panel
@@ -495,7 +497,8 @@ class TestVirtualBypass(PanelFixture):
         self.assertIn("lane1", p._cards)
         now = p._last_poll + 1
         with patch("panels.afc_lite.time.monotonic", return_value=now):
-            p._quick_action_btn.click()
+            p._last_motion_gcode_ts = now
+            p._send_gcode(None, "PREP")
             self.report()
             p._bypass_btn.click()
             self.assertFalse(p._bypass_btn._sensitive)

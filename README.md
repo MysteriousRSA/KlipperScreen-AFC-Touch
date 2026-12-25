@@ -2,7 +2,7 @@
 
 AFC Touch adds an **AFC** (Automated Filament Control) panel to KlipperScreen. Use the touchscreen to change filament, edit spools, check sensors or switch to manual feed.
 
-**[Try it without a printer](https://mysteriousrsa.github.io/KlipperScreen-AFC-Touch/preview/?w=800&h=480&lanes=4&scenario=normal)** · [Install](#install) · [Update](#update) · [First steps](#usage) · [Manual feed](#manual-feed-with-virtual-bypass) · [Settings](#settings) · [Tools](#maintenance-tools) · [Screenshots](#screenshots) · [Troubleshooting](#troubleshooting)
+**[Try it without a printer](https://mysteriousrsa.github.io/KlipperScreen-AFC-Touch/preview/?w=800&h=480&lanes=4&scenario=normal)** · [Install](#install) · [Update](#update) · [First steps](#usage) · [Manual feed](#manual-feed-with-virtual-bypass) · [Settings](#settings) · [Tools](#maintenance-tools) · [Toolchangers](#toolchangers--hybrid-setups) · [Screenshots](#screenshots) · [Troubleshooting](#troubleshooting)
 
 ![AFC Touch showing Lane 2 loaded on a BTT HDMI 4.3 (800×480) display](docs/screenshots/overview-800x480-ams.png)
 
@@ -61,10 +61,10 @@ For unattended installation, `./scripts/install.sh --disable-official` backs up 
 
 Each card represents one filament lane. Tap a card for its details. Use KlipperScreen's **Back** button to return.
 
-- **✓ LOADED** marks the lane feeding the toolhead.
-- **● READY** means filament is available in that lane.
+- **✓ LOADED** marks the lane feeding the toolhead (**✓ ACTIVE** on a toolchanger for the head currently on the shuttle).
+- **● READY** means filament is available in that lane (**● DOCKED** for filament staged in a parked toolhead).
 - **→ UP NEXT** marks the next lane AFC has selected.
-- **EMPTY** shows a dashed spool.
+- **EMPTY** shows a dashed spool or toolhead.
 
 On small displays, **L2** means **Lane 2**. A button like **1/2 ▶** means page 1 of 2. Tap it to advance, then tap again on the last page to return to the first. Larger displays have separate **◀** and **▶** buttons.
 
@@ -72,8 +72,7 @@ During a print, **Print L2** with **12/48** means Lane 2 is active and AFC repor
 
 | Control | What it does |
 |---|---|
-| Up arrow above a toolhead | **Unload** the active lane. Tap twice to confirm. |
-| Circled checkmark | **Prep** runs AFC's `PREP` command on one tap when no lane is loaded. |
+| Up arrow above a toolhead | **Unload** the active lane (or **Dock** on a toolchanger head). Tap twice to confirm. |
 | Branching arrow | **Bypass** switches to [manual feed](#manual-feed-with-virtual-bypass). Amber means bypass is on. |
 | ↻ | **Refresh** printer status and loaded spool information. |
 | ⚙ | **[Settings](#settings)** opens Display, Filament, Nozzle and [Tools](#maintenance-tools). |
@@ -95,10 +94,10 @@ During a print, **Print L2** with **12/48** means Lane 2 is active and AFC repor
 The branching arrow controls the same `virtual_bypass` switch as Fluidd. **Toggling it never heats the hotend or moves filament.** You insert and remove filament by hand. A physical bypass sensor reports its own state, so the arrow is hidden on those printers.
 
 1. Start with the printer idle and the AFC path clear. If an AFC lane is loaded, [unload it first](#load-or-unload-filament).
-2. Tap the **branching arrow** beside the Prep checkmark, then press **Tap Again** within four seconds.
+2. Tap the **branching arrow** in the header, then press **Tap Again** within four seconds.
 3. Wait for **Bypass On** and the **BYPASS ACTIVE** banner before feeding filament manually.
 4. To edit a spool, tap **Edit spools** on the banner. Bypass stays on and lane motion and preheat stay locked. The banner returns when you reopen AFC or enable bypass again.
-5. **Remove the manual filament first.** Tap the branching arrow, then **Use AFC** within four seconds. Wait for the Prep checkmark to return.
+5. **Remove the manual filament first.** Tap the branching arrow, then **Use AFC** within four seconds.
 
 [Try bypass in the simulator](https://mysteriousrsa.github.io/KlipperScreen-AFC-Touch/preview/?w=480&h=272&lanes=8&scenario=unloaded) · [See the four screens](#virtual-bypass)
 
@@ -125,7 +124,7 @@ Tap the lane you want to edit, then choose one of these actions.
 
 Tap **⚙** on the AFC screen. Tap a tab to switch sections and swipe up for more options. On narrow screens **Display** and **Filament** are labeled **View** and **Spools**.
 
-- **Display** controls text size, layout, contrast and animations. Start with **Auto**. Choose **Lanes** for vertical cards or **Grid** for two columns. On small displays, AFC Touch may show fewer lanes per page or limit text size to keep labels readable. **System** follows KlipperScreen's animation preference.
+- **Display** controls text size, layout, icon style, contrast and animations. Start with **Auto** layout. Choose **Lanes** for vertical cards or **Grid** for two columns. Set **Icon style** to **Spool**, **Toolhead**, or **Auto** (toolhead icons for standalone heads, spools for MMU-fed lanes). On small displays, AFC Touch may show fewer lanes per page or limit text size to keep labels readable. **System** follows KlipperScreen's animation preference.
 - **Filament** controls the spool prompt and the Spoolman filter. **Recent** becomes available after you assign a spool. The picker and this tab share the same filter. Compatible Kalico printers also show [Toolhead Smart Mode](#false-pause-after-an-unload-on-kalico).
 - **Nozzle** sets [cooling after a manual unload](#after-a-manual-unload). Changing this setting leaves the current nozzle target alone.
 - **[Tools](#maintenance-tools)** opens diagnostics, lane control, recovery and utilities.
@@ -142,7 +141,7 @@ Open **⚙ Settings → Tools**. Start with **Diagnostics** to see what the prin
 | **Lane control** | Select a lane with **◀** or **▶**. With the toolhead unloaded, choose 5, 10, 25 or 50 mm, or enter **Custom mm** (1–50 whole mm). **Feed** moves forward and **Retract** moves backward. **Test spooler** spins the spooler motor. |
 | **Swap tool mapping** | Scroll down in **Lane control**. Select another tool to swap its lane assignment with the one shown at the top. Multiple mappings per lane are read-only. |
 | **Recovery** | Correct AFC's loaded-lane record or use **Reset AFC** to clear an error when no lane is loaded. See the recovery notes below. |
-| **Utilities** | Toggle AFC LEDs, open **Calibration** with the toolhead empty, or run Cut, Brush, Kick, Purge or Park. **Macros can heat the nozzle or move the printer.** Purge runs `AFC_POOP`. |
+| **Utilities** | Toggle AFC LEDs, run **Prep**, open **Calibration** with the toolhead empty, or run Cut, Brush, Kick, Purge or Park. **Macros can heat the nozzle or move the printer.** Purge runs `AFC_POOP`. |
 
 **Before using Recovery, check the physical filament path.** Use [Unload](#load-or-unload-filament) for a normal filament change. Both of these recovery actions can move a selector.
 
@@ -152,6 +151,28 @@ Open **⚙ Settings → Tools**. Start with **Diagnostics** to see what the prin
 If a command is dimmed, check that the printer is idle, status is current and bypass is off. The printer must also report the required command and sensors. If you see **Command accepted** or **Unconfirmed**, check the printer before trying again.
 
 [Try lane control in the simulator](https://mysteriousrsa.github.io/KlipperScreen-AFC-Touch/preview/?w=480&h=272&lanes=8&scenario=unloaded&settings=tools&tool=lane) · [Choose utility shortcuts](#config--backups)
+
+### Toolchangers & hybrid setups
+
+If your printer has more than one toolhead — including mixed MMU + standalone heads, multiple MMUs on different tools, or multiple MMUs sharing a toolhead — AFC Touch detects it automatically. No extra config is needed.
+
+- **Pick up, dock, or unload:** Active heads show **✓ ACTIVE** and **On Shuttle:** in the header. Standalone heads offer **Pick Up Tool** and **Dock Tool** (plus a quick **Dock** button in the header). MMU-fed heads on the shuttle keep **Unload Toolhead** and add **Dock Tool** beside it when supported.
+- **Smart layouts & icons:** Odd tool counts arrange evenly (`5×1`, `3×2`, or `4+3` centered on wide displays). Choose **Auto** under **Settings → Display → Icon style** to draw toolheads for standalone heads and spools for MMU lanes.
+- **Unit filter bar:** When you have mixed standalone heads or multiple MMU units, a scrollable filter bar appears above the cards (for example, **→ BT-554 (4)**, **AMS (4)**, **● ViViD (4)**, **ACE (4)**, **Toolheads (2)**). Small indicators show which unit has a fault (**!**), is active on the shuttle (**●**), or is up next (**→**).
+- **Per-tool temperatures:** Preheat buttons, cold-nozzle warnings, and post-unload cooling automatically target each lane's own extruder heater.
+
+[See toolchanger & multi-MMU screenshots](#toolchangers--multi-mmu)
+
+<details>
+<summary>Supported commands & sensor details</summary>
+
+- **Pick up / dock:** uses `AFC_SELECT_TOOL TOOL=<extruder>` and `AFC_UNSELECT_TOOL`.
+- **Toolhead LEDs:** **Tools → Utilities** adds **Tool LED on / off** when the printer reports `AFC_SET_TOOLHEAD_LED`.
+- **Virtual `tool_start`:** for standalone heads configured with `tool_start: virtual`, **Tools → Recovery** adds **Filament present / absent** (`SET_FILAMENT_SENSOR SENSOR=<extruder>_tool_start ENABLE=<0|1>`), and **Diagnostics** labels the sensor `(virtual)`.
+- **Multiple tool mappings:** when AFC reports `multiple_tool_mapping`, existing multi-mapped lanes stay read-only (`SET_MAP` disabled).
+- **Single-extruder MMUs:** unaffected — the filter bar stays hidden and existing controls remain unchanged.
+
+</details>
 
 ### After a manual unload
 
@@ -184,6 +205,24 @@ These examples use the [interactive simulator](https://mysteriousrsa.github.io/K
 |---|---|
 | ![8 lanes Z-Bolt 800x480](docs/screenshots/overview-800x480-zbolt.png) | ![Printing from Lane 2 at tool change 12 of 48](docs/screenshots/printing-800x480.png) |
 
+| Toolhead icon style (`800×480`) | High Contrast (`800×480`) |
+|---|---|
+| ![Toolhead icon style 800x480](docs/screenshots/overview-800x480-toolhead.png) | ![High contrast 800x480](docs/screenshots/high-contrast-800x480.png) |
+
+### Toolchangers & Multi-MMU
+
+| 5-head toolchanger (`800×480`) | Hybrid MMU + standalone heads (`800×480`) |
+|---|---|
+| ![Toolchanger overview 800x480](docs/screenshots/toolchanger-800x480.png) | ![Hybrid MMU and toolhead overview 800x480](docs/screenshots/hybrid-800x480.png) |
+
+| Asymmetric multi-MMU `4+2+1` (`800×480`) | 18-lane 6-unit setup (`800×480`) |
+|---|---|
+| ![Multi-MMU toolchanger with arbitrary lanes per tool 800x480](docs/screenshots/multi-mmu-800x480.png) | ![18-lane 6-unit toolchanger 800x480](docs/screenshots/mega-18lane-800x480.png) |
+
+| MMU-fed shuttle actions (`800×480`) | Interactive simulator Pipe Builder |
+|---|---|
+| ![MMU-fed toolhead detail showing Unload Toolhead and Dock Tool](docs/screenshots/toolchanger-detail-800x480.png) | ![Drag-and-drop Pipe Builder configuring MMU units and toolheads](docs/screenshots/pipe-builder.png) |
+
 ### Common DIY Display Sizes
 
 | K1 / small 4.3" (`480×272`) | BTT TFT35 / 3.5" (`480×320`) |
@@ -206,15 +245,15 @@ These examples use the [interactive simulator](https://mysteriousrsa.github.io/K
 
 [Follow the manual feed steps](#manual-feed-with-virtual-bypass) on a 480×272 display with eight lanes.
 
-| 1. Tap the branching arrow beside Prep | 2. Confirm with **Tap Again** |
+| 1. Tap the branching arrow in the header | 2. Confirm with **Tap Again** |
 |---|---|
-| ![Unloaded AFC overview with the branching arrow beside the circled Prep checkmark](docs/screenshots/unloaded-480x272.png) | ![Enable bypass prompt with a red Tap Again button](docs/screenshots/enable-bypass-480x272.png) |
+| ![Unloaded AFC overview with the branching arrow in the header](docs/screenshots/unloaded-480x272.png) | ![Enable bypass prompt with a red Tap Again button](docs/screenshots/enable-bypass-480x272.png) |
 | **3. Wait for Bypass On** | **4. Remove the filament, tap the arrow, then Use AFC** |
 | ![Bypass active with dimmed lanes and the Edit spools button](docs/screenshots/bypass-480x272.png) | ![Remove filament first reminder with the Use AFC button](docs/screenshots/return-afc-480x272.png) |
 
 ### Lane Controls, Settings & Themes (`800×480`)
 
-| Lane actions with toolhead/spool icons (`800×480`) | Font size, layout, contrast & credits (`800×480`) |
+| Lane actions with toolhead/spool icons (`800×480`) | Text size, layout, icon style, contrast & animations (`800×480`) |
 |---|---|
 | ![Lane detail 800x480](docs/screenshots/lane-detail-800x480.png) | ![Display settings 800x480](docs/screenshots/settings-800x480.png) |
 
@@ -226,13 +265,14 @@ These examples use the [interactive simulator](https://mysteriousrsa.github.io/K
 |---|---|
 | ![Diagnostics with four lanes, hub, buffer and extruder readings](docs/screenshots/diagnostics-800x480.png) | ![Manual movement, spooler test and tool assignments for eight lanes](docs/screenshots/lane-control-800x480.png) |
 
-| High Contrast (`800×480`) | Error state — Light theme (`800×480`) |
+| Error state — Light theme (`800×480`) | Bypass active (`800×480`) |
 |---|---|
-| ![High contrast 800x480](docs/screenshots/high-contrast-800x480.png) | ![Error state light theme 800x480](docs/screenshots/error-800x480-light.png) |
+| ![Error state light theme 800x480](docs/screenshots/error-800x480-light.png) | ![Bypass active 800x480](docs/screenshots/bypass-800x480.png) |
 
-| RGB color editor (`800×480`) | Narrow portrait settings (`320×480`) |
-|---|---|
-| ![Color entry with a live swatch and three RGB sliders](docs/screenshots/color-800x480.png) | <img src="docs/screenshots/settings-320x480-narrow.png" alt="Narrow settings with Refresh button 320x480" width="220" /> |
+<p align="center">
+  <img src="docs/screenshots/settings-320x480-narrow.png" alt="Narrow portrait settings with Refresh button 320x480" width="240" /><br/>
+  <sub>Narrow portrait settings with inline Refresh button (<code>320×480</code>)</sub>
+</p>
 
 ### Spoolman & Filament Editing (`800×480`)
 
@@ -240,9 +280,9 @@ These examples use the [interactive simulator](https://mysteriousrsa.github.io/K
 |---|---|
 | ![Spoolman picker 800x480](docs/screenshots/spoolman-800x480.png) | ![New spool creator 800x480](docs/screenshots/new-spool-800x480.png) |
 
-| Edit material and color (`800×480`) | Bypass active (`800×480`) |
+| Edit material and color (`800×480`) | RGB color editor (`800×480`) |
 |---|---|
-| ![Edit lane 800x480](docs/screenshots/edit-800x480.png) | ![Bypass active 800x480](docs/screenshots/bypass-800x480.png) |
+| ![Edit lane 800x480](docs/screenshots/edit-800x480.png) | ![Color entry with a live swatch and three RGB sliders](docs/screenshots/color-800x480.png) |
 
 ---
 
@@ -374,6 +414,7 @@ Use the `[afc_touch]` section in `settings.cfg`.
 |---|---|---|---|
 | `font_size` | `12`, `14`, `16`, `18` *(pt)* | `12` | The panel caps the size to fit your screen and converts older `text_scale` percentages automatically. |
 | `layout_mode` | `auto`, `vertical`, `grid` | `auto` | Choose **Auto**, **Lanes** or **Grid**. Both `lanes` and `vertical` select **Lanes**. |
+| `icon_style` | `auto`, `spool`, `toolhead` | `spool` | Card artwork style (`auto` uses toolhead icons for standalone heads and spools for MMU-fed lanes) |
 | `high_contrast` | `true` / `false` | `false` | Pure black/white high-contrast accessibility palette |
 | `animations` | `off`, `auto`, `on` | `off` | Slide transitions & spool feed motion (`auto` follows GTK `gtk-enable-animations`) |
 | `auto_prompt_insert` | `true` / `false` | `true` | Auto-open picker when filament is inserted into an empty lane |
@@ -426,6 +467,7 @@ font_size = 14
 high_contrast = false
 animations = off
 layout_mode = auto
+icon_style = spool
 auto_prompt_insert = true
 after_unload = keep
 standby_temp = 150
@@ -443,7 +485,9 @@ recent_materials = ASA-CF, PETG, PLA
 
 ## Live Preview & Development
 
-[Open the simulator](https://mysteriousrsa.github.io/KlipperScreen-AFC-Touch/preview/) or open [preview/index.html](preview/index.html) locally. Choose **Normal** to try Unload, **Unloaded** to try bypass, or **Physical bypass** to see the read-only sensor. Commands appear only in the simulator log. Use **+ Insert Spool** and **− Remove Spool** to test the picker.
+[Open the simulator](https://mysteriousrsa.github.io/KlipperScreen-AFC-Touch/preview/) or open [preview/index.html](preview/index.html) locally. Choose **Normal** to try Unload, **Unloaded** to try bypass, or **Physical bypass** to see the read-only sensor. Use **+ Insert Spool** and **− Remove Spool** to test the picker. Commands appear only in the simulator log.
+
+To try custom toolchanger and multi-MMU setups, open [preview/index.html](preview/index.html) and choose **Toolchanger**, **Hybrid**, **Multi-MMU**, or **18-Lane** — or click **Pipe Builder** (add `?builder=1&topo=mega` to the URL) to drag and drop filament pipes between arbitrary MMU units (`1–8` lanes each) and toolheads. *(The live GitHub Pages link reflects `main` until `toolchanger` is merged.)*
 
 Choose **Unloaded → ⚙ → Tools** to try the maintenance actions or **Printing** to see tool change progress. To open a tool directly, add `?scenario=unloaded&settings=tools&tool=lane` to the preview URL. The other tool names are `diagnostics`, `recovery` and `utilities`.
 

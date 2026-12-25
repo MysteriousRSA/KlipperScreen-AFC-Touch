@@ -174,3 +174,14 @@ def advance_phase(phase: float, elapsed_ms: float) -> float:
     """Advance normalized 0..1 feed/scroll animation phase."""
     delta = SCROLL_CYCLES_PER_SEC * (max(0.0, float(elapsed_ms)) / 1000.0)
     return (float(phase) + delta) % 1.0
+
+
+# Normalized simplified rectangular toolhead geometry (100x118 viewbox).
+# Mirrored 1:1 in preview/index.html (`toolheadSvg`).
+TOOLHEAD_VIEW_W = 100.0
+TOOLHEAD_VIEW_H = 118.0
+TOOLHEAD_BODY_RECT = (22.0, 18.0, 56.0, 71.0, 9.0)       # x, y, w, h, radius
+TOOLHEAD_WINDOW_RECT = (29.0, 34.0, 42.0, 46.0, 6.0)     # x, y, w, h, radius
+TOOLHEAD_LED_RECT = (37.0, 24.0, 26.0, 4.0, 2.0)         # x, y, w, h, radius
+TOOLHEAD_NOZZLE_POLY = ((43, 89), (57, 89), (52, 106), (48, 106))
+

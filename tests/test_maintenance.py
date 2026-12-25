@@ -137,7 +137,7 @@ class TestTools(SettingsFixture):
         for total in (0, 2, True, None, "10"):
             self.update(print_stats=printing, AFC=dict(afc, number_of_toolchanges=total))
             self.assertNotIn("3/", p._header_label.get_text())
-            self.assertTrue(p._quick_action_btn._visible)
+            self.assertFalse(p._quick_action_btn._visible)
             self.assertFalse(p._quick_action_btn._sensitive)
 
     def test_paged_small_header_reserves_a_line_for_the_counter(self):
@@ -348,6 +348,16 @@ class TestTools(SettingsFixture):
                        "AFC_stepper lane2": dict(self.data["AFC_stepper lane2"], map=["T0"])})
         self.assertIn("confirmed", self.tools.notice.get_text().lower())
         self.assertEqual(len(self.sent_gcodes), 1)
+
+    def test_utilities_prep_requires_two_taps(self):
+        self.p._printer.available_commands["PREP"] = ""
+        self.choose("utilities")
+        self.assertIn("prep", self.tools.buttons)
+        self.tap("prep")
+        self.assertEqual(self.sent_gcodes, [])
+        self.assertIn("Run AFC startup prep", self.tools.notice.get_text())
+        self.tap("prep")
+        self.assertEqual(self.sent_gcodes, ["PREP"])
 
     def test_supported_macros_led_and_timeout(self):
         self.p._settings = replace(self.p._settings, macro_shortcuts=("purge", "kick"))

@@ -155,6 +155,25 @@ def _to_bool(value: Any) -> bool:
 
 
 @dataclass(frozen=True)
+class ExtruderInfo:
+    """Normalized UI model for one AFC_extruder (single or toolchanger head)."""
+
+    name: str
+    extruder_name: str = "extruder"
+    lane_loaded: Optional[str] = None
+    on_shuttle: bool = False
+    is_standalone: bool = False
+    next_pickup: bool = False
+    status: str = ""
+    lanes: Tuple[str, ...] = field(default_factory=tuple)
+    tool_start_status: Optional[bool] = None
+    tool_end_status: Optional[bool] = None
+    tool_start_type: str = ""
+    temp_c: Optional[float] = None
+    target_c: Optional[float] = None
+
+
+@dataclass(frozen=True)
 class LaneInfo:
     """Normalized UI model for a single AFC filament lane."""
 
@@ -179,14 +198,26 @@ class LaneInfo:
     bed_temp: Optional[int] = None
     loaded_to_hub: Optional[bool] = None
     runout_lane: Optional[str] = None
+    extruder_name: str = ""
+    on_shuttle: bool = False
+    is_standalone: bool = False
+    is_docked_loaded: bool = False
 
     @property
     def status_label(self) -> str:
+        if self.on_shuttle:
+            return "On Shuttle"
+        if self.is_docked_loaded:
+            return "Docked"
         return STATUS_LABELS.get(self.status, "Ready")
 
     @property
     def visual_state(self) -> str:
         """CSS state key for card/badge styling ('next' when up next & ready)."""
+        if self.on_shuttle and self.status != STATUS_ERROR and self.status != STATUS_BUSY:
+            return "loaded"
+        if self.is_docked_loaded and self.status != STATUS_ERROR and self.status != STATUS_BUSY:
+            return "next" if self.is_next else "ready"
         if self.is_next and self.status == STATUS_READY:
             return "next"
         return self.status
@@ -194,6 +225,13 @@ class LaneInfo:
     @property
     def badge_text(self) -> str:
         """Badge text with a leading shape icon; 'UP NEXT' marks the upcoming lane."""
+        if self.status not in (STATUS_ERROR, STATUS_BUSY):
+            if self.on_shuttle:
+                return "✓ ACTIVE"
+            if self.is_next and (self.status == STATUS_READY or self.is_docked_loaded):
+                return "→ UP NEXT"
+            if self.is_docked_loaded:
+                return "● DOCKED"
         if self.is_next and self.status == STATUS_READY:
             return "→ UP NEXT"
         icon = STATUS_ICONS.get(self.status, "")
@@ -252,6 +290,10 @@ class AFCState:
     # None means no unambiguous, matching virtual switch and AFC report.
     virtual_bypass: Optional[bool] = None
     toolchange_progress: str = ""
+    extruders: Tuple[ExtruderInfo, ...] = field(default_factory=tuple)
+    is_toolchanger: bool = False
+    shuttle_extruder: Optional[str] = None
+    multiple_tool_mapping: bool = False
 
     def needs_bed_heat(self, target_c: Optional[int]) -> bool:
         """True if lane defines a bed temp > 0 and the bed is not yet heated/heating to it."""
@@ -272,6 +314,41 @@ class AFCState:
             return False
         return self.extruder_temp_c < 170.0
 
+    def extruder_temp_for_lane(self, lane: Optional[LaneInfo]) -> Optional[float]:
+        """Return temperature in C for the lane's assigned extruder (or default)."""
+        if lane is not None and lane.extruder_name:
+            for ext in self.extruders:
+                if ext.extruder_name == lane.extruder_name and ext.temp_c is not None:
+                    return ext.temp_c
+        return self.extruder_temp_c
+
+    def is_lane_nozzle_cold(self, lane: Optional[LaneInfo]) -> bool:
+        """True if the lane's assigned extruder (or default extruder) is known cold."""
+        if lane is not None and lane.extruder_name:
+            for ext in self.extruders:
+                if ext.extruder_name == lane.extruder_name and ext.temp_c is not None:
+                    if ext.target_c is not None and ext.target_c >= 170.0:
+                        return False
+                    return ext.temp_c < 170.0
+        return self.is_nozzle_cold
+
+    def extruder_for_lane(self, lane_name: str) -> Optional[ExtruderInfo]:
+        for ext in self.extruders:
+            if ext.lane_loaded == lane_name or lane_name in ext.lanes:
+                return ext
+        return None
+
+    def toolhead_sensor_for_lane(self, lane: Optional[LaneInfo]) -> Optional[bool]:
+        """Return tool_start/tool_end sensor state for a specific lane's extruder."""
+        if lane is not None:
+            ext = self.extruder_for_lane(lane.name)
+            if ext is not None:
+                if ext.tool_start_status is not None:
+                    return ext.tool_start_status
+                if ext.tool_end_status is not None:
+                    return ext.tool_end_status
+        return self.toolhead_sensor
+
     @property
     def busy_stage(self) -> str:
         """Current AFC activity (e.g. 'Loading'), or '' when idle/errored."""
@@ -280,6 +357,10 @@ class AFCState:
 
     @property
     def active_lane(self) -> Optional[LaneInfo]:
+        if self.is_toolchanger:
+            for lane in self.lanes:
+                if lane.on_shuttle:
+                    return lane
         for lane in self.lanes:
             if lane.is_active:
                 return lane
@@ -466,15 +547,64 @@ def parse_afc_state(printer_data: Optional[Dict[str, Any]]) -> AFCState:
 
     bypass_active = _to_bool(afc_obj.get("bypass_state")) or _to_bool(afc_obj.get("bypass"))
     toolhead_sensor: Optional[bool] = None
-    for obj_name, obj_val in printer_data.items():
+    extruders: List[ExtruderInfo] = []
+    lane_to_ext: Dict[str, ExtruderInfo] = {}
+    ext_by_name: Dict[str, ExtruderInfo] = {}
+    shuttle_extruder: Optional[str] = None
+    for obj_name in sorted(printer_data.keys(), key=natural_sort_key):
+        obj_val = printer_data.get(obj_name)
         if obj_name.startswith("AFC_extruder") and isinstance(obj_val, dict):
             if not bypass_active and _to_bool(obj_val.get("bypass_state")):
                 bypass_active = True
+            t_start = _to_bool(obj_val["tool_start_status"]) if "tool_start_status" in obj_val else None
+            t_end = _to_bool(obj_val["tool_end_status"]) if "tool_end_status" in obj_val else None
             if toolhead_sensor is None:
-                if "tool_start_status" in obj_val:
-                    toolhead_sensor = _to_bool(obj_val.get("tool_start_status"))
-                elif "tool_end_status" in obj_val:
-                    toolhead_sensor = _to_bool(obj_val.get("tool_end_status"))
+                if t_start is not None:
+                    toolhead_sensor = t_start
+                elif t_end is not None:
+                    toolhead_sensor = t_end
+            short_name = obj_name.split(" ", 1)[1].strip() if " " in obj_name else obj_name
+            th_name = _clean_optional_str(obj_val.get("extruder_name")) or short_name or "extruder"
+            heater_obj = printer_data.get(th_name)
+            h_temp: Optional[float] = None
+            h_target: Optional[float] = None
+            if isinstance(heater_obj, dict):
+                try:
+                    if heater_obj.get("temperature") is not None:
+                        h_temp = float(heater_obj.get("temperature"))
+                    if heater_obj.get("target") is not None:
+                        h_target = float(heater_obj.get("target"))
+                except (ValueError, TypeError):
+                    pass
+            ext_lanes = tuple(
+                str(ln).strip() for ln in (obj_val.get("lanes") or ()) if str(ln).strip()
+            ) if isinstance(obj_val.get("lanes"), (list, tuple)) else ()
+            ext_info = ExtruderInfo(
+                name=short_name,
+                extruder_name=th_name,
+                lane_loaded=_clean_optional_str(obj_val.get("lane_loaded")) or None,
+                on_shuttle=_to_bool(obj_val.get("on_shuttle")),
+                is_standalone=_to_bool(obj_val.get("is_standalone")),
+                next_pickup=_to_bool(obj_val.get("next_pickup")),
+                status=_clean_optional_str(obj_val.get("status")),
+                lanes=ext_lanes,
+                tool_start_status=t_start,
+                tool_end_status=t_end,
+                tool_start_type=_clean_optional_str(obj_val.get("tool_start")).lower(),
+                temp_c=h_temp,
+                target_c=h_target,
+            )
+            extruders.append(ext_info)
+            ext_by_name[short_name] = ext_info
+            ext_by_name[th_name] = ext_info
+            if ext_info.on_shuttle and shuttle_extruder is None:
+                shuttle_extruder = ext_info.extruder_name
+            for ln in ext_lanes:
+                lane_to_ext.setdefault(ln, ext_info)
+            if ext_info.lane_loaded:
+                lane_to_ext.setdefault(ext_info.lane_loaded, ext_info)
+
+    is_toolchanger = len(extruders) > 1 or any(e.is_standalone for e in extruders)
 
     # Physical bypass uses filament presence. AFC's virtual switch uses enabled
     # and can be switched back off by AFC when a lane is loaded.
@@ -546,7 +676,7 @@ def parse_afc_state(printer_data: Optional[Dict[str, Any]]) -> AFCState:
         if unit and unit not in unit_order:
             unit_order.append(unit)
 
-        if is_active and current_load is None:
+        if is_active and current_load is None and not is_toolchanger:
             current_load = lane_name
 
         runout_raw = _clean_optional_str(data.get("runout_lane"))
@@ -554,6 +684,24 @@ def parse_afc_state(printer_data: Optional[Dict[str, Any]]) -> AFCState:
         loaded_to_hub = _to_bool(data["loaded_to_hub"]) if "loaded_to_hub" in data and data["loaded_to_hub"] is not None else None
         extruder_temp = _clean_optional_int(data.get("extruder_temp"))
         bed_temp = _nonnegative_int(data.get("bed_temp"))
+
+        raw_ext_ref = _clean_optional_str(data.get("extruder"))
+        ext_info = lane_to_ext.get(lane_name) or (ext_by_name.get(raw_ext_ref) if raw_ext_ref else None)
+        ext_name = ext_info.extruder_name if ext_info is not None else (raw_ext_ref if is_toolchanger else "")
+        is_standalone = bool(ext_info.is_standalone) if ext_info is not None else False
+        lane_loaded_here = bool(
+            is_active or (ext_info is not None and ext_info.lane_loaded == lane_name)
+        )
+        lane_on_shuttle = bool(is_toolchanger and ext_info is not None and ext_info.on_shuttle and lane_loaded_here)
+        lane_docked_loaded = bool(is_toolchanger and lane_loaded_here and not lane_on_shuttle)
+        lane_is_next = bool(
+            (next_lane and lane_name == next_lane and not lane_on_shuttle and not (is_active and not is_toolchanger))
+            or (
+                is_toolchanger and ext_info is not None and ext_info.next_pickup
+                and not lane_on_shuttle
+                and (lane_loaded_here or ext_info.is_standalone)
+            )
+        )
 
         lanes.append(
             LaneInfo(
@@ -575,11 +723,15 @@ def parse_afc_state(printer_data: Optional[Dict[str, Any]]) -> AFCState:
                 load_sensor=_to_bool(data.get("load")),
                 is_active=is_active,
                 raw_status=_clean_optional_str(data.get("status")),
-                is_next=bool(next_lane and lane_name == next_lane and not is_active),
+                is_next=lane_is_next,
                 extruder_temp=extruder_temp,
                 bed_temp=bed_temp,
                 loaded_to_hub=loaded_to_hub,
                 runout_lane=runout_lane,
+                extruder_name=ext_name,
+                on_shuttle=lane_on_shuttle,
+                is_standalone=is_standalone,
+                is_docked_loaded=lane_docked_loaded,
             )
         )
 
@@ -602,6 +754,10 @@ def parse_afc_state(printer_data: Optional[Dict[str, Any]]) -> AFCState:
         bed_target_c=bed_target_c,
         toolhead_sensor=toolhead_sensor,
         toolchange_progress=_toolchange_progress(afc_obj),
+        extruders=tuple(extruders),
+        is_toolchanger=is_toolchanger,
+        shuttle_extruder=shuttle_extruder,
+        multiple_tool_mapping=_to_bool(afc_obj.get("multiple_tool_mapping")),
     )
 
 
@@ -739,8 +895,43 @@ def bed_target(temp_c: int) -> int:
     return max(0, min(160, int(temp_c)))
 
 
-def gcode_preheat(temp_c: int) -> str:
-    return f"M104 S{nozzle_target(temp_c)}"
+def gcode_preheat(temp_c: int, heater: str = "extruder") -> str:
+    target = nozzle_target(temp_c)
+    clean = (heater or "extruder").strip()
+    if clean == "extruder":
+        return f"M104 S{target}"
+    if not re.fullmatch(r"[a-zA-Z0-9_]+", clean):
+        raise ValueError(f"Invalid heater name: {heater!r}")
+    return f"SET_HEATER_TEMPERATURE HEATER={clean} TARGET={target}"
+
+
+def gcode_select_tool(extruder_name: str) -> str:
+    """Build AFC_Toolchanger command to select/pick up a toolhead."""
+    clean = (extruder_name or "").strip()
+    if not clean or not re.fullmatch(r"[a-zA-Z0-9_]+", clean):
+        raise ValueError(f"Invalid tool/extruder name: {extruder_name!r}")
+    return f"AFC_SELECT_TOOL TOOL={clean}"
+
+
+def gcode_unselect_tool() -> str:
+    """Build AFC_Toolchanger command to unselect/dock the current toolhead."""
+    return "AFC_UNSELECT_TOOL"
+
+
+def gcode_set_toolhead_led(tool_map: str, turn_on: bool) -> str:
+    """Build AFC_Toolchanger command to toggle a specific toolhead's LEDs."""
+    clean = (tool_map or "").strip().upper()
+    if not clean or not re.fullmatch(r"T\d+", clean):
+        raise ValueError(f"Invalid tool map: {tool_map!r}")
+    return f"AFC_SET_TOOLHEAD_LED MAP={clean} TURN_ON={1 if turn_on else 0}"
+
+
+def gcode_virtual_tool_start(afc_extruder_name: str, enabled: bool) -> str:
+    """Build command to toggle a standalone toolhead's virtual tool_start sensor."""
+    clean = (afc_extruder_name or "").strip()
+    if not clean or not re.fullmatch(r"[a-zA-Z0-9_]+", clean):
+        raise ValueError(f"Invalid AFC extruder name: {afc_extruder_name!r}")
+    return f"SET_FILAMENT_SENSOR SENSOR={clean}_tool_start ENABLE={1 if enabled else 0}"
 
 
 def gcode_preheat_bed(temp_c: int) -> str:
