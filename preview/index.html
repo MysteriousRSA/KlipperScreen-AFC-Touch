@@ -427,7 +427,7 @@
   .afc-overview-header.narrow .afc-header-text { font-size: 14px; line-height: 1.15; }
   .afc-overview-header.narrow button { min-width: 40px; padding: 2px; font-size: 14px; }
   .afc-overview-header.narrow #bypassBtn.afc-armed { min-width: 83px; }
-  .afc-overview-header .afc-header-icon { padding: 0; display: grid; place-items: center; }
+  .afc-header-bar .afc-header-icon { padding: 0; display: grid; place-items: center; }
   .afc-header-icon svg { display: block; }
   .afc-quick-btn.bypass-on {
     background: #ffb340; color: #181818; border: 2px solid #ffb340;
@@ -1277,7 +1277,7 @@ function actionIconSvg(kind, size, accent) {
     body = `
       <circle cx="12" cy="12" r="3.2" fill="none" stroke="${accent}" stroke-width="2.1"/>
       <circle cx="12" cy="12" r="6.2" fill="none" stroke="${accent}" stroke-width="2.1"/>
-      <g stroke="${accent}" stroke-width="2.8" stroke-linecap="round">
+      <g stroke="${accent}" stroke-width="2.4" stroke-linecap="round">
         <line x1="12" y1="5.6" x2="12" y2="2.8"/>
         <line x1="12" y1="18.4" x2="12" y2="21.2"/>
         <line x1="5.6" y1="12" x2="2.8" y2="12"/>
@@ -3175,7 +3175,7 @@ function render() {
         <div class="afc-header-bar afc-spool-header">
           <div class="afc-header-text" style="flex:1 1 auto;">${layout.panelWidth < 560 ? "" : "Spools · "}${lane.display}</div>
           <button class="afc-quick-btn" style="border-bottom:3px solid var(--ks-c3);" id="spoolNewBtn">+ New</button>
-          <button class="afc-pager-btn" id="spoolRefreshBtn" title="Refresh Spoolman">↻</button>
+          <button class="afc-pager-btn afc-header-icon" id="spoolRefreshBtn" aria-label="Refresh Spoolman" title="Refresh Spoolman">${actionIconSvg("refresh", 24, "currentColor")}</button>
           <button class="afc-quick-btn afc-quick-warn" id="spoolClearBtn" ${(!lane.spoolId || sim.isPrinting) ? "disabled" : ""}>Clear</button>
         </div>
         ${lane.spoolId ? "<div>Clear removes the spool ID, material, color, weight and temperatures.</div>" : ""}

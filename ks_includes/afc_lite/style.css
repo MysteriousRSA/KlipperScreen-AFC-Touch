@@ -136,6 +136,7 @@
 .afc-lite-root .afc-overview-header { padding: 4px 6px; }
 .afc-lite-root .afc-overview-header button.afc-quick-btn { padding: 2px 5px; }
 .afc-lite-root .afc-overview-header button.afc-header-icon,
+.afc-lite-root .afc-spool-header button.afc-header-icon,
 .afc-lite-root .afc-overview-header button.afc-pager-btn { padding: 2px 1px; }
 .afc-lite-root .afc-overview-header.afc-narrow { padding: 3px; }
 .afc-lite-root .afc-overview-header.afc-narrow button { padding: 2px 0; }

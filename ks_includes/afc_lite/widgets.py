@@ -802,7 +802,7 @@ class _ActionIcon(Gtk.DrawingArea):
             cr.stroke()
             cr.arc(12.0, 12.0, 6.2, 0.0, 2.0 * math.pi)
             cr.stroke()
-            cr.set_line_width(2.8)
+            cr.set_line_width(2.4)
             for i in range(8):
                 ang = i * (math.pi / 4.0)
                 cr.move_to(12.0 + 6.4 * math.cos(ang), 12.0 + 6.4 * math.sin(ang))

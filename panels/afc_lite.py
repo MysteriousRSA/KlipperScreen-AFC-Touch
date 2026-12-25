@@ -828,9 +828,15 @@ class Panel(ScreenPanel):
         self._spool_clear_btn.connect("clicked", self._on_clear_spool)
         top_bar.pack_end(self._spool_clear_btn, False, False, 0)
 
-        self._spool_refresh_btn = Gtk.Button(label="↻")
+        self._spool_refresh_btn = Gtk.Button()
+        self._spool_refresh_icon = _ActionIcon("refresh", size=24, symbolic=True)
+        self._spool_refresh_btn.set_image(self._spool_refresh_icon)
+        self._spool_refresh_btn.set_always_show_image(True)
+        self._spool_refresh_btn.set_tooltip_text("Refresh Spoolman")
         self._spool_refresh_btn.set_can_focus(False)
+        self._spool_refresh_btn.set_valign(Gtk.Align.CENTER)
         self._spool_refresh_btn.get_style_context().add_class("afc-pager-btn")
+        self._spool_refresh_btn.get_style_context().add_class("afc-header-icon")
         self._spool_refresh_btn.connect("clicked", lambda _w: self._fetch_spoolman_spools(force=True))
         top_bar.pack_end(self._spool_refresh_btn, False, False, 0)
 

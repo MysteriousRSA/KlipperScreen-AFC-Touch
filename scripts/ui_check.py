@@ -38,6 +38,10 @@ AUDIT_CASES = (
     ("320x480_unloaded", "w=320&h=480&lanes=8&scenario=unloaded"),
     ("320x480_loaded_18pt", "w=320&h=480&lanes=8&scenario=loaded&pt=18"),
     ("320x480_error", "w=320&h=480&lanes=8&scenario=error"),
+    ("320x480_detail_loaded_18pt", "w=320&h=480&lane=lane2&pt=18"),
+    ("320x480_spoolman", "w=320&h=480&lane=lane2&spoolman=1"),
+    ("320x480_edit", "w=320&h=480&lane=lane2&edit=1"),
+    ("320x480_tools_lane", "w=320&h=480&settings=tools&tool=lane"),
     ("480x272_unloaded", "w=480&h=272&lanes=8&scenario=unloaded"),
     ("480x272_unloaded_18pt", "w=480&h=272&lanes=8&scenario=unloaded&pt=18"),
     ("480x272_loaded", "w=480&h=272&lanes=8&scenario=loaded"),
@@ -48,6 +52,11 @@ AUDIT_CASES = (
     ("480x272_hybrid", "w=480&h=272&scenario=hybrid"),
     ("480x272_hybrid_16pt", "w=480&h=272&scenario=hybrid&pt=16"),
     ("480x272_settings_18pt", "w=480&h=272&settings=1&pt=18"),
+    ("480x272_detail_loaded_18pt", "w=480&h=272&lane=lane2&pt=18"),
+    ("480x272_detail_hybrid_mmu", "w=480&h=272&scenario=hybrid&lane=lane2"),
+    ("480x272_spoolman", "w=480&h=272&lane=lane2&spoolman=1"),
+    ("480x272_edit", "w=480&h=272&lane=lane2&edit=1"),
+    ("480x272_tools_util", "w=480&h=272&settings=tools&tool=utilities"),
     ("480x320_unloaded_16pt", "w=480&h=320&lanes=8&scenario=unloaded&pt=16"),
     ("480x320_loaded_18pt", "w=480&h=320&lanes=8&scenario=loaded&pt=18"),
     ("480x480_unloaded", "w=480&h=480&lanes=8&scenario=unloaded"),
@@ -62,31 +71,55 @@ AUDIT_CASES = (
     ("800x480_mega", "w=800&h=480&scenario=mega"),
     ("800x480_mega_18pt", "w=800&h=480&scenario=mega&pt=18"),
     ("800x480_detail_18pt", "w=800&h=480&lane=lane2&pt=18"),
+    ("800x480_spoolman_18pt", "w=800&h=480&lane=lane2&spoolman=1&pt=18"),
+    ("800x480_edit_18pt", "w=800&h=480&lane=lane2&edit=1&pt=18"),
+    ("800x480_tools_diag_18pt", "w=800&h=480&settings=tools&tool=diagnostics&pt=18"),
     ("1024x600_loaded", "w=1024&h=600&lanes=8&scenario=loaded"),
     ("1280x400_unloaded_18pt", "w=1280&h=400&lanes=8&scenario=unloaded&pt=18"),
 )
 
-# Canonical gallery shots that can be regenerated with --refresh [--only ...].
+# Canonical gallery shots referenced in README.md (all 39).
+# Entries: (filename, query) or (filename, query, click_js, selector).
 SCREENSHOT_MANIFEST = (
-    ("unloaded-480x272.png", "w=480&h=272&lanes=8&scenario=unloaded"),
-    ("overview-480x272.png", "w=480&h=272&lanes=8&scenario=loaded"),
-    ("overview-480x320.png", "w=480&h=320&lanes=8&scenario=loaded"),
-    ("overview-480x320-18pt.png", "w=480&h=320&lanes=8&scenario=loaded&pt=18"),
-    ("overview-480x480.png", "w=480&h=480&lanes=8&scenario=loaded"),
-    ("overview-480x800-portrait.png", "w=480&h=800&lanes=8&scenario=loaded"),
-    ("overview-1024x600.png", "w=1024&h=600&lanes=8&scenario=loaded"),
-    ("overview-1280x400.png", "w=1280&h=400&lanes=8&scenario=loaded&pt=18"),
-    ("overview-800x480-toolhead.png", "w=800&h=480&lanes=4&icon=toolhead&scenario=loaded"),
+    ("overview-800x480-ams.png", "w=800&h=480&lanes=4&scenario=loaded"),
+    ("overview-800x480-grid.png", "w=800&h=480&lanes=4&layout=grid&pt=16&scenario=loaded"),
+    ("overview-800x480-zbolt.png", "w=800&h=480&lanes=8&theme=z-bolt&scenario=loaded"),
     ("printing-800x480.png", "w=800&h=480&lanes=8&scenario=printing"),
-    ("bypass-800x480.png", "w=800&h=480&lanes=8&scenario=bypass"),
-    ("bypass-480x272.png", "w=480&h=272&lanes=8&scenario=bypass"),
+    ("overview-800x480-toolhead.png", "w=800&h=480&lanes=4&icon=toolhead&scenario=loaded"),
+    ("high-contrast-800x480.png", "w=800&h=480&lanes=4&hc=1&scenario=loaded"),
     ("toolchanger-800x480.png", "w=800&h=480&scenario=toolchanger"),
     ("hybrid-800x480.png", "w=800&h=480&scenario=hybrid"),
     ("multi-mmu-800x480.png", "w=800&h=480&scenario=multi_mmu"),
     ("mega-18lane-800x480.png", "w=800&h=480&scenario=mega"),
-    ("settings-800x480.png", "w=800&h=480&settings=1"),
-    ("settings-320x480-narrow.png", "w=320&h=480&settings=1"),
+    ("toolchanger-detail-800x480.png", "w=800&h=480&scenario=multi_mmu&lane=lane5"),
+    ("pipe-builder.png", "w=800&h=480&builder=1&topo=mega", None, "#pipeBuilder"),
+    ("overview-480x272.png", "w=480&h=272&lanes=8&scenario=loaded"),
+    ("overview-480x320.png", "w=480&h=320&lanes=8&scenario=loaded"),
+    ("overview-480x320-18pt.png", "w=480&h=320&lanes=8&scenario=loaded&pt=18"),
+    ("overview-480x480.png", "w=480&h=480&lanes=4&scenario=loaded"),
+    ("overview-1024x600.png", "w=1024&h=600&lanes=8&scenario=loaded"),
+    ("overview-1024x600-grid.png", "w=1024&h=600&lanes=8&layout=grid&pt=18&scenario=loaded"),
+    ("overview-1280x400.png", "w=1280&h=400&lanes=8&pt=18&scenario=loaded"),
+    ("overview-480x800-portrait.png", "w=480&h=800&lanes=8&scenario=loaded"),
+    ("unloaded-480x272.png", "w=480&h=272&lanes=8&scenario=unloaded"),
+    ("enable-bypass-480x272.png", "w=480&h=272&lanes=8&scenario=unloaded", "document.getElementById('bypassBtn').click()", ".device-bezel"),
+    ("bypass-480x272.png", "w=480&h=272&lanes=8&scenario=bypass"),
+    ("return-afc-480x272.png", "w=480&h=272&lanes=8&scenario=bypass", "document.getElementById('bypassBtn').click()", ".device-bezel"),
+    ("unload-480x272.png", "w=480&h=272&lanes=8&scenario=loaded"),
+    ("confirm-unload-480x272.png", "w=480&h=272&lanes=8&scenario=loaded", "document.getElementById('quickActionBtn').click()", ".device-bezel"),
     ("lane-detail-800x480.png", "w=800&h=480&lane=lane2"),
+    ("settings-800x480.png", "w=800&h=480&settings=display"),
+    ("settings-filament-800x480.png", "w=800&h=480&settings=filament&smart=1"),
+    ("settings-nozzle-800x480.png", "w=800&h=480&settings=nozzle&after_unload=standby"),
+    ("diagnostics-800x480.png", "w=800&h=480&settings=tools&tool=diagnostics"),
+    ("lane-control-800x480.png", "w=800&h=480&lanes=8&settings=tools&tool=lane"),
+    ("error-800x480-light.png", "w=800&h=480&theme=material-light&scenario=error"),
+    ("bypass-800x480.png", "w=800&h=480&lanes=8&scenario=bypass"),
+    ("settings-320x480-narrow.png", "w=320&h=480&settings=display"),
+    ("spoolman-800x480.png", "w=800&h=480&lane=lane2&spoolman=1"),
+    ("new-spool-800x480.png", "w=800&h=480&lane=lane4&new_spool=1"),
+    ("edit-800x480.png", "w=800&h=480&lane=lane2&edit=1"),
+    ("color-800x480.png", "w=800&h=480&lane=lane2&edit=1&custom=color"),
 )
 
 AUDIT_JS = """(() => {
@@ -146,6 +179,29 @@ AUDIT_JS = """(() => {
     }
   }
 
+  // Subpage/general button bounds, text clipping, and touch-target check.
+  for (const el of root.querySelectorAll('button')) {
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) continue;
+    const style = getComputedStyle(el);
+    if (style.visibility === 'hidden' || style.display === 'none') continue;
+    let p = el.parentElement, inScrollX = false;
+    while (p && p !== root) {
+      const ps = getComputedStyle(p);
+      if (ps.overflowX === 'auto' || ps.overflowX === 'scroll') inScrollX = true;
+      p = p.parentElement;
+    }
+    const lbl = (el.innerText || el.getAttribute('aria-label') || el.id || el.className).replace(/\\s+/g, ' ').trim().slice(0, 32);
+    if (!inScrollX && r.right > rr.right + 2) issues.push(`BTN_CLIP_RIGHT(${lbl})`);
+    if (!inScrollX && r.left < rr.left - 2) issues.push(`BTN_CLIP_LEFT(${lbl})`);
+    if (el.scrollWidth > el.clientWidth + 2 && style.overflowX !== 'auto') {
+      issues.push(`BTN_TEXT_CLIP(${lbl}): ${el.scrollWidth} > ${el.clientWidth}`);
+    }
+    if (r.width < 34 || r.height < 30) {
+      issues.push(`SMALL_TOUCH(${lbl}): ${r.width.toFixed(0)}x${r.height.toFixed(0)}`);
+    }
+  }
+
   for (const card of root.querySelectorAll('.afc-lane-card')) {
     const cr = card.getBoundingClientRect();
     if (cr.width === 0 || cr.height === 0) continue;
@@ -181,7 +237,7 @@ AUDIT_JS = """(() => {
   return {
     issues,
     rootSize: `${Math.round(rr.width)}x${Math.round(rr.height)}`,
-    bezel: { x: bezel.x, y: bezel.y, width: bezel.width, height: bezel.height },
+    bezel: { x: bezel.x + window.scrollX, y: bezel.y + window.scrollY, width: bezel.width, height: bezel.height },
   };
 })()"""
 
@@ -299,16 +355,17 @@ def matches_only(name, filters):
     return any(f in lower for f in filters)
 
 
-def capture_bezel(ws, bezel, out_path):
+def capture_rect(ws, rect, out_path):
     shot = ws.send(
         "Page.captureScreenshot",
         {
             "format": "png",
+            "captureBeyondViewport": True,
             "clip": {
-                "x": bezel["x"],
-                "y": bezel["y"],
-                "width": bezel["width"],
-                "height": bezel["height"],
+                "x": rect["x"],
+                "y": rect["y"],
+                "width": rect["width"],
+                "height": rect["height"],
                 "scale": 1,
             },
         },
@@ -316,6 +373,20 @@ def capture_bezel(ws, bezel, out_path):
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     with open(out_path, "wb") as f:
         f.write(base64.b64decode(shot["data"]))
+
+
+def element_rect(ws, selector):
+    expr = (
+        f"(() => {{ const el = document.querySelector({json.dumps(selector)}); "
+        f"if (!el) return null; el.scrollIntoView({{block:'start'}}); "
+        f"const r = el.getBoundingClientRect(); "
+        f"return {{x: r.x + window.scrollX, y: r.y + window.scrollY, width: r.width, height: r.height}}; }})()"
+    )
+    res = ws.send("Runtime.evaluate", {"expression": expr, "returnByValue": True})
+    rect = res["result"]["value"]
+    if not rect:
+        raise RuntimeError(f"Selector not found: {selector}")
+    return rect
 
 
 def wait_for_preview(ws, url, wait_s=0.35):
@@ -356,7 +427,7 @@ def main():
                 "--hide-scrollbars",
                 f"--user-data-dir={tmp}",
                 f"--remote-debugging-port={cdp_port}",
-                "--window-size=1440,1080",
+                "--window-size=1440,1600",
                 "--force-device-scale-factor=1",
                 "about:blank",
             ],
@@ -390,24 +461,31 @@ def main():
                     data = wait_for_preview(ws, f"http://127.0.0.1:{http_port}/preview/index.html?{query}", args.wait)
                     issues = data["issues"]
                     tag = "OK" if not issues else f"ISSUES({len(issues)})"
-                    print(f"[{tag:10}] {name:24} root={data['rootSize']}")
+                    print(f"[{tag:10}] {name:28} root={data['rootSize']}")
                     for iss in issues:
                         print(f"             - {iss}")
                     if issues:
                         flagged += 1
                         if args.save_dir:
-                            capture_bezel(ws, data["bezel"], os.path.join(args.save_dir, f"{name}.png"))
+                            capture_rect(ws, data["bezel"], os.path.join(args.save_dir, f"{name}.png"))
                 print(f"Audit: {len(cases) - flagged}/{len(cases)} passed, {flagged} flagged.")
                 if flagged:
                     exit_code = 1
 
             if args.refresh:
                 shots = [s for s in SCREENSHOT_MANIFEST if matches_only(s[0], filters)]
-                for filename, query in shots:
-                    data = wait_for_preview(ws, f"http://127.0.0.1:{http_port}/preview/index.html?{query}", args.wait)
+                for entry in shots:
+                    filename, query = entry[0], entry[1]
+                    click_js = entry[2] if len(entry) > 2 else None
+                    selector = entry[3] if len(entry) > 3 and entry[3] else ".device-bezel"
+                    wait_for_preview(ws, f"http://127.0.0.1:{http_port}/preview/index.html?{query}", args.wait)
+                    if click_js:
+                        ws.send("Runtime.evaluate", {"expression": click_js})
+                        time.sleep(0.15)
+                    rect = element_rect(ws, selector)
                     out_path = os.path.join(REPO, "docs", "screenshots", filename)
-                    capture_bezel(ws, data["bezel"], out_path)
-                    print(f"[SAVED     ] docs/screenshots/{filename} ({int(data['bezel']['width'])}x{int(data['bezel']['height'])})")
+                    capture_rect(ws, rect, out_path)
+                    print(f"[SAVED     ] docs/screenshots/{filename} ({int(round(rect['width']))}x{int(round(rect['height']))})")
                 print(f"Refreshed {len(shots)} screenshot(s).")
 
             ws.close()
