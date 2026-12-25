@@ -69,7 +69,6 @@ AUDIT_CASES = (
 # Canonical gallery shots that can be regenerated with --refresh [--only ...].
 SCREENSHOT_MANIFEST = (
     ("unloaded-480x272.png", "w=480&h=272&lanes=8&scenario=unloaded"),
-    ("unloaded-800x480.png", "w=800&h=480&lanes=8&scenario=unloaded"),
     ("overview-480x272.png", "w=480&h=272&lanes=8&scenario=loaded"),
     ("overview-480x320.png", "w=480&h=320&lanes=8&scenario=loaded"),
     ("overview-480x320-18pt.png", "w=480&h=320&lanes=8&scenario=loaded&pt=18"),
@@ -79,7 +78,6 @@ SCREENSHOT_MANIFEST = (
     ("overview-1280x400.png", "w=1280&h=400&lanes=8&scenario=loaded&pt=18"),
     ("overview-800x480-toolhead.png", "w=800&h=480&lanes=4&icon=toolhead&scenario=loaded"),
     ("printing-800x480.png", "w=800&h=480&lanes=8&scenario=printing"),
-    ("printing-480x272.png", "w=480&h=272&lanes=8&scenario=printing"),
     ("bypass-800x480.png", "w=800&h=480&lanes=8&scenario=bypass"),
     ("bypass-480x272.png", "w=480&h=272&lanes=8&scenario=bypass"),
     ("toolchanger-800x480.png", "w=800&h=480&scenario=toolchanger"),
