@@ -326,6 +326,7 @@ def _install_gtk_stubs():
             self.classes = set()
         def add_class(self, c: str) -> None: self.classes.add(c)
         def remove_class(self, c: str) -> None: self.classes.discard(c)
+        def has_class(self, c: str) -> bool: return c in self.classes
         def get_background_color(self, _f): return types.SimpleNamespace(red=0.1, green=0.1, blue=0.1, alpha=1.0)
         @staticmethod
         def add_provider_for_screen(*_a): pass

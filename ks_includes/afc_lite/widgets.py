@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from collections import OrderedDict
 import math
 import time
-from typing import Any, Optional, Tuple
+from typing import Any, Iterable, Optional, Sequence, Tuple
 
 import gi
 
@@ -41,6 +42,25 @@ from .spool_art import (
 )
 
 
+def sync_css_classes(ctx: Any, managed: Sequence[str], active: Iterable[str] = ()) -> None:
+    """Add/remove only CSS classes whose membership actually changed (avoids GTK3 churn)."""
+    want = set(active)
+    has_fn = getattr(ctx, "has_class", None)
+    for cls in managed:
+        should_have = cls in want
+        if callable(has_fn):
+            currently_has = bool(has_fn(cls))
+            if should_have and not currently_has:
+                ctx.add_class(cls)
+            elif not should_have and currently_has:
+                ctx.remove_class(cls)
+        else:
+            if should_have:
+                ctx.add_class(cls)
+            else:
+                ctx.remove_class(cls)
+
+
 class _SpoolSwatch(Gtk.DrawingArea):
     """Cairo-rendered Bambu-AMS-style 3D standing filament spool & PTFE feed graphic.
 
@@ -53,6 +73,9 @@ class _SpoolSwatch(Gtk.DrawingArea):
     # Set by the panel from the Slide Animations setting (Off / Auto / On).
     animations_enabled: bool = False
     icon_style: str = "spool"
+    # Bounded LRU cache of rendered static cairo.ImageSurface icons.
+    _SURFACE_CACHE: "OrderedDict[Tuple[Any, ...], Any]" = OrderedDict()
+    _SURFACE_CACHE_MAX: int = 96
 
     def __init__(self, size: int = 32, show_feed: bool = False) -> None:
         super().__init__()
@@ -349,16 +372,64 @@ class _SpoolSwatch(Gtk.DrawingArea):
         alloc = widget.get_allocation()
         w, h = float(alloc.width), float(alloc.height)
         empty = self._dimmed
-        full_circle = 2.0 * math.pi
-        phase = self._rotation if (self._spinning and not empty) else 0.0
+        spinning = self._spinning and not empty
+        phase = self._rotation if spinning else 0.0
         show_feed = getattr(self, "_show_feed", False)
         use_toolhead = (
             _SpoolSwatch.icon_style == "toolhead"
             or (_SpoolSwatch.icon_style == "auto" and getattr(self, "_is_standalone", False))
         )
+        iw, ih = int(round(w)), int(round(h))
+        if (
+            not spinning
+            and cairo is not None
+            and hasattr(cairo, "ImageSurface")
+            and hasattr(cairo, "Context")
+            and hasattr(cr, "set_source_surface")
+            and iw > 0
+            and ih > 0
+        ):
+            get_scale = getattr(widget, "get_scale_factor", None)
+            scale_factor = max(1, int(get_scale())) if callable(get_scale) else 1
+            surf_key = (
+                iw,
+                ih,
+                scale_factor,
+                self._hex_color,
+                empty,
+                self._active,
+                round(self._fill, 2),
+                show_feed,
+                use_toolhead,
+            )
+            cache = _SpoolSwatch._SURFACE_CACHE
+            surf = cache.get(surf_key)
+            if surf is not None:
+                cache.move_to_end(surf_key)
+            else:
+                surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, iw * scale_factor, ih * scale_factor)
+                if hasattr(surf, "set_device_scale"):
+                    surf.set_device_scale(scale_factor, scale_factor)
+                off = cairo.Context(surf)
+                if show_feed and use_toolhead:
+                    self._draw_toolhead(off, w, h)
+                else:
+                    self._draw_spool(off, w, h, empty, show_feed, 0.0)
+                cache[surf_key] = surf
+                while len(cache) > _SpoolSwatch._SURFACE_CACHE_MAX:
+                    cache.popitem(last=False)
+            cr.set_source_surface(surf, 0.0, 0.0)
+            cr.paint()
+            return False
+
         if show_feed and use_toolhead:
             self._draw_toolhead(cr, w, h)
             return False
+        self._draw_spool(cr, w, h, empty, show_feed, phase)
+        return False
+
+    def _draw_spool(self, cr, w: float, h: float, empty: bool, show_feed: bool, phase: float) -> None:
+        full_circle = 2.0 * math.pi
         geo_key = (round(w, 1), round(h, 1), round(self._fill, 3), empty, show_feed, round(phase, 3))
         if geo_key != self._cached_geo_key or self._cached_geo is None:
             self._cached_geo = ams_spool_geometry(
@@ -535,8 +606,6 @@ class _SpoolSwatch(Gtk.DrawingArea):
             cr.stroke()
             if empty:
                 cr.set_dash([], 0)
-
-        return False
 
 
 class _AccentBar(Gtk.DrawingArea):
@@ -1051,17 +1120,12 @@ class _LaneCard(Gtk.Button):
 
         visual = lane.visual_state
         card_ctx = self.get_style_context()
+        card_active = [f"afc-card-{visual}"]
         if show_u and layout.unit_position == "title":
-            card_ctx.add_class("afc-title-unit")
-        else:
-            card_ctx.remove_class("afc-title-unit")
-        for cls in self._STATUS_CLASSES + ("active",):
-            card_ctx.remove_class(cls)
-        card_ctx.add_class(f"afc-card-{visual}")
+            card_active.append("afc-title-unit")
         if lane.is_active:
-            card_ctx.add_class("active")
+            card_active.append("active")
+        sync_css_classes(card_ctx, self._STATUS_CLASSES + ("active", "afc-title-unit"), card_active)
 
         badge_ctx = self.status_badge.get_style_context()
-        for cls in self._BADGE_CLASSES:
-            badge_ctx.remove_class(cls)
-        badge_ctx.add_class(f"afc-badge-{visual}")
+        sync_css_classes(badge_ctx, self._BADGE_CLASSES, (f"afc-badge-{visual}",))

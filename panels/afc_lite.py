@@ -68,6 +68,7 @@ from ks_includes.afc_lite.widgets import (  # noqa: E402
     _LaneCard,
     _SpoolSwatch,
     _StatusDot,
+    sync_css_classes,
 )
 from ks_includes.afc_lite.spool_art import fill_fraction  # noqa: E402
 from ks_includes.afc_lite.presets import (  # noqa: E402
@@ -218,6 +219,8 @@ class Panel(ScreenPanel):
         self._bypass_ws = None
         self._notified_printing = False
         self._notified_paused = False
+        self._last_notified_print_state: Optional[str] = None
+        self._spool_chunk_token: int = 0
         self._poll_ws = None
         self._smart_seen = False
         self._smart_target: Optional[bool] = None
@@ -1373,6 +1376,7 @@ class Panel(ScreenPanel):
         self._manual_refresh = False
         self._spools_loading = False
         self._notified_printing = False
+        self._last_notified_print_state = None
         self._pending_insert = None
         self._settings = load_settings()
         self._apply_stack_transition()
@@ -1388,6 +1392,7 @@ class Panel(ScreenPanel):
 
     def deactivate(self) -> None:
         self._panel_active = False
+        self._spool_chunk_token += 1
         self._edit_pending.clear()
         self._tools.clear_session()
         self._unload_request = None
@@ -1417,10 +1422,17 @@ class Panel(ScreenPanel):
             return
         if not self._panel_active or action != "notify_status_update" or not isinstance(data, dict):
             return
+        print_state_changed = False
         stats = data.get("print_stats")
         if isinstance(stats, dict) and "state" in stats:
-            self._notified_printing = str(stats["state"]).lower() == "printing"
-            self._notified_paused = str(stats["state"]).lower() == "paused"
+            new_state = str(stats["state"]).lower()
+            self._notified_printing = new_state == "printing"
+            self._notified_paused = new_state == "paused"
+            print_state_changed = (
+                new_state != self._last_notified_print_state
+                or self._notified_printing != self._state.is_printing
+            )
+            self._last_notified_print_state = new_state
         if self._unload_request and self._unload_request.completed:
             # A new setpoint between completion and the status reply wins.
             if ("target" in (data.get("extruder") or {}) or "extruder" in (data.get("toolhead") or {})
@@ -1456,8 +1468,8 @@ class Panel(ScreenPanel):
                     self._afc_live_data[key].update(val)
                 # An outstanding query predates this notification.
                 self._accepted_serial = self._poll_serial
-        afc_or_print = settings_changed or any(
-            key in ("print_stats", "AFC", VIRTUAL_BYPASS, PHYSICAL_BYPASS) or key.startswith("AFC_")
+        afc_or_print = settings_changed or print_state_changed or any(
+            key in ("AFC", VIRTUAL_BYPASS, PHYSICAL_BYPASS) or key.startswith("AFC_")
             for key in data.keys()
         )
         if not afc_or_print:
@@ -1577,6 +1589,28 @@ class Panel(ScreenPanel):
                 and not parse_afc_state(host).current_load
                 and (not self._last_motion_gcode_ts or self._last_poll - self._last_motion_gcode_ts >= 1.5))
 
+    def _is_poll_steady_idle(self) -> bool:
+        if not self._status_current():
+            return False
+        if (
+            self._afc_command is not None
+            or self._bypass_target is not None
+            or self._unload_request is not None
+            or self._edit_pending
+            or self._smart_target is not None
+            or self._tools.pending is not None
+            or self._tools.diagnosing
+            or self._state.busy_stage
+            or self._state.is_printing
+            or self._manual_refresh
+            or self._created_id is not None
+            or self._force_sync_once
+        ):
+            return False
+        if self._last_motion_gcode_ts and (time.monotonic() - self._last_motion_gcode_ts) < 3.0:
+            return False
+        return True
+
     def _start_poll_timer(self) -> None:
         self._stop_poll_timer()
         self._poll_timer_id = GLib.timeout_add_seconds(2, self._on_poll_timer)
@@ -1614,6 +1648,12 @@ class Panel(ScreenPanel):
             self._reset_confirmation()
             self._render()
         if self._afc_objects:
+            if (
+                self._is_poll_steady_idle()
+                and self._last_poll is not None
+                and (time.monotonic() - self._last_poll) < 3.5
+            ):
+                return True
             self._poll_afc_status()
         else:
             self._discover_and_poll_afc()
@@ -1687,13 +1727,14 @@ class Panel(ScreenPanel):
         for ext in self._state.extruders:
             if ext.extruder_name and ext.extruder_name not in query_objs:
                 query_objs[ext.extruder_name] = ["temperature", "target"]
-        # Also catch newly seen AFC_extruder objects before self._state parses them.
-        live_host = self._merged_printer_data() or {}
-        for k, v in live_host.items():
-            if k.startswith("AFC_extruder") and isinstance(v, dict):
-                th = str(v.get("extruder_name") or "").strip()
-                if th and th not in query_objs:
-                    query_objs[th] = ["temperature", "target"]
+        # Also catch newly seen AFC_extruder objects before self._state parses them,
+        # without copying the full printer.data dict.
+        for source in (getattr(self._printer, "data", None) or {}, self._afc_live_data):
+            for k, v in source.items():
+                if k.startswith("AFC_extruder") and isinstance(v, dict):
+                    th = str(v.get("extruder_name") or "").strip()
+                    if th and th not in query_objs:
+                        query_objs[th] = ["temperature", "target"]
         query_objs["heater_bed"] = ["temperature", "target"]
         self._poll_serial += 1
         serial, session, started = self._poll_serial, self._session, time.monotonic()
@@ -1924,28 +1965,26 @@ class Panel(ScreenPanel):
         self._applied_metrics_key = metrics_key
 
         root_ctx = self._root.get_style_context()
-        for cls in (
-            "afc-tier-xs",
-            "afc-tier-sm",
-            "afc-tier-md",
-            "afc-tier-portrait",
-            "afc-tier-lg",
-            "afc-tier-xl",
-        ):
-            root_ctx.remove_class(cls)
-        root_ctx.add_class(layout.css_class)
-
-        if self._settings.high_contrast:
-            root_ctx.add_class("afc-hc")
-        else:
-            root_ctx.remove_class("afc-hc")
+        sync_css_classes(
+            root_ctx,
+            (
+                "afc-tier-xs",
+                "afc-tier-sm",
+                "afc-tier-md",
+                "afc-tier-portrait",
+                "afc-tier-lg",
+                "afc-tier-xl",
+            ),
+            (layout.css_class,),
+        )
+        sync_css_classes(root_ctx, ("afc-hc",), ("afc-hc",) if self._settings.high_contrast else ())
 
         self._apply_dynamic_css(layout)
-        header_ctx = self._overview_header.get_style_context()
-        if layout.narrow_header:
-            header_ctx.add_class("afc-narrow")
-        else:
-            header_ctx.remove_class("afc-narrow")
+        sync_css_classes(
+            self._overview_header.get_style_context(),
+            ("afc-narrow",),
+            ("afc-narrow",) if layout.narrow_header else (),
+        )
         self._set_visible(self._header_dot, not layout.narrow_header)
         self._set_visible(self._refresh_btn, not layout.narrow_header)
         self._bypass_content.set_orientation(
@@ -1954,16 +1993,15 @@ class Panel(ScreenPanel):
         self._bypass_content.set_spacing(10 if layout.narrow_header else 16)
         self._edit_trigger_btn.set_label("Edit Details" if layout.panel_width < 560 else "Edit Color / Material")
         self._new_sync_spoolman_btn.set_label("Save & Sync" if layout.panel_width < 560 else "Save & Sync Spoolman")
-        for cls, enabled in (("afc-narrow", layout.narrow_header), ("afc-short-detail", short_detail)):
-            if enabled:
-                root_ctx.add_class(cls)
-            else:
-                root_ctx.remove_class(cls)
-        settings_ctx = self._settings_page.get_style_context()
-        if layout.panel_width < 560:
-            settings_ctx.add_class("afc-small-settings")
-        else:
-            settings_ctx.remove_class("afc-small-settings")
+        root_flags = [
+            cls for cls, enabled in (("afc-narrow", layout.narrow_header), ("afc-short-detail", short_detail)) if enabled
+        ]
+        sync_css_classes(root_ctx, ("afc-narrow", "afc-short-detail"), root_flags)
+        sync_css_classes(
+            self._settings_page.get_style_context(),
+            ("afc-small-settings",),
+            ("afc-small-settings",) if layout.panel_width < 560 else (),
+        )
         logging.info(
             "AFC Touch layout: tier=%s alloc=%dx%d req=%dpt eff=%dpt max=%dpt grid=%dx%d sw=%d mode=%s",
             layout.tier,
@@ -2223,23 +2261,22 @@ class Panel(ScreenPanel):
         if self._current_page >= self._layout.total_pages:
             self._current_page = max(0, self._layout.total_pages - 1)
 
-        self._render_header()
-        self._render_lane_grid()
-
         if self._selected_lane is not None:
             lane = self._state.get_lane(self._selected_lane)
             if lane is not None:
-                self._render_detail(lane)
                 # Keep active sub-pages (spoolman/new_spool/edit) intact on background updates
-                # so GTK3/Wayland widgets are never destroyed mid-touch.
-                if active_page not in ("spoolman", "new_spool", "brands", "add_brand", "materials", "edit"):
-                    self._stack.set_visible_child_name("detail")
-            else:
-                self._selected_lane = None
-                self._stack.set_visible_child_name("overview")
-        else:
-            self._stack.set_visible_child_name("overview")
+                # and skip rendering hidden overview/detail pages on weaker hosts.
+                if active_page in ("spoolman", "new_spool", "brands", "add_brand", "materials", "edit"):
+                    return
+                self._render_detail(lane)
+                self._stack.set_visible_child_name("detail")
+                self._apply_conditional_visibility()
+                return
+            self._selected_lane = None
 
+        self._render_header()
+        self._render_lane_grid()
+        self._stack.set_visible_child_name("overview")
         self._apply_conditional_visibility()
 
     def _render_header(self) -> None:
@@ -2254,8 +2291,8 @@ class Panel(ScreenPanel):
         separator = "\n" if narrow else " "
         self._header_label.set_tooltip_text(None)
         btn_ctx = self._quick_action_btn.get_style_context()
-        for cls in ("afc-quick-danger", "afc-quick-warn", "afc-armed", "afc-header-icon", "color2", "color4"):
-            btn_ctx.remove_class(cls)
+        managed_quick_classes = ("afc-quick-danger", "afc-quick-warn", "afc-armed", "afc-header-icon", "color2", "color4")
+        quick_classes: List[str] = []
         quick_label = ""
 
         next_lane_obj = (
@@ -2298,14 +2335,12 @@ class Panel(ScreenPanel):
             self._header_label.set_text(msg)
             if active is not None:
                 quick_label = "Tap Again" if armed else "Unload"
-                btn_ctx.add_class("afc-quick-warn")
-                btn_ctx.add_class("color2")
+                quick_classes.extend(("afc-quick-warn", "color2"))
             else:
                 quick_label = "Tap Again" if armed else "Reset"
-                btn_ctx.add_class("afc-quick-danger")
-                btn_ctx.add_class("color4")
+                quick_classes.extend(("afc-quick-danger", "color4"))
             if armed:
-                btn_ctx.add_class("afc-armed")
+                quick_classes.append("afc-armed")
         elif self._state.busy_stage:
             self._header_dot.set_color("#29B6F6")
             stage = self._state.busy_stage
@@ -2357,10 +2392,9 @@ class Panel(ScreenPanel):
                 status = full_status
             self._header_label.set_text(status)
             quick_label = "Tap Again" if armed else ("Dock" if standalone_shuttle else "Unload")
-            btn_ctx.add_class("afc-quick-warn")
-            btn_ctx.add_class("color2")
+            quick_classes.extend(("afc-quick-warn", "color2"))
             if armed:
-                btn_ctx.add_class("afc-armed")
+                quick_classes.append("afc-armed")
         else:
             self._header_dot.set_color("#78909C")
             if self._state.is_printing:
@@ -2371,7 +2405,8 @@ class Panel(ScreenPanel):
         hint = {"Unload": "Unload Toolhead", "Dock": "Dock Toolhead"}.get(quick_label)
         if hint:
             self._quick_icon.set_kind("unload" if quick_label == "Dock" else quick_label.lower())
-            btn_ctx.add_class("afc-header-icon")
+            quick_classes.append("afc-header-icon")
+        sync_css_classes(btn_ctx, managed_quick_classes, quick_classes)
         self._quick_action_btn.set_label("" if hint else quick_label)
         self._quick_action_btn.set_image(self._quick_icon if hint else None)
         self._quick_action_btn.get_accessible().set_name(quick_label)
@@ -2409,24 +2444,24 @@ class Panel(ScreenPanel):
         uncertain = self._bypass_seen and not self._bypass_current()
         self._bypass_btn.set_sensitive(self._can_toggle_bypass())
         ctx = self._bypass_btn.get_style_context()
-        ctx.remove_class("afc-bypass-on")
-        ctx.remove_class("afc-armed")
+        bypass_classes: List[str] = []
         if pending or uncertain or not current:
             name = "Waiting…" if pending else "Bypass unavailable"
             caption = "…" if pending else "?"
             hint = name
         elif enabling:
-            ctx.add_class("afc-armed")
+            bypass_classes.append("afc-armed")
             name = caption = "Tap Again"
             hint = "Enable bypass"
         elif self._state.virtual_bypass:
-            ctx.add_class("afc-bypass-on")
+            bypass_classes.append("afc-bypass-on")
             name = "Use AFC" if confirming else "Bypass On"
             caption = "Use AFC" if confirming else ""
             hint = "Remove manual filament before returning to AFC"
         else:
             name, caption = "Bypass Off", ""
             hint = "Unload the lane first" if self._state.current_load else "Enable manual feed"
+        sync_css_classes(ctx, ("afc-bypass-on", "afc-armed"), bypass_classes)
         self._bypass_btn.set_label(caption)
         self._bypass_btn.set_image(None if caption else self._bypass_icon)
         self._bypass_btn.get_accessible().set_name(name)
@@ -2439,11 +2474,11 @@ class Panel(ScreenPanel):
                   and self._bypass_target is not True and not uncertain)
         self._set_visible(self._bypass_banner, banner)
         self._grid_scroll.set_sensitive(not banner and not pending)
-        grid_ctx = self._grid_scroll.get_style_context()
-        if banner:
-            grid_ctx.add_class("afc-bypass-dim")
-        else:
-            grid_ctx.remove_class("afc-bypass-dim")
+        sync_css_classes(
+            self._grid_scroll.get_style_context(),
+            ("afc-bypass-dim",),
+            ("afc-bypass-dim",) if banner else (),
+        )
 
         if pending and time.monotonic() >= self._bypass_deadline:
             self._header_label.set_text("Bypass unconfirmed")
@@ -2498,17 +2533,16 @@ class Panel(ScreenPanel):
                 new_text = f"{prefix}{base_labels.get(key, '')}"
                 if lbl_widget is not None and lbl_widget.get_text() != new_text:
                     lbl_widget.set_text(new_text)
-                ctx = btn.get_style_context()
-                for cls in ("afc-pill-active", "afc-pill-next", "afc-pill-error"):
-                    ctx.remove_class(cls)
+                pill_active = []
                 if status_cls:
-                    ctx.add_class(status_cls)
+                    pill_active.append(status_cls)
                 if key == self._hybrid_filter:
-                    ctx.add_class("afc-choice-current")
-                    ctx.add_class("active")
-                else:
-                    ctx.remove_class("afc-choice-current")
-                    ctx.remove_class("active")
+                    pill_active.extend(("afc-choice-current", "active"))
+                sync_css_classes(
+                    btn.get_style_context(),
+                    ("afc-pill-active", "afc-pill-next", "afc-pill-error", "afc-choice-current", "active"),
+                    pill_active,
+                )
             self._hybrid_filter_scroll.show_all()
 
         per_page = self._layout.lanes_per_page
@@ -2610,10 +2644,11 @@ class Panel(ScreenPanel):
         self._detail_subtitle.set_text(" · ".join(sub_parts))
 
         self._detail_badge.set_text(lane.badge_text)
-        badge_ctx = self._detail_badge.get_style_context()
-        for cls in _LaneCard._BADGE_CLASSES:
-            badge_ctx.remove_class(cls)
-        badge_ctx.add_class(f"afc-badge-{lane.visual_state}")
+        sync_css_classes(
+            self._detail_badge.get_style_context(),
+            _LaneCard._BADGE_CLASSES,
+            (f"afc-badge-{lane.visual_state}",),
+        )
 
         p_ctx = self._primary_action_btn.get_style_context()
         s_ctx = self._secondary_action_btn.get_style_context()
@@ -2627,9 +2662,8 @@ class Panel(ScreenPanel):
             "color3",
             "color4",
         )
-        for cls in all_btn_classes:
-            p_ctx.remove_class(cls)
-            s_ctx.remove_class(cls)
+        p_classes: Tuple[str, ...] = ()
+        s_classes: Tuple[str, ...] = ()
 
         edits_locked = self._actions_locked()
         locked = edits_locked or self._state.bypass_active
@@ -2650,8 +2684,7 @@ class Panel(ScreenPanel):
                 "Tap Again to Dock" if armed == gcode_unselect_tool() else "Dock Tool",
                 "#FB8C00",
             )
-            p_ctx.add_class("afc-btn-warn")
-            p_ctx.add_class("color2")
+            p_classes = ("afc-btn-warn", "color2")
             self._primary_action_btn.set_sensitive(not locked)
 
             if lane.status == STATUS_ERROR or self._state.error_state:
@@ -2662,8 +2695,7 @@ class Panel(ScreenPanel):
                     "Tap Again to Reset" if armed == gcode_reset() else "Reset AFC",
                     "#FFFFFF",
                 )
-                s_ctx.add_class("afc-btn-danger")
-                s_ctx.add_class("color4")
+                s_classes = ("afc-btn-danger", "color4")
                 self._secondary_action_btn.set_sensitive(not locked)
             else:
                 self._set_action_button(
@@ -2673,7 +2705,7 @@ class Panel(ScreenPanel):
                     "On Shuttle",
                     "#2196F3",
                 )
-                s_ctx.add_class("afc-btn-secondary")
+                s_classes = ("afc-btn-secondary",)
                 self._secondary_action_btn.set_sensitive(False)
         elif self._state.is_toolchanger and lane.is_docked_loaded and can_select_tool:
             select_script = gcode_select_tool(lane.extruder_name)
@@ -2684,8 +2716,7 @@ class Panel(ScreenPanel):
                 "Tap Again to Pick Up" if armed == select_script else "Pick Up Tool",
                 "#4CAF50",
             )
-            p_ctx.add_class("afc-btn-primary")
-            p_ctx.add_class("color3")
+            p_classes = ("afc-btn-primary", "color3")
             self._primary_action_btn.set_sensitive(not locked and lane.status != STATUS_BUSY)
 
             self._set_action_button(
@@ -2695,7 +2726,7 @@ class Panel(ScreenPanel):
                 "Docked",
                 "#2196F3",
             )
-            s_ctx.add_class("afc-btn-secondary")
+            s_classes = ("afc-btn-secondary",)
             self._secondary_action_btn.set_sensitive(False)
         elif self._state.is_toolchanger and lane.is_docked_loaded and not lane.is_standalone:
             # Hybrid MMU-fed lane on a docked toolhead: swap via CHANGE_TOOL LANE=...
@@ -2707,8 +2738,7 @@ class Panel(ScreenPanel):
                 "Loading..." if lane.status == STATUS_BUSY else "Load to Toolhead",
                 "#4CAF50",
             )
-            p_ctx.add_class("afc-btn-primary")
-            p_ctx.add_class("color3")
+            p_classes = ("afc-btn-primary", "color3")
             self._primary_action_btn.set_sensitive(not locked and lane.status != STATUS_BUSY)
 
             self._set_action_button(
@@ -2718,8 +2748,7 @@ class Panel(ScreenPanel):
                 "Tap Again to Eject" if eject_armed else "Eject Spool",
                 "#FFFFFF" if eject_armed else "#2196F3",
             )
-            s_ctx.add_class("afc-btn-danger" if eject_armed else "afc-btn-secondary")
-            s_ctx.add_class("color4" if eject_armed else "color1")
+            s_classes = ("afc-btn-danger", "color4") if eject_armed else ("afc-btn-secondary", "color1")
             self._secondary_action_btn.set_sensitive(not locked and lane.status != STATUS_BUSY)
         elif lane.is_active:
             self._set_action_button(
@@ -2729,8 +2758,7 @@ class Panel(ScreenPanel):
                 "Tap Again to Unload" if armed == gcode_unload_tool() else "Unload Toolhead",
                 "#FB8C00",
             )
-            p_ctx.add_class("afc-btn-warn")
-            p_ctx.add_class("color2")
+            p_classes = ("afc-btn-warn", "color2")
             self._primary_action_btn.set_sensitive(not locked)
 
             if lane.status == STATUS_ERROR or self._state.error_state:
@@ -2741,8 +2769,7 @@ class Panel(ScreenPanel):
                     "Tap Again to Reset" if armed == gcode_reset() else "Reset AFC",
                     "#FFFFFF",
                 )
-                s_ctx.add_class("afc-btn-danger")
-                s_ctx.add_class("color4")
+                s_classes = ("afc-btn-danger", "color4")
                 self._secondary_action_btn.set_sensitive(not locked)
             elif self._state.is_toolchanger and lane.on_shuttle and "AFC_UNSELECT_TOOL" in cmds:
                 dock_armed = armed == gcode_unselect_tool()
@@ -2753,8 +2780,7 @@ class Panel(ScreenPanel):
                     "Tap Again to Dock" if dock_armed else "Dock Tool",
                     "#FB8C00",
                 )
-                s_ctx.add_class("afc-btn-warn")
-                s_ctx.add_class("color2")
+                s_classes = ("afc-btn-warn", "color2")
                 self._secondary_action_btn.set_sensitive(not locked)
             else:
                 self._set_action_button(
@@ -2764,7 +2790,7 @@ class Panel(ScreenPanel):
                     "Unload First",
                     "#2196F3",
                 )
-                s_ctx.add_class("afc-btn-secondary")
+                s_classes = ("afc-btn-secondary",)
                 self._secondary_action_btn.set_sensitive(False)
         elif lane.status == STATUS_ERROR or self._state.error_state:
             self._set_action_button(
@@ -2774,8 +2800,7 @@ class Panel(ScreenPanel):
                 "Tap Again to Reset" if armed == gcode_reset() else "Reset AFC",
                 "#FFFFFF",
             )
-            p_ctx.add_class("afc-btn-danger")
-            p_ctx.add_class("color4")
+            p_classes = ("afc-btn-danger", "color4")
             self._primary_action_btn.set_sensitive(not locked)
 
             self._set_action_button(
@@ -2785,8 +2810,7 @@ class Panel(ScreenPanel):
                 "Tap Again to Eject" if eject_armed else "Eject Spool",
                 "#FFFFFF" if eject_armed else "#2196F3",
             )
-            s_ctx.add_class("afc-btn-danger" if eject_armed else "afc-btn-secondary")
-            s_ctx.add_class("color4" if eject_armed else "color1")
+            s_classes = ("afc-btn-danger", "color4") if eject_armed else ("afc-btn-secondary", "color1")
             self._secondary_action_btn.set_sensitive(not locked)
         elif lane.status == STATUS_EMPTY:
             self._set_action_button(
@@ -2796,8 +2820,7 @@ class Panel(ScreenPanel):
                 "Run Prep",
                 "#4CAF50",
             )
-            p_ctx.add_class("afc-btn-primary")
-            p_ctx.add_class("color3")
+            p_classes = ("afc-btn-primary", "color3")
             self._primary_action_btn.set_sensitive(not locked)
 
             self._set_action_button(
@@ -2807,8 +2830,7 @@ class Panel(ScreenPanel):
                 "Force Load",
                 "#2196F3",
             )
-            s_ctx.add_class("afc-btn-secondary")
-            s_ctx.add_class("color1")
+            s_classes = ("afc-btn-secondary", "color1")
             self._secondary_action_btn.set_sensitive(not locked)
         else:
             self._set_action_button(
@@ -2818,8 +2840,7 @@ class Panel(ScreenPanel):
                 "Loading..." if lane.status == STATUS_BUSY else "Load to Toolhead",
                 "#4CAF50",
             )
-            p_ctx.add_class("afc-btn-primary")
-            p_ctx.add_class("color3")
+            p_classes = ("afc-btn-primary", "color3")
             self._primary_action_btn.set_sensitive(not locked and lane.status != STATUS_BUSY)
 
             self._set_action_button(
@@ -2829,9 +2850,11 @@ class Panel(ScreenPanel):
                 "Tap Again to Eject" if eject_armed else "Eject Spool",
                 "#FFFFFF" if eject_armed else "#2196F3",
             )
-            s_ctx.add_class("afc-btn-danger" if eject_armed else "afc-btn-secondary")
-            s_ctx.add_class("color4" if eject_armed else "color1")
+            s_classes = ("afc-btn-danger", "color4") if eject_armed else ("afc-btn-secondary", "color1")
             self._secondary_action_btn.set_sensitive(not locked and lane.status != STATUS_BUSY)
+
+        sync_css_classes(p_ctx, all_btn_classes, p_classes)
+        sync_css_classes(s_ctx, all_btn_classes, s_classes)
 
         self._edit_trigger_btn.set_sensitive(not edits_locked)
         self._spool_trigger_btn.set_label(
@@ -3287,10 +3310,11 @@ class Panel(ScreenPanel):
         self._reset_confirmation()
         self._clear_feedback_timer()
         self._selected_lane = None
-        self._render_header()
         self._stack.set_visible_child_name("overview")
+        self._render()
 
     def _on_subpage_back_to_detail(self, _widget: Gtk.Widget) -> None:
+        self._spool_chunk_token += 1
         self._form_token = object()
         if self._selected_lane is not None:
             lane = self._state.get_lane(self._selected_lane)
@@ -3300,6 +3324,7 @@ class Panel(ScreenPanel):
                 self._apply_conditional_visibility()
                 return
         self._stack.set_visible_child_name("overview")
+        self._render()
 
     def _confirmation_context(self, state: AFCState) -> tuple:
         if self._confirmation and self._confirmation[0] == "maintenance":
@@ -4698,8 +4723,8 @@ class Panel(ScreenPanel):
         if lane is None:
             return
         self._reset_confirmation()
-        self._render_spoolman_view(lane)
         self._stack.set_visible_child_name("spoolman")
+        self._render_spoolman_view(lane)
         self._spoolman_page.show_all()
         self._apply_conditional_visibility()
         stale = (time.monotonic() - self._spools_fetched_at) > 30.0
@@ -4831,7 +4856,113 @@ class Panel(ScreenPanel):
                 self._spoolman_page.show_all()
         return False
 
+    SPOOL_INITIAL_CHUNK = 16
+    SPOOL_IDLE_CHUNK = 16
+
+    def _make_spool_row_button(
+        self,
+        spool: SpoolInfo,
+        lane: LaneInfo,
+        assigned_lane: Optional[LaneInfo],
+        swatch_sz: int,
+    ) -> Gtk.Button:
+        is_current = assigned_lane is not None and assigned_lane.name == lane.name
+
+        btn = Gtk.Button()
+        btn.set_can_focus(False)
+        btn.set_hexpand(True)
+        btn.get_style_context().add_class("afc-spool-item")
+        if is_current:
+            btn.get_style_context().add_class("afc-spool-current")
+            btn.get_style_context().add_class("active")
+        btn.set_sensitive(assigned_lane is None)
+        btn.connect("clicked", lambda w, sp=spool: self._on_pick_spool(w, sp))
+
+        row_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        swatch = _SpoolSwatch(size=swatch_sz)
+        swatch.set_swatch(
+            spool.color_hex,
+            dimmed=False,
+            active=is_current,
+            fill=fill_fraction(spool.remaining_weight_g, spool.initial_weight_g),
+        )
+        row_box.pack_start(swatch, False, False, 0)
+
+        text_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+        text_col.set_hexpand(True)
+        text_col.set_valign(Gtk.Align.CENTER)
+
+        name_lbl = Gtk.Label(label=spool.display_title)
+        name_lbl.set_xalign(0.0)
+        if self._layout.narrow_header:
+            name_lbl.set_line_wrap(True)
+        else:
+            name_lbl.set_ellipsize(Pango.EllipsizeMode.END)
+        name_lbl.get_style_context().add_class("afc-spool-name")
+        text_col.pack_start(name_lbl, False, False, 0)
+
+        meta_lbl = Gtk.Label(label=spool.subtitle)
+        meta_lbl.set_xalign(0.0)
+        meta_lbl.set_ellipsize(Pango.EllipsizeMode.END)
+        meta_lbl.get_style_context().add_class("afc-spool-meta")
+        text_col.pack_start(meta_lbl, False, False, 0)
+
+        row_box.pack_start(text_col, True, True, 0)
+
+        if assigned_lane is not None:
+            tag_text = "CURRENT" if is_current else assigned_lane.display_name.upper()
+            tag = Gtk.Label(label=tag_text)
+            tag.set_valign(Gtk.Align.CENTER)
+            tag.get_style_context().add_class("afc-spool-tag")
+            tag.get_style_context().add_class(
+                "afc-spool-tag-current" if is_current else "afc-spool-tag-other"
+            )
+            row_box.pack_end(tag, False, False, 0)
+
+        btn.add(row_box)
+        return btn
+
+    def _append_spool_chunk(
+        self,
+        token: int,
+        lane_name: str,
+        filtered: List[SpoolInfo],
+        start_idx: int,
+        assigned_map: Dict[int, LaneInfo],
+        cols: int,
+        swatch_sz: int,
+    ) -> bool:
+        if (
+            token != self._spool_chunk_token
+            or not self._panel_active
+            or self._stack.get_visible_child_name() != "spoolman"
+        ):
+            return False
+        lane = self._state.get_lane(lane_name)
+        if lane is None:
+            return False
+        end_idx = min(len(filtered), start_idx + self.SPOOL_IDLE_CHUNK)
+        for idx in range(start_idx, end_idx):
+            spool = filtered[idx]
+            btn = self._make_spool_row_button(spool, lane, assigned_map.get(spool.spool_id), swatch_sz)
+            self._spool_list_grid.attach(btn, idx % cols, idx // cols, 1, 1)
+            btn.show_all()
+        if end_idx < len(filtered):
+            GLib.idle_add(
+                self._append_spool_chunk,
+                token,
+                lane_name,
+                filtered,
+                end_idx,
+                assigned_map,
+                cols,
+                swatch_sz,
+            )
+        return False
+
     def _render_spoolman_view(self, lane: LaneInfo) -> None:
+        self._spool_chunk_token += 1
+        token = self._spool_chunk_token
         self._update_picker_controls(lane)
         self._spool_refresh_btn.set_sensitive(not self._spools_loading)
 
@@ -4910,60 +5041,19 @@ class Panel(ScreenPanel):
         cols = self._layout.spool_columns
         swatch_sz = 28 if self._layout.compact_header else 36
 
-        for idx, spool in enumerate(filtered):
-            assigned_lane = assigned_map.get(spool.spool_id)
-            is_current = assigned_lane is not None and assigned_lane.name == lane.name
-
-            btn = Gtk.Button()
-            btn.set_can_focus(False)
-            btn.set_hexpand(True)
-            btn.get_style_context().add_class("afc-spool-item")
-            if is_current:
-                btn.get_style_context().add_class("afc-spool-current")
-                btn.get_style_context().add_class("active")
-            btn.set_sensitive(assigned_lane is None)
-            btn.connect("clicked", lambda w, sp=spool: self._on_pick_spool(w, sp))
-
-            row_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-            swatch = _SpoolSwatch(size=swatch_sz)
-            swatch.set_swatch(
-                spool.color_hex,
-                dimmed=False,
-                active=is_current,
-                fill=fill_fraction(spool.remaining_weight_g, spool.initial_weight_g),
-            )
-            row_box.pack_start(swatch, False, False, 0)
-
-            text_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
-            text_col.set_hexpand(True)
-            text_col.set_valign(Gtk.Align.CENTER)
-
-            name_lbl = Gtk.Label(label=spool.display_title)
-            name_lbl.set_xalign(0.0)
-            if self._layout.narrow_header:
-                name_lbl.set_line_wrap(True)
-            else:
-                name_lbl.set_ellipsize(Pango.EllipsizeMode.END)
-            name_lbl.get_style_context().add_class("afc-spool-name")
-            text_col.pack_start(name_lbl, False, False, 0)
-
-            meta_lbl = Gtk.Label(label=spool.subtitle)
-            meta_lbl.set_xalign(0.0)
-            meta_lbl.set_ellipsize(Pango.EllipsizeMode.END)
-            meta_lbl.get_style_context().add_class("afc-spool-meta")
-            text_col.pack_start(meta_lbl, False, False, 0)
-
-            row_box.pack_start(text_col, True, True, 0)
-
-            if assigned_lane is not None:
-                tag_text = "CURRENT" if is_current else assigned_lane.display_name.upper()
-                tag = Gtk.Label(label=tag_text)
-                tag.set_valign(Gtk.Align.CENTER)
-                tag.get_style_context().add_class("afc-spool-tag")
-                tag.get_style_context().add_class(
-                    "afc-spool-tag-current" if is_current else "afc-spool-tag-other"
-                )
-                row_box.pack_end(tag, False, False, 0)
-
-            btn.add(row_box)
+        first_end = min(len(filtered), self.SPOOL_INITIAL_CHUNK)
+        for idx in range(first_end):
+            spool = filtered[idx]
+            btn = self._make_spool_row_button(spool, lane, assigned_map.get(spool.spool_id), swatch_sz)
             self._spool_list_grid.attach(btn, idx % cols, idx // cols, 1, 1)
+        if first_end < len(filtered):
+            GLib.idle_add(
+                self._append_spool_chunk,
+                token,
+                lane.name,
+                filtered,
+                first_end,
+                assigned_map,
+                cols,
+                swatch_sz,
+            )
