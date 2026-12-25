@@ -1865,6 +1865,12 @@ const sim = {
   editBedTemp: 60,
   editTempsLane: null,
   spoolFilter: "ALL",
+  spoolSort: "id",
+  spoolVendor: "ALL",
+  pmMode: "files",
+  pmFile: null,
+  pmMap: {},
+  pmArmed: false,
   recentSpools: [1, 2],
   confirmation: null,
   confirmTimer: null,
@@ -2414,7 +2420,12 @@ function renderSettings(root, layout, inline, small) {
   let body = "";
   if (tab === "tools") {
     body = '<div class="tool-grid">' + Object.entries(toolSections).map(([key,label]) =>
-      button(key+"Tools", label, false, () => openTools(key))).join("") + "</div>";
+      button(key+"Tools", label, false, () => openTools(key))).join("") + "</div>" +
+      `<div style="margin-top:6px;">${button("openPrintMatchBtn", "Print & Match Spools", false, () => {
+        if (actionsLocked() || sim.bypassActive) return;
+        sim.pmMode = "files"; sim.pmFile = null; sim.pmMap = {}; sim.pmArmed = false;
+        sim.subpage = "print_match";
+      }, actionsLocked() || sim.bypassActive)}</div>`;
   } else if (tab === "display") {
     if (layout.narrowHeader) {
       body += `<div class="afc-choice-row">${button("settingsRefreshBtn", "Refresh printer status", false, () => {
@@ -2750,6 +2761,112 @@ function render() {
     <div class="metric-box"><div class="k">Min Font</div><div class="v" style="color:#66BB6A">✓ ≥14px</div></div>
   `;
 
+const SAMPLE_GCODE_FILES = [
+  { name: "Voron_Cube_2color.gcode", tools: [{ tool: "T0", material: "PLA", color: "#FFFFFF" }, { tool: "T1", material: "PETG", color: "#FB8C00" }] },
+  { name: "Multicolor_Dragon_4tool.gcode", tools: [{ tool: "T0", material: "PLA", color: "#212121" }, { tool: "T1", material: "PETG", color: "#FB8C00" }, { tool: "T2", material: "PLA", color: "#FFFFFF" }, { tool: "T3", material: "ABS", color: "#00ACC1" }] },
+];
+
+function matchKind(reqMat, laneMat) {
+  const r = (reqMat || "").toUpperCase(), l = (laneMat || "").toUpperCase();
+  if (!r || !l) return "none";
+  if (r === l) return "exact";
+  const rb = r.split(/[\s+\-/]/)[0], lb = l.split(/[\s+\-/]/)[0];
+  return rb && rb === lb ? "base" : "none";
+}
+
+function renderPrintMatch(root, layout, narrow) {
+  if (sim.pmMode === "files") {
+    const items = SAMPLE_GCODE_FILES.map((f, i) =>
+      `<button class="afc-choice-btn" id="pmFile${i}" style="width:100%;" data-pm-file="${i}">${f.name.replace(/\.gcode$/i, "")}</button>`
+    ).join("");
+    root.innerHTML = `<div class="afc-page" style="padding:${layout.outerMargin}px; gap:6px;">
+      <div class="afc-header-bar afc-spool-header">
+        <div class="afc-header-text" style="flex:1 1 auto;">Print &amp; Match Spools</div>
+        <button class="afc-pager-btn afc-header-icon" id="pmRefreshBtn" aria-label="Refresh files">${actionIconSvg("refresh", 24, "currentColor")}</button>
+      </div>
+      <div class="afc-notice-banner afc-notice-info">Pick a sliced file to verify loaded spools before printing.</div>
+      <div class="afc-spool-scroll"><div style="display:flex;flex-direction:column;gap:6px;">${items}</div></div>
+    </div>`;
+    document.getElementById("pmRefreshBtn").onclick = () => { logGcode("WS server.files.list", "root=gcodes"); render(); };
+    SAMPLE_GCODE_FILES.forEach((file, i) => {
+      document.getElementById("pmFile" + i).onclick = () => {
+        sim.pmFile = file; sim.pmMode = "match"; sim.pmArmed = false; sim.pmMap = {};
+        const elig = sim.lanes.filter(l => l.status !== "empty");
+        const used = new Set();
+        file.tools.forEach(req => {
+          const cur = elig.find(l => l.tool === req.tool && !used.has(l.name) && matchKind(req.material, l.material) !== "none");
+          if (cur) { sim.pmMap[req.tool] = cur.name; used.add(cur.name); }
+        });
+        file.tools.forEach(req => {
+          if (sim.pmMap[req.tool]) return;
+          const m = elig.find(l => !used.has(l.name) && matchKind(req.material, l.material) !== "none") ||
+                    elig.find(l => !used.has(l.name));
+          if (m) { sim.pmMap[req.tool] = m.name; used.add(m.name); }
+        });
+        logGcode("WS server.files.metadata", file.name);
+        render();
+      };
+    });
+    return;
+  }
+
+  const file = sim.pmFile;
+  const elig = sim.lanes.filter(l => l.status !== "empty");
+  let mismatches = 0, swaps = 0;
+  const rows = file.tools.map(req => {
+    const lane = sim.lanes.find(l => l.name === sim.pmMap[req.tool]);
+    const mk = lane ? matchKind(req.material, lane.material) : "none";
+    if (req.material && mk === "none") mismatches++;
+    const needSwap = !!(lane && lane.tool !== req.tool);
+    if (needSwap) swaps++;
+    const status = lane ? `${lane.display} · ${lane.material} · ${needSwap ? "Swap · " : ""}${mk !== "none" ? "✓ Match" : "! Mismatch"}` : "No lane";
+    return `<div style="display:flex;align-items:center;gap:8px;">
+      <span style="width:12px;height:12px;border-radius:50%;background:${req.color};border:1px solid #666;flex:0 0 auto;"></span>
+      <span style="flex:1 1 auto;font-weight:700;">${req.tool} · ${req.material}</span>
+      <button class="afc-choice-btn" id="pmTool${req.tool}" data-pm-tool="${req.tool}">${status}</button>
+    </div>`;
+  }).join("");
+  const nCls = mismatches ? "afc-notice-warn" : swaps ? "afc-notice-info" : "afc-notice-ok";
+  const nTxt = mismatches ? `${mismatches} material mismatch(es) — tap a lane to change.` :
+               swaps ? `${swaps} tool map swap(s) will run before starting.` : "All required tools match loaded lanes.";
+  const sLabel = sim.pmArmed ? (swaps ? "Tap Again to Map & Start" : "Tap Again to Start") : (swaps ? "Map & Start Print" : "Start Print");
+  const sCls = sim.pmArmed ? "afc-btn-danger afc-armed" : mismatches ? "afc-btn-warn" : "afc-btn-primary";
+  root.innerHTML = `<div class="afc-page" style="padding:${layout.outerMargin}px; gap:6px;">
+    <div class="afc-header-bar afc-spool-header"><div class="afc-header-text">${file.name.replace(/\.gcode$/i, "")}</div></div>
+    <div class="afc-notice-banner ${nCls}">${nTxt}</div>
+    <div class="afc-spool-scroll"><div style="display:flex;flex-direction:column;gap:6px;">${rows}</div></div>
+    <button class="afc-choice-btn ${sCls}" id="pmStartBtn" style="width:100%;" ${actionsLocked() || sim.bypassActive ? "disabled" : ""}>${sLabel}</button>
+  </div>`;
+  file.tools.forEach(req => {
+    const t = req.tool;
+    document.getElementById("pmTool" + t).onclick = () => {
+      const names = elig.map(l => l.name);
+      if (!names.length) return;
+      const cur = sim.pmMap[t];
+      const nxt = names[(Math.max(-1, names.indexOf(cur)) + 1) % names.length];
+      Object.keys(sim.pmMap).forEach(ot => { if (ot !== t && sim.pmMap[ot] === nxt) sim.pmMap[ot] = cur; });
+      sim.pmMap[t] = nxt; sim.pmArmed = false; render();
+    };
+  });
+  document.getElementById("pmStartBtn").onclick = () => {
+    if (actionsLocked() || sim.bypassActive) return;
+    if (!sim.pmArmed) { sim.pmArmed = true; render(); return; }
+    file.tools.forEach(req => {
+      const lane = sim.lanes.find(l => l.name === sim.pmMap[req.tool]);
+      if (lane && lane.tool !== req.tool) {
+        logGcode(`SET_MAP LANE=${lane.name} MAP=${req.tool}`, "Print match");
+        const prev = sim.lanes.find(l => l.tool === req.tool);
+        if (prev) prev.tool = lane.tool;
+        lane.tool = req.tool;
+      }
+    });
+    logGcode("WS printer.print.start", file.name);
+    sim.pmArmed = false; sim.pmMode = "files"; sim.pmFile = null; sim.subpage = "overview";
+    showFeedback(`Starting ${file.name.replace(/\.gcode$/i, "")}...`); render();
+  };
+}
+
+  if (sim.subpage === "print_match") return renderPrintMatch(root, layout, narrow);
   if (sim.subpage === "maintenance") return renderTools(root, layout, narrow);
   if (sim.subpage === "value") return renderValue(root, layout);
   if (sim.subpage === "settings") {
@@ -3135,20 +3252,34 @@ function render() {
     chips.push(...Array.from(new Set(SAMPLE_SPOOLS.map(s => s.material))).sort());
     if (!chips.includes(sim.spoolFilter)) sim.spoolFilter = "ALL";
 
+    const vendors = Array.from(new Set(SAMPLE_SPOOLS.map(s => s.vendor).filter(Boolean))).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+    if (sim.spoolVendor !== "ALL" && !vendors.includes(sim.spoolVendor)) sim.spoolVendor = "ALL";
+    const sortLabels = { id: "ID", weight: "Weight", name: "A–Z" };
+    const sortOrder = ["id", "weight", "name"];
+    const sortChipHtml = `<button class="afc-filter-chip" id="spoolSortBtn">Sort: ${sortLabels[sim.spoolSort] || "ID"}</button>`;
+    const vendorChipHtml = vendors.length > 1
+      ? `<button class="afc-filter-chip ${sim.spoolVendor !== "ALL" ? "afc-filter-active" : ""}" id="spoolVendorBtn">${sim.spoolVendor === "ALL" ? "Brand: All" : "Brand: " + sim.spoolVendor}</button>`
+      : "";
+
     let filtered;
     if (sim.spoolFilter === "RECENT") {
       filtered = sim.recentSpools.map(id => SAMPLE_SPOOLS.find(s => s.id === id)).filter(Boolean);
+      if (sim.spoolVendor !== "ALL") filtered = filtered.filter(s => s.vendor === sim.spoolVendor);
     } else {
-      const pool = sim.spoolFilter === "ALL" ? SAMPLE_SPOOLS : SAMPLE_SPOOLS.filter(s => s.material === sim.spoolFilter);
+      let pool = sim.spoolFilter === "ALL" ? SAMPLE_SPOOLS : SAMPLE_SPOOLS.filter(s => s.material === sim.spoolFilter);
+      if (sim.spoolVendor !== "ALL") pool = pool.filter(s => s.vendor === sim.spoolVendor);
       filtered = [...pool].sort((a, b) => {
         const am = lane.material && a.material === lane.material ? 0 : 1;
         const bm = lane.material && b.material === lane.material ? 0 : 1;
-        return am - bm || a.id - b.id;
+        if (am !== bm) return am - bm;
+        if (sim.spoolSort === "weight") return (b.weight ?? -1) - (a.weight ?? -1) || a.id - b.id;
+        if (sim.spoolSort === "name") return a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || a.id - b.id;
+        return a.id - b.id;
       });
     }
 
     const swatchSz = layout.compactHeader ? 28 : 36;
-    const filterHtml = chips.map(m => `
+    const filterHtml = sortChipHtml + vendorChipHtml + chips.map(m => `
       <button class="afc-filter-chip ${sim.spoolFilter === m ? "afc-filter-active" : ""}" data-mat="${m}">
         ${m === "ALL" ? "All" : (m === "RECENT" ? "Recent" : m)}
       </button>`).join("");
@@ -3205,7 +3336,18 @@ function render() {
     document.getElementById("spoolClearBtn").onclick = () => {
       if (lane.spoolId && !sim.isPrinting) simulateClearSpool(lane);
     };
-    root.querySelectorAll(".afc-filter-chip").forEach(btn => {
+    const sortBtn = document.getElementById("spoolSortBtn");
+    if (sortBtn) sortBtn.onclick = () => {
+      sim.spoolSort = sortOrder[(sortOrder.indexOf(sim.spoolSort) + 1) % sortOrder.length];
+      render();
+    };
+    const vendorBtn = document.getElementById("spoolVendorBtn");
+    if (vendorBtn) vendorBtn.onclick = () => {
+      const opts = ["ALL", ...vendors];
+      sim.spoolVendor = opts[(opts.indexOf(sim.spoolVendor) + 1) % opts.length];
+      render();
+    };
+    root.querySelectorAll(".afc-filter-chip[data-mat]").forEach(btn => {
       btn.onclick = () => { sim.spoolFilter = btn.dataset.mat; render(); };
     });
     root.querySelectorAll(".afc-spool-item").forEach(btn => {
@@ -3808,7 +3950,10 @@ document.getElementById("simRemoveSpoolBtn").onclick = () => {
 };
 
 document.getElementById("ksBackBtn").onclick = () => {
-  if (sim.subpage === "maintenance" || sim.subpage === "value") {
+  if (sim.subpage === "print_match") {
+    if (sim.pmMode === "match") { sim.pmMode = "files"; sim.pmFile = null; sim.pmArmed = false; render(); }
+    else { sim.subpage = "settings"; render(); }
+  } else if (sim.subpage === "maintenance" || sim.subpage === "value") {
     clearConfirmation();
     sim.subpage = sim.subpage === "value" ? sim.valuePage : "settings";
     render();

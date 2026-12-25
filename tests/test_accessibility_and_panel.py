@@ -476,6 +476,8 @@ class PanelFixture(unittest.TestCase):
         os.environ["AFC_LITE_SETTINGS"] = os.path.join(self._tmp.name, "settings.json")
         os.environ["AFC_TOUCH_CONFIG_DIR"] = os.path.join(self._tmp.name, "AFC_Touch")
         _install_gtk_stubs()
+        sys.modules.pop("ks_includes.afc_lite.spoolman_view", None)
+        sys.modules.pop("ks_includes.afc_lite.print_match_ui", None)
         sys.modules.pop("panels.afc_lite", None)
         from panels.afc_lite import Panel
         self.sent_gcodes = []

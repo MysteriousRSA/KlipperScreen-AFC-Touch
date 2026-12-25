@@ -27,6 +27,8 @@ VALID_ANIMATIONS = ("off", "auto", "on")
 VALID_LAYOUTS = ("auto", "vertical", "grid")
 VALID_ICON_STYLES = ("auto", "spool", "toolhead")
 DEFAULT_ICON_STYLE = "spool"
+VALID_SPOOL_SORTS = ("id", "weight", "name")
+DEFAULT_SPOOL_SORT = "id"
 UNLOAD_MODES = ("keep", "last", "standby", "off")
 STANDBY_MIN, STANDBY_MAX, DEFAULT_STANDBY = 50, 200, 150
 DEFAULT_LAYOUT = "auto"
@@ -76,6 +78,7 @@ class UiSettings:
     auto_prompt_insert: bool = True
     last_page: int = 0
     spool_filter: str = "ALL"
+    spool_sort: str = DEFAULT_SPOOL_SORT
     recent_spools: Tuple[int, ...] = ()
     recent_brands: Tuple[str, ...] = ()
     custom_brands: Tuple[str, ...] = ()
@@ -111,6 +114,12 @@ def sanitize_settings(raw: Any) -> UiSettings:
 
     flt = raw.get("spool_filter")
     flt = flt.strip().upper()[:16] if isinstance(flt, str) and flt.strip() else "ALL"
+
+    spool_sort = raw.get("spool_sort")
+    if isinstance(spool_sort, str):
+        spool_sort = spool_sort.strip().lower()
+    if spool_sort not in VALID_SPOOL_SORTS:
+        spool_sort = DEFAULT_SPOOL_SORT
 
     anim = raw.get("animations")
     if anim not in VALID_ANIMATIONS:
@@ -166,6 +175,7 @@ def sanitize_settings(raw: Any) -> UiSettings:
         macro_shortcuts=tuple(dict.fromkeys(s for s in shortcuts if isinstance(s, str) and s in MACRO_SHORTCUTS)),
         last_page=page,
         spool_filter=flt,
+        spool_sort=spool_sort,
         recent_spools=tuple(recent[:MAX_RECENT_SPOOLS]),
         recent_brands=recent_brands,
         custom_brands=custom_brands,
@@ -242,6 +252,7 @@ def _parse_cfg_text(text: str) -> Dict[str, Any]:
         "standby_temp": _parse_int(sec.get("standby_temp", str(DEFAULT_STANDBY)), -1),
         "last_page": _parse_int(sec.get("last_page"), 0),
         "spool_filter": sec.get("spool_filter", "ALL").strip(),
+        "spool_sort": sec.get("spool_sort", DEFAULT_SPOOL_SORT).strip().lower(),
         "recent_spools": recent_spools,
         "recent_brands": _parse_csv_list(sec.get("recent_brands", "")),
         "custom_brands": _parse_csv_list(sec.get("custom_brands", "")),
@@ -263,6 +274,7 @@ def _format_cfg_text(settings: UiSettings) -> str:
         "#   animations = off | auto | on",
         "#   layout_mode = auto | vertical | grid",
         "#   icon_style = auto | spool | toolhead",
+        "#   spool_sort = id | weight | name",
         "#   auto_prompt_insert = true | false",
         "#   after_unload = keep | last | standby | off",
         f"#   standby_temp = {STANDBY_MIN}..{STANDBY_MAX} (C)",
@@ -279,6 +291,7 @@ def _format_cfg_text(settings: UiSettings) -> str:
         f"standby_temp = {settings.standby_temp}",
         f"last_page = {settings.last_page}",
         f"spool_filter = {settings.spool_filter}",
+        f"spool_sort = {settings.spool_sort}",
         f"recent_spools = {_join(settings.recent_spools)}",
         f"recent_brands = {_join(settings.recent_brands)}",
         f"custom_brands = {_join(settings.custom_brands)}",
@@ -349,6 +362,7 @@ def save_settings(settings: UiSettings, path: Optional[str] = None) -> bool:
                     "standby_temp": settings.standby_temp,
                     "last_page": settings.last_page,
                     "spool_filter": settings.spool_filter,
+                    "spool_sort": settings.spool_sort,
                     "recent_spools": list(settings.recent_spools),
                     "recent_brands": list(settings.recent_brands),
                     "custom_brands": list(settings.custom_brands),

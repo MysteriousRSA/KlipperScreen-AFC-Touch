@@ -148,10 +148,19 @@ def parse_spoolman_spools(
     return tuple(spools)
 
 
+VALID_SPOOL_SORTS: Tuple[str, ...] = ("id", "weight", "name")
+
+
 def extract_materials(spools: Iterable[SpoolInfo]) -> Tuple[str, ...]:
     """Return sorted unique non-empty material names for 1-tap filter pills."""
     mats = {s.material for s in spools if s.material}
     return tuple(sorted(mats))
+
+
+def extract_vendors(spools: Iterable[SpoolInfo]) -> Tuple[str, ...]:
+    """Return sorted unique non-empty vendor/brand names for 1-tap filter cycling."""
+    vendors = {s.vendor.strip() for s in spools if s.vendor and s.vendor.strip()}
+    return tuple(sorted(vendors, key=lambda v: v.lower()))
 
 
 def filter_spools(
@@ -170,22 +179,47 @@ def select_spools(
     selection: Optional[str] = None,
     recent_ids: Iterable[int] = (),
     lane_material: str = "",
+    sort_by: str = "id",
+    vendor_filter: Optional[str] = None,
 ) -> Tuple[SpoolInfo, ...]:
     """Pick and order spools for the picker.
 
     selection: None/'ALL', 'RECENT' (most recently used first), or a material.
+    vendor_filter: None/'ALL' or a vendor/brand name (case-insensitive).
+    sort_by: 'id' | 'weight' (most remaining first) | 'name' (A-Z).
     Spools matching the lane's current material sort first.
     """
     pool = tuple(spools)
+    vendor_key = (vendor_filter or "").strip().lower()
+    use_vendor = bool(vendor_key and vendor_key != "all")
+
     if selection and selection.upper() == "RECENT":
         by_id = {s.spool_id: s for s in pool}
-        return tuple(by_id[i] for i in recent_ids if i in by_id)
+        recent = [by_id[i] for i in recent_ids if i in by_id]
+        if use_vendor:
+            recent = [s for s in recent if s.vendor.strip().lower() == vendor_key]
+        return tuple(recent)
 
     filtered = filter_spools(pool, selection)
+    if use_vendor:
+        filtered = tuple(s for s in filtered if s.vendor.strip().lower() == vendor_key)
+
+    sort_key = (sort_by or "id").strip().lower()
+    if sort_key not in VALID_SPOOL_SORTS:
+        sort_key = "id"
+
     target = (lane_material or "").strip().upper()
-    return tuple(
-        sorted(filtered, key=lambda s: (0 if target and s.material == target else 1, s.spool_id))
-    )
+
+    def _order(s: SpoolInfo):
+        mat_rank = 0 if target and s.material == target else 1
+        if sort_key == "weight":
+            rem = s.remaining_weight_g if s.remaining_weight_g is not None else -1
+            return (mat_rank, -rem, s.spool_id)
+        if sort_key == "name":
+            return (mat_rank, s.display_title.lower(), s.spool_id)
+        return (mat_rank, s.spool_id)
+
+    return tuple(sorted(filtered, key=_order))
 
 
 def map_spools_to_lanes(lanes: Iterable[LaneInfo]) -> Dict[int, LaneInfo]:

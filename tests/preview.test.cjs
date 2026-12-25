@@ -660,3 +660,34 @@ test("loading and unloading in multi-MMU/custom_topology preserves scenario and 
   assert.equal(sim.scenario, "multi_mmu");
   assert.equal(commands.at(-1), "SET_HEATER_TEMPERATURE HEATER=extruder1 TARGET=150");
 });
+
+test("spoolman sort/vendor chips cycle cleanly and Print & Match maps then starts", () => {
+  const {sim, render, click, root, commands} = preview("?lane=lane2&spoolman=1");
+  assert.match(root.innerHTML, /Sort: ID/);
+  assert.match(root.innerHTML, /Brand: All/);
+  click("spoolSortBtn");
+  assert.equal(sim.spoolSort, "weight");
+  assert.match(root.innerHTML, /Sort: Weight/);
+  click("spoolVendorBtn");
+  assert.notEqual(sim.spoolVendor, "ALL");
+
+  // Open Print & Match from Tools tab.
+  sim.selectedLane = null;
+  sim.subpage = "settings";
+  sim.settingsTab = "tools";
+  render();
+  click("openPrintMatchBtn");
+  assert.equal(sim.subpage, "print_match");
+  assert.equal(sim.pmMode, "files");
+  assert.match(root.innerHTML, /Voron_Cube_2color/);
+
+  // Select the first gcode file, arm with 1st tap, confirm with 2nd tap.
+  click("pmFile0");
+  assert.equal(sim.pmMode, "match");
+  click("pmStartBtn");
+  assert.equal(sim.pmArmed, true);
+  assert.deepEqual(commands, ["WS server.files.metadata"]);
+  click("pmStartBtn");
+  assert.equal(sim.subpage, "overview");
+  assert.ok(commands.includes("WS printer.print.start"));
+});
