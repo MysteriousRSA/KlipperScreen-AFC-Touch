@@ -312,7 +312,7 @@ class Maintenance:
             return "Waiting for AFC…"
         if not p._status_current() or p._last_poll is None or self.needs_poll:
             return "Waiting for printer status…"
-        host = getattr(p._printer, "data", None) or {}
+        host = p._fresh_host_afc_data()
         live = afc_data.parse_afc_state(host)
         if (p._state.bypass_active or live.bypass_active or (host.get(afc_data.VIRTUAL_BYPASS) or {}).get("enabled")
                 or (host.get(afc_data.PHYSICAL_BYPASS) or {}).get("filament_detected")):
@@ -342,7 +342,7 @@ class Maintenance:
         p = self.panel
         ext = p._state.extruder_for_lane(self.lane_name) if lane_only else None
         ext_key = f"AFC_extruder {ext.name}" if ext else None
-        for data in (p._afc_live_data, getattr(p._printer, "data", None) or {}):
+        for data in (p._afc_live_data, p._fresh_host_afc_data()):
             if (data.get(afc_data.TOOLHEAD_SWITCH) or {}).get("filament_detected"):
                 return True
             for name, obj in data.items():

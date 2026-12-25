@@ -568,6 +568,66 @@ class TestVirtualBypass(PanelFixture):
         p._bypass_btn.click()
         self.assertEqual(self.sent_gcodes, [self.enable])
 
+    def test_stale_host_boot_snapshot_does_not_lock_after_fresh_poll(self):
+        p = self.panel
+        p._printer.data["AFC"] = {
+            "current_state": "Init",
+            "current_load": "lane2",
+            "bypass_state": True,
+            "error_state": True,
+        }
+        p._printer.data["AFC_stepper lane2"].update(tool_loaded=True, status="Tooled")
+        fresh_lane2 = dict(p._printer.data["AFC_stepper lane2"], tool_loaded=False, status="Ready")
+        self.report(
+            False,
+            AFC={
+                "current_state": "Idle",
+                "current_load": None,
+                "bypass_state": False,
+                "error_state": False,
+                "lanes": ["lane1", "lane2"],
+            },
+            **{"AFC_stepper lane2": fresh_lane2},
+        )
+        self.assertFalse(p._actions_locked())
+        self.assertTrue(p._bypass_btn._sensitive)
+        p._on_lane_selected("lane2")
+        self.assertTrue(p._primary_action_btn._sensitive)
+        self.assertTrue(p._secondary_action_btn._sensitive)
+        self.assertTrue(p._edit_trigger_btn._sensitive)
+        self.assertEqual(p._detail_notice.get_text(), "")
+
+        # A genuine post-poll mutation to printer.data must still lock immediately.
+        p._printer.data["AFC"] = {"current_state": "Loading"}
+        self.assertTrue(p._actions_locked())
+
+    def test_detail_notice_reports_specific_non_busy_lock_reasons(self):
+        p = self.panel
+        self.report(False)
+        p._on_lane_selected("lane1")
+
+        p._bypass_seen = True
+        p._bypass_ws = None
+        p._render_detail(p._state.get_lane("lane1"))
+        self.assertEqual(p._detail_notice.get_text(), "Check bypass status")
+
+        p._bypass_ws = p._screen._ws
+        orig_send = p._screen._ws.send_method
+        deferred = []
+
+        def hold_gcode(method, params, cb):
+            if method == "printer.gcode.script":
+                deferred.append(cb)
+                return True
+            return orig_send(method, params, cb)
+
+        p._screen._ws.send_method = hold_gcode
+        self.assertTrue(p._send_gcode(None, "PREP", track=True))
+        p._render_detail(p._state.get_lane("lane1"))
+        self.assertEqual(p._detail_notice.get_text(), "Waiting for AFC…")
+        deferred.pop()({"result": "ok"})
+        p._screen._ws.send_method = orig_send
+
     def test_tracked_command_persists_across_reopen_and_ignores_stale_socket(self):
         p = self.panel
         self.report()

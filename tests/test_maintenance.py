@@ -451,3 +451,16 @@ class TestTools(SettingsFixture):
             p._apply_value()
         self.assertEqual((p._new_weight, p._new_color_hex, p._new_material), (723, "#AABBCC", "PETG-CF"))
         self.assertFalse(self.sent_gcodes)
+
+    def test_stale_host_boot_snapshot_does_not_block_maintenance(self):
+        p = self.p
+        p._printer.data["AFC"] = {
+            "current_state": "Init",
+            "current_load": "lane2",
+            "bypass_state": True,
+            "error_state": True,
+        }
+        p._printer.data["AFC_extruder extruder"] = {"tool_start_status": True}
+        self.update()
+        self.assertEqual(self.tools._lock_reason(), "")
+        self.assertFalse(self.tools._toolhead_occupied())

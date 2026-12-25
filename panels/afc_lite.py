@@ -8,6 +8,7 @@ Spoolman picker, and keyboard-free manual color/material editing.
 
 from __future__ import annotations
 
+import copy
 import logging
 import math
 import os
@@ -222,6 +223,7 @@ class Panel(_SpoolmanMixin, ScreenPanel):
         self._poll_timer_id: Optional[int] = None
         self._afc_objects: List[str] = []
         self._afc_live_data: Dict[str, Any] = {}
+        self._host_afc_at_poll: Dict[str, Any] = {}
         self._force_sync_once: bool = False
         self._fallback_spools: Dict[str, int] = {}
         self._fallback_poll: Optional[int] = None
@@ -1361,6 +1363,7 @@ class Panel(_SpoolmanMixin, ScreenPanel):
                                   or self._afc_command.printer is not self._printer):
             self._afc_command = None
         self._afc_live_data.clear()
+        self._host_afc_at_poll.clear()
         self._afc_objects = []
         self._last_poll = None
         self._poll_ws = None
@@ -1562,14 +1565,28 @@ class Panel(_SpoolmanMixin, ScreenPanel):
             return False
         return True
 
+    def _fresh_host_afc_data(self) -> Dict[str, Any]:
+        host = getattr(self._printer, "data", None) or {}
+        if self._poll_ws is None:
+            return host
+        fresh: Dict[str, Any] = {}
+        for key, val in host.items():
+            if key in ("AFC", VIRTUAL_BYPASS) or key.startswith("AFC_"):
+                if isinstance(val, dict) and val != self._host_afc_at_poll.get(key):
+                    fresh[key] = val
+            else:
+                fresh[key] = val
+        return fresh
+
     def _actions_locked(self) -> bool:
         # Check live print/busy flags again at dispatch, even between GTK renders.
-        host = getattr(self._printer, "data", None) or {}
+        fresh_host = self._fresh_host_afc_data()
         return (not self._status_current() or not self._state.available
                 or self._tools.pending is not None or self._afc_command_active()
                 or self._state.is_printing or self._notified_printing or self._host_printing()
                 or bool(self._state.busy_stage)
-                or afc_data.is_busy((host.get("AFC") or {}).get("current_state"))
+                or afc_data.is_busy((self._afc_live_data.get("AFC") or {}).get("current_state"))
+                or afc_data.is_busy((fresh_host.get("AFC") or {}).get("current_state"))
                 or any(lane.status == STATUS_BUSY for lane in self._state.lanes)
                 or self._bypass_target is not None
                 or (self._bypass_seen and not self._bypass_current()))
@@ -1582,13 +1599,13 @@ class Panel(_SpoolmanMixin, ScreenPanel):
         if (not self._bypass_current() or self._actions_locked()
                 or self._manual_refresh or self._last_poll is None):
             return False
-        host = getattr(self._printer, "data", None) or {}
-        if host.get(PHYSICAL_BYPASS) or PHYSICAL_BYPASS in self._afc_objects:
+        fresh_host = self._fresh_host_afc_data()
+        if fresh_host.get(PHYSICAL_BYPASS) or PHYSICAL_BYPASS in self._afc_objects:
             return False
         if self._state.virtual_bypass:
             return True
         return (not self._state.error_state and not self._state.current_load
-                and not parse_afc_state(host).current_load
+                and not parse_afc_state(fresh_host).current_load
                 and (not self._last_motion_gcode_ts or self._last_poll - self._last_motion_gcode_ts >= 1.5))
 
     def _is_poll_steady_idle(self) -> bool:
@@ -1822,6 +1839,17 @@ class Panel(_SpoolmanMixin, ScreenPanel):
                 elif smart != self._afc_live_data.get(TOOLHEAD_SWITCH, {}).get("smart"):
                     self._smart_notice = ""
             host = getattr(self._printer, "data", None) or {}
+            afc_keys = {
+                k for k, v in host.items()
+                if (k in ("AFC", VIRTUAL_BYPASS) or k.startswith("AFC_")) and isinstance(v, dict)
+            }
+            for stale_key in list(self._host_afc_at_poll):
+                if stale_key not in afc_keys:
+                    del self._host_afc_at_poll[stale_key]
+            for k in afc_keys:
+                v = host[k]
+                if self._host_afc_at_poll.get(k) != v:
+                    self._host_afc_at_poll[k] = copy.deepcopy(v)
             physical = (status[PHYSICAL_BYPASS] or host.get(PHYSICAL_BYPASS)
                         or PHYSICAL_BYPASS in self._afc_objects)
             self._bypass_seen = not physical and bool(self._bypass_seen or status[VIRTUAL_BYPASS])
@@ -2917,8 +2945,21 @@ class Panel(_SpoolmanMixin, ScreenPanel):
                 base_msg = self._state.message or "AFC fault detected. Clear jam and tap Reset."
                 sensor_line = lane.path_summary(self._state.toolhead_sensor_for_lane(lane))
                 self._set_notice(f"{base_msg}\n{sensor_line}", "error")
+            elif self._bypass_seen and not self._bypass_current():
+                self._set_notice("Check bypass status", "warn")
+            elif self._afc_command_active() or self._tools.pending is not None:
+                self._set_notice("Waiting for AFC…", "info")
+            elif self._notified_printing or self._host_printing():
+                self._set_notice("Print in progress — manual filament actions locked", "warn")
             elif locked:
-                self._set_notice(f"AFC working: {self._state.busy_stage or 'Busy'}", "info")
+                if self._state.busy_stage:
+                    self._set_notice(f"AFC working: {self._state.busy_stage}", "info")
+                else:
+                    busy_lane = next((l for l in self._state.lanes if l.status == STATUS_BUSY), None)
+                    if busy_lane is not None:
+                        self._set_notice(f"AFC working: {busy_lane.display_name}", "info")
+                    else:
+                        self._set_notice("AFC working: Busy", "info")
             elif show_preheat and lane_nozzle_temp is not None:
                 heater_lbl = lane.extruder_name if (self._state.is_toolchanger and lane.extruder_name) else "Nozzle"
                 self._set_notice(
